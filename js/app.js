@@ -695,7 +695,7 @@ function motivoConsulta(c) {
   const mia = c.de === ladoU();
   if (mia && c.respuesta) return `Respondida por ${otroLado(c)} · ${hace(c.respuesta.el)}`;
   if (mia && c.enterado) return `${otroLado(c)} marcó enterado · ${hace(c.enterado)}`;
-  if (mia) return `Esperando respuesta de ${otroLado(c)} · ${hace(c.el)}`;
+  if (mia) return `Para ${otroLado(c)} · ${hace(c.el)}`;
   return `${c.de === 'familia' ? 'Consulta' : 'Mensaje'} de ${otroLado(c)} · ${hace(c.el)}`;
 }
 function estadoConsulta(c) {
