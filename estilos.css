@@ -217,7 +217,7 @@ button:focus-visible { outline: 3px solid var(--R); outline-offset: 2px; }
 /* =====================================================================
    Enterado: componentes propios (sobre la base de arriba)
    ===================================================================== */
-.desplaza { flex: 1; min-height: 0; overflow-y: auto; margin: 0 -22px; padding: 0 22px 18px; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 12px; }
+.desplaza { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; margin: 0 -22px; padding: 0 22px 18px; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 12px; }
 .desplaza > * { flex-shrink: 0; }
 .cab { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-shrink: 0; }
 .cab > div { min-width: 0; }

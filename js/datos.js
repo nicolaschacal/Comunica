@@ -214,7 +214,7 @@ export function consultasIniciales(familias) {
   const fsec = del('4s')[0];
   return [
     { id: 'c1', de: 'personal', familia: 'f-pereira', grupo: '3a', destino: 'docente', avisoId: null, tema: 'clase',
-      asunto: 'Sofía dejó la carpeta de Lengua', texto: 'Hola. Sofía se olvidó la carpeta de Lengua en el aula. La tengo guardada; si la necesitan para el fin de semana, pueden pasar a buscarla hoy hasta las 17.',
+      asunto: 'Sofía dejó la carpeta de Lengua', texto: 'Hola. Sofía se olvidó la carpeta de Lengua en el aula. La tengo guardada; si la necesitan para el fin de semana, pueden pasar a buscarla a la salida.',
       el: h(3), respuesta: null, enterado: false, vista: false },
     { id: 'c2', de: 'familia', familia: 'f-pereira', grupo: '3a', destino: 'docente', avisoId: 'a5', tema: 'comunicado',
       asunto: '¿Sirven envases de yogur?', texto: 'Hola Laura. Para los materiales reciclables, ¿sirven envases de yogur o tienen que ser botellas?',

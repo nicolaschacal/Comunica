@@ -26,7 +26,7 @@ const fMes = d => d.toLocaleDateString(LOC, { month: 'long', year: 'numeric' });
 const fMesCorto = id => deIso(id + '-01').toLocaleDateString(LOC, { month: 'long' });
 const pesos = n => '$ ' + n.toLocaleString(LOC);
 const pct = x => Math.round(x * 100) + '%';
-const iniciales = n => n.replace(/^Familia /, '').split(/\s+/).map(p => p[0]).slice(0, 2).join('').toUpperCase();
+const iniciales = n => n.split(' · ')[0].replace(/^Familia /, '').split(/\s+/).filter(p => /^\p{L}/u.test(p)).map(p => p[0]).slice(0, 2).join('').toUpperCase();
 const COLORES = ['#8B6CF6', '#1FB59A', '#FF8A5B', '#1E2140', '#E2A91F', '#4A9FE8', '#E25A8C'];
 const colorDe = s => COLORES[[...s].reduce((a, c) => a + c.charCodeAt(0), 0) % COLORES.length];
 const apellido = f => f.nombre.replace(/^Familia /, '');
