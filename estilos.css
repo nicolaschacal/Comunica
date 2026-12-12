@@ -407,7 +407,7 @@ button:focus-visible { outline: 3px solid var(--R); outline-offset: 2px; }
 input, textarea, select { -webkit-user-select: text; user-select: text; font-family: inherit; }
 
 /* =====================================================================
-   Componentes de HUMAIA (copiados tal cual o con nombres adaptados)
+   Componentes visuales base
    ===================================================================== */
 /* Fichas: cuadrado de color con ícono blanco */
 .ficha { --t: 56px; width: var(--t); height: var(--t); border-radius: calc(var(--t) * .28); display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; background: var(--vacia); box-shadow: inset 0 3px 0 rgba(30,33,64,.06); color: #FFF; }
@@ -489,7 +489,7 @@ input, textarea, select { -webkit-user-select: text; user-select: text; font-fam
 .mini-cal { display: grid; grid-template-columns: repeat(5, 52px); gap: 8px; --cols: 7; }
 .mini-cal .cal-dia { cursor: default; }
 
-/* ---------- Agenda: el calendario de HUMAIA ---------- */
+/* ---------- Agenda: el calendario ---------- */
 .mapa { padding: calc(var(--seguro-arr) + 16px) 14px var(--nav-h); gap: 0; }
 .mapa .desplaza { margin: 0 -14px; padding: 4px 14px 16px; gap: 0; }
 .mapa-nav { display: flex; align-items: center; justify-content: center; gap: 6px; height: 36px; flex-shrink: 0; padding: 0 12px 6px; }
@@ -553,7 +553,7 @@ input, textarea, select { -webkit-user-select: text; user-select: text; font-fam
 .dia-libre { margin-top: 8px; }
 .dia-pantalla .seccion { margin-top: 18px; }
 
-/* ---------- Filas (las del ranking de HUMAIA) ---------- */
+/* ---------- Filas ---------- */
 .rk-fila.tocable, button.rk-fila { width: 100%; border: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: transform .38s var(--resorte); }
 .rk-fila.tocable:active, button.rk-fila:active { transform: scale(.975); transition-duration: .06s; }
 .rk-fila { min-height: 60px; padding: 8px 12px 8px 8px; }
@@ -569,7 +569,7 @@ input, textarea, select { -webkit-user-select: text; user-select: text; font-fam
 .rk-puntos { font-size: 15px; font-weight: 900; font-variant-numeric: tabular-nums; flex-shrink: 0; }
 .rk-punto { width: 10px; height: 10px; border-radius: 50%; background: var(--R); flex-shrink: 0; }
 .rk-chev { display: flex; color: var(--gris-2); flex-shrink: 0; } .rk-chev svg { width: 18px; height: 18px; }
-/* Estados: los colores de los ejemplos "bien / mal" de HUMAIA */
+/* Estados: los colores */
 .rk-estado { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; padding: 4px 9px; border-radius: 10px; font-size: 12px; font-weight: 900; white-space: nowrap; background: var(--niebla); color: var(--gris); }
 .rk-estado svg { width: 13px; height: 13px; }
 .rk-estado.bien { background: #E8F8F3; color: #0F8068; }

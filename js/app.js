@@ -166,7 +166,7 @@ function insignias() {
   b.hidden = !n; b.textContent = n;
 }
 
-// ---------- Bienvenida: cuenta (simulada) e inducción corta, como en HUMAIA ----------
+// ---------- Bienvenida: cuenta (simulada) e inducción corta ----------
 const marca = (t = 56, clase = '') => `<span class="marca ${clase}" style="--t:${t}px" aria-hidden="true">${ICONO.check}</span>`;
 const ficha = (tipo, t, ico = '') => `<span class="ficha ficha-${tipo}" style="--t:${t}px">${ico}</span>`;
 const LOGO_APPLE = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M16.4 12.7c0-2.4 2-3.5 2-3.6-1.1-1.6-2.8-1.8-3.4-1.8-1.4-.1-2.8.9-3.5.9s-1.8-.8-3-.8c-1.5 0-3 .9-3.8 2.3-1.6 2.8-.4 7 1.2 9.3.8 1.1 1.7 2.4 2.9 2.3 1.2 0 1.6-.7 3-.7s1.8.7 3 .7c1.3 0 2.1-1.1 2.8-2.3.9-1.3 1.3-2.6 1.3-2.6s-2.5-1-2.5-3.7zM14.2 5.6c.6-.8 1.1-1.9 1-3-1 0-2.1.7-2.8 1.5-.6.7-1.2 1.8-1 2.9 1.1.1 2.1-.6 2.8-1.4z"/></svg>';
@@ -368,7 +368,7 @@ function logotipo(clase = '') {
   return `<span class="logotipo ${clase}" aria-label="Enterado"><span>enter</span><span class="logo-res">ado${ICONO.check}</span></span>`;
 }
 
-// ---------- Agenda: el calendario de HUMAIA (mes, casillas y una línea de ayuda) ----------
+// ---------- Agenda: el calendario (mes, casillas y una línea de ayuda) ----------
 function eventosPara(u) {
   const lista = u.rol === 'admin' ? S.avisosOrdenados() : S.avisosPara(u);
   return lista.filter(a => a.evento).sort((a, b) => (a.evento.dia + (a.evento.hora || '')).localeCompare(b.evento.dia + (b.evento.hora || '')));
@@ -402,7 +402,7 @@ function pantallaAgenda() {
   const resto = (7 - (celdas.length % 7)) % 7;
   for (let i = 0; i < resto; i++) celdas.push('<span class="cal-dia vacio" aria-hidden="true"></span>');
 
-  // Próxima actividad (de hoy en adelante): el ticket dorado, como el evento del mes en HUMAIA
+  // Próxima actividad (de hoy en adelante): el ticket dorado
   const prox = evs.find(a => a.evento.dia >= hoyI);
   const ticket = off === 0 && prox && prox.evento.dia <= isoDiaRel(7) ? ticketEvento(prox, { cuando: true, acc: 'dia', id: prox.evento.dia }) : '';
   const hoyEvs = porDia[hoyI] || [];
@@ -487,7 +487,7 @@ function enCuanto(iso) {
   const n = Math.round((deIso(iso) - deIso(hoyIso())) / 864e5);
   if (n === 0) return 'hoy'; if (n === 1) return 'mañana'; if (n === -1) return 'ayer'; if (n < 0) return `hace ${-n} días`; return `en ${n} días`;
 }
-// Fila de aviso (la fila del ranking de HUMAIA): ficha de color, título y estado
+// Fila de aviso: ficha de color, título y estado
 function filaAviso(a) {
   const sinLeer = U.rol === 'familia' && !S.lectura(a.id, U.familia);
   const sub = a.evento ? `${cap(fDiaCorto(a.evento.dia))}${a.evento.hora ? ' · ' + a.evento.hora : ''}` : `${autorNombre(a)} · ${hace(a.fecha)}`;
