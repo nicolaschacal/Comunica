@@ -16,6 +16,8 @@ const vista = {};      // estado de cada pantalla (mes del calendario, filtros�
 // ---------- Utilidades ----------
 const esc = s => String(s ?? '').replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
 const LOC = 'es-UY';
+const ZONA = 'America/Montevideo'; // las horas se muestran siempre en la hora del colegio
+const fHora = iso => new Date(iso).toLocaleString(LOC, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: ZONA }).replace('.', '');
 const deIso = iso => { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d); };
 const hoyIso = () => isoDia(new Date());
 const fDiaLargo = iso => deIso(iso).toLocaleDateString(LOC, { weekday: 'long', day: 'numeric', month: 'long' });
@@ -27,6 +29,8 @@ const pct = x => Math.round(x * 100) + '%';
 const iniciales = n => n.replace(/^Familia /, '').split(/\s+/).map(p => p[0]).slice(0, 2).join('').toUpperCase();
 const COLORES = ['#8B6CF6', '#1FB59A', '#FF8A5B', '#1E2140', '#E2A91F', '#4A9FE8', '#E25A8C'];
 const colorDe = s => COLORES[[...s].reduce((a, c) => a + c.charCodeAt(0), 0) % COLORES.length];
+const apellido = f => f.nombre.replace(/^Familia /, '');
+const avFamilia = (f, grupo, t = 38) => { const al = f.alumnos.find(x => !grupo || x.grupo === grupo) || f.alumnos[0]; return avIni(`${al.nombre} ${apellido(f)}`, t, 'redondo'); };
 const avIni = (nombre, t = 40, clase = '') => `<span class="av-ini ${clase}" style="--t:${t}px;--c:${colorDe(nombre)}">${esc(iniciales(nombre))}</span>`;
 
 function hace(iso) {
@@ -110,10 +114,9 @@ const PESTANAS = {
     { id: 'legajo', txt: 'Legajo', ico: 'perfil', ir: pantallaLegajo }
   ],
   docente: [
-    { id: 'agenda', txt: 'Agenda', ico: 'calendario', ir: pantallaAgenda },
     { id: 'aula', txt: 'Mi aula', ico: 'aula', ir: pantallaAulaDocente },
+    { id: 'agenda', txt: 'Agenda', ico: 'calendario', ir: pantallaAgenda },
     { id: 'pendientes', txt: 'Bandeja', ico: 'pendientes', ir: pantallaPendientes },
-    { id: 'seguimiento', txt: 'Seguimiento', ico: 'seguimiento', ir: pantallaSeguimiento },
     { id: 'legajo', txt: 'Legajo', ico: 'perfil', ir: pantallaLegajo }
   ],
   direccion: [
@@ -170,11 +173,21 @@ function irA(id) {
   insignias();
 }
 function refrescar() { const p = PESTANAS[U.rol].find(x => x.id === tab); if (p) { const sc = raiz.querySelector('.pantalla:not(.saliendo) .desplaza'); const y = sc ? sc.scrollTop : 0; p.ir(); const n = raiz.querySelector('.pantalla:not(.saliendo)'); if (n) { n.classList.remove('entra'); const sc2 = n.querySelector('.desplaza'); if (sc2) sc2.scrollTop = y; } } insignias(); }
+let ultN = null;   // cuántas cosas esperaban la última vez: si pasa de algo a cero, se festeja
 function insignias() {
   const b = nav && nav.querySelector('.nav-insignia.roja');
   if (!b) return;
   const n = itemsBandeja().filter(x => x.punto).length;
+  if (n && b.hidden) { b.classList.remove('salta'); void b.offsetWidth; b.classList.add('salta'); }
   b.hidden = !n; b.textContent = n;
+  if (ultN && !n) celebrar();
+  ultN = n;
+}
+// La Bandeja quedó en cero: sonido de logro, racha del día y la ficha "Estás al día"
+function celebrar() {
+  const dias = S.sumarRacha(U.id);
+  vista.celebra = true;
+  setTimeout(() => { sonar('logro'); vibrar('exito'); toast(dias > 1 ? `¡Estás al día! Van ${dias} días seguidos` : '¡Estás al día!', 3000); }, 380);
 }
 
 // ---------- Bienvenida: cuenta (simulada) e inducción corta ----------
@@ -215,7 +228,9 @@ function pantallaCuenta(u) {
       <button class="boton boton-secundario" data-acc="cuenta" data-id="entrar">YA TENGO CUENTA</button>
     </div>`, { conNav: false, clase: 'inicio' });
 }
+let modoCuenta = 'crear';
 function abrirCuenta(modo) {
+  modoCuenta = modo;
   const crear = modo === 'crear';
   abrirHoja(`<div class="guardar-hoja">
     <div class="guardar-maia pop">${marca(88, 'flota')}</div>
@@ -229,60 +244,95 @@ function abrirCuenta(modo) {
   </div>`);
 }
 
-// Pasos de la inducción por perfil: burbuja + un ejemplo hecho con las mismas piezas de la app
+// Inducción por perfil: se aprende haciendo, con los datos reales de la demo (como el primer nivel de HUMAIA).
+// Un paso con "hacer" muestra una acción de verdad; el botón de abajo dice "Lo hago después" hasta que la hacés.
 function pasosInduccion(u) {
-  const mini = `<div class="mini-cal sube" style="--del:120ms">
-      <span class="cal-dia bloqueado"><b>8</b></span><span class="cal-dia actual"><b>9</b></span><span class="cal-dia abierto"><b>10</b></span>
-      <span class="cal-dia hecho"><b>11</b><span class="cal-sellos"><i></i><i></i></span></span><span class="cal-dia abierto"><b>12</b></span></div>`;
-  const tk = (titulo, arriba, abajo, ins = '') => `<div class="cal-ticket" style="--del:260ms"><span class="tk-maia">${ICONO.calendario}</span><span class="tk-t"><small>${esc(arriba)}</small><b>${esc(titulo)}</b><span>${esc(abajo)}</span></span>${ins ? `<i class="tk-x2">${ins}</i>` : ''}</div>`;
   const fila = (tipo, ico, b, s, der, del) => `<div class="rk-fila sube" style="--del:${del}ms">${ficha(tipo, 40, ico)}<span class="rk-txt"><b>${esc(b)}</b><small>${esc(s)}</small></span>${der}</div>`;
-  const barrasEj = (l, r, et) => `<div class="tarjeta-gris estirada sube" style="--del:140ms"><div class="barra-doble">
-      <div class="barra-et"><span>Leyeron</span><span class="barra"><i style="width:${l}%"></i></span><b>${l}%</b></div>
-      <div class="barra-et"><span>${et}</span><span class="barra"><i class="verde" style="width:${r}%"></i></span><b>${r}%</b></div></div></div>`;
-  const nombre = u.rol === 'familia' ? u.cargo : u.nombre.split(' ')[0];
-  const P = {
-    familia: [
-      { hola: `¡Hola, ${nombre}! Acá te llega todo lo del colegio, sin grupos de WhatsApp.` },
-      { txt: 'En la Agenda está lo que viene. Tocá un día y ves qué hay.', vis: `<div class="onb-centro estirado">${mini}${tk('Salida al museo', 'Mañana · 9:30', '3° A', 'Autorizo')}</div>` },
-      { txt: 'Todo llega a tu Bandeja, con lo último arriba. Cada cosa dice en qué quedó.', vis: `<div class="onb-centro estirado">
-          ${fila('P', ICONO.alerta, 'Cambio de horario de salida', 'Dirección · hoy', '<i class="rk-punto"></i><span class="rk-estado">Nuevo</span>', 140)}
-          ${fila('R', ICONO.mensaje, 'Tu consulta a la maestra', 'Respondida por Laura Méndez', '<i class="rk-punto"></i><span class="rk-estado">Respondida</span>', 220)}
-          ${fila('T', ICONO.calendario, 'Reunión de padres', 'Jueves · 18:00', '<i class="rk-punto"></i><span class="rk-estado">Por confirmar</span>', 300)}
-          ${fila('R', ICONO.mensaje, 'Tarea de Matemática', 'Laura Méndez · ayer', `<span class="rk-estado bien">${ICONO.check}Resuelto</span>`, 380)}
-          <p class="nota sube" style="--del:460ms">Cuando respondés, el colegio lo ve al instante.</p></div>` },
-      { fin: 'Listo, ya estás adentro', finTxt: 'Lo importante del colegio llega acá, y nada más.' }
-    ],
-    docente: [
-      { hola: `¡Hola, ${nombre}! Acá hablás con las familias de tu grupo.` },
-      { txt: 'En Mi aula publicás avisos solo para tu grupo. Elegís qué tipo de aviso es.', vis: `<div class="onb-centro">
-          <div class="fila-fichas grande">${[['R', ICONO.megafono, 'Aviso'], ['T', ICONO.calendario, 'Evento'], ['P', ICONO.alerta, 'Urgente']].map(([t, i, n], k) => `<span class="pop con-nombre" style="--del:${160 + k * 90}ms">${ficha(t, 72, i)}<b>${n}</b></span>`).join('')}</div>
-          <div class="tarjeta-gris sube" style="--del:460ms"><p>Si pide respuesta, las familias confirman o autorizan con un toque. Sus consultas te llegan a tu Bandeja.</p></div></div>` },
-      { txt: 'En Seguimiento ves quién leyó y le recordás a quien falta.', vis: `<div class="onb-centro estirado">${barrasEj(88, 63, 'Confirmaron')}
-          <span class="mini-boton sube" style="--del:260ms;align-self:center;display:inline-flex;align-items:center">Recordar a 3 familias</span></div>` },
-      { fin: 'Listo, a comunicar', finTxt: 'Tu grupo ya te está esperando.' }
-    ],
-    direccion: [
-      { hola: `¡Hola, ${nombre}! Desde acá hablás con todas las familias.` },
-      { txt: 'Elegís a quién le llega cada aviso: a todo el colegio, a un nivel o a un grupo.', vis: `<div class="onb-centro estirado">
-          ${fila('R', ICONO.edificio, 'Todo el colegio', `${S.estado().familias.length} familias`, '', 140)}
-          ${fila('T', ICONO.grupo, 'Un nivel', 'Inicial, Primaria o Secundaria', '', 220)}
-          ${fila('P', ICONO.aula, 'Un grupo', 'Por ejemplo, 3° A', '', 300)}</div>` },
-      { txt: 'En Seguimiento ves, aviso por aviso, cuántos leyeron y respondieron.', vis: `<div class="onb-centro estirado">${barrasEj(91, 74, 'Respondieron')}<p class="nota sube" style="--del:260ms">Y si faltan, les mandás un recordatorio. Las consultas de las familias te llegan a tu Bandeja.</p></div>` },
-      { fin: 'Listo, a comunicar', finTxt: 'Un solo canal oficial para todo el colegio.' }
-    ],
-    admin: [
-      { hola: `¡Hola, ${nombre}! Acá llevás las cuotas y los recibos de cada familia.` },
-      { txt: 'En Pagos ves quién pagó la cuota del mes y registrás los pagos nuevos.', vis: `<div class="onb-centro estirado">
-          ${fila('T', ICONO.check, 'Familia Rodríguez', pesos(CUOTA_EJ), '<span class="rk-estado bien">Pagó</span>', 140)}
-          ${fila('P', ICONO.reloj, 'Familia Gómez', pesos(CUOTA_EJ), '<span class="mini-boton">Registrar</span>', 220)}</div>` },
-      { txt: 'Cada pago genera su recibo, y a la familia le llega a su Legajo. Si tienen dudas, te consultan en tu Bandeja.', vis: `<div class="onb-centro"><div class="tarjeta-gris sube" style="--del:140ms;width:100%">
-          ${ficha('T', 64, ICONO.recibo)}<p><b style="color:var(--tinta)">Recibo N.º 001228</b> · ${pesos(CUOTA_EJ)}</p></div></div>` },
-      { fin: 'Listo, todo en orden', finTxt: 'Las cuentas claras, sin planillas sueltas.' }
-    ]
+  const nombre = u.rol === 'familia' ? u.cargo.split(' y ')[0] + ' y ' + u.cargo.split(' y ')[1].split(' ')[0] : u.nombre.split(' ')[0];
+  const fin = (titulo, txt) => ({ fin: titulo, finTxt: txt });
+  // Recordar a quienes faltan en un aviso real (maestra y Dirección)
+  const pasoRecordar = (avisoId, grupos, txt, ok) => {
+    const a = S.aviso(avisoId);
+    const seg = S.seguimiento(a, grupos);
+    const et = a.accion === 'autorizar' ? 'Autorizaron' : a.accion === 'confirmar' ? 'Confirmaron' : 'Enterados';
+    return {
+      txt, ok,
+      vis: `<div class="onb-centro estirado">
+        <div class="rk-fila sube" style="--del:120ms">${icoAviso(a)}<span class="rk-txt"><b>${esc(a.titulo)}</b><small>${esc(textoAlcance(a.alcance))} · ${esc(hace(a.fecha))}</small></span></div>
+        <div class="tarjeta-gris estirada sube" style="--del:200ms"><div class="barra-doble">
+          <div class="barra-et"><span>Leyeron</span><span class="barra"><i style="width:${pct(seg.pLeido)}"></i></span><b>${seg.leyeron}/${seg.total}</b></div>
+          <div class="barra-et"><span>${et}</span><span class="barra"><i class="verde" style="width:${pct(seg.si / (seg.total || 1))}"></i></span><b>${seg.si}/${seg.total}</b></div></div></div>
+        <div class="centro-chico sube onb-accion" style="--del:300ms"><button class="mini-boton" data-onb="hacer">Recordar a ${seg.faltan.length} familias</button></div></div>`,
+      hacer: cont => {
+        S.recordar(a.id, seg.faltan.length);
+        cont.querySelector('.onb-accion').innerHTML = `<span class="rk-estado bien">${ICONO.check}Recordatorio enviado a ${seg.faltan.length} familias</span>`;
+        sonar('fija');
+      }
+    };
   };
-  return P[u.rol];
+  if (u.rol === 'familia') {
+    const f = S.familia(u.familia);
+    const a = S.aviso('a2');
+    const al = f.alumnos.find(x => x.grupo === a.alcance.id);
+    const ya = (S.lectura(a.id, f.id) || {}).resp;
+    return [
+      { hola: `¡Hola, ${nombre}! Te muestro cómo funciona, con lo tuyo de verdad.` },
+      { txt: 'Estos son tus hijos. Te llega lo de sus grupos y lo de todo el colegio.', vis: `<div class="onb-centro estirado"><div class="hijos">${f.alumnos.map((x, k) => { const g = grupoPorId(x.grupo); return `<div class="hijo pop" style="--del:${160 + k * 120}ms">${avIni(`${x.nombre} ${apellido(f)}`, 42)}<div><b>${esc(x.nombre)}</b><small>${esc(g.nombre)} · ${esc(g.docente)}</small></div></div>`; }).join('')}</div></div>` },
+      { txt: 'Activá los avisos. Lo urgente te suena siempre; lo demás te llega sin ruido.', ok: 'Listo. Si pasa algo urgente, te enterás al momento.',
+        vis: `<div class="onb-centro estirado">
+          <button class="interruptor-fila sube" style="--del:140ms" role="switch" aria-checked="false" data-onb="hacer" data-sin-sonido>${ICONO.campana.replace('<svg', '<svg width="20" height="20"')} Avisos en este teléfono<span class="interruptor"><i></i></span></button>
+          ${fila('P', ICONO.alerta, 'Urgentes', 'Suenan aunque el teléfono esté en silencio', '', 220)}
+          ${fila('R', ICONO.megafono, 'Informativos', 'Llegan sin sonido y quedan en tu Bandeja', '', 300)}</div>`,
+        hacer: cont => { const b = cont.querySelector('[data-onb]'); b.setAttribute('aria-checked', 'true'); sonar('interruptor', true); } },
+      { txt: `Probá ahora: ${grupoPorId(a.alcance.id).docente.split(' ')[0]} pide la autorización para la salida de ${al.nombre}.`, ok: `¡Listo! ${grupoPorId(a.alcance.id).docente.split(' ')[0]} ya lo ve. Así de fácil es todo acá.`, hecho: !!ya,
+        vis: `<div class="onb-centro estirado">
+          <div class="rk-fila sube onb-fila" style="--del:140ms">${icoAviso(a)}<span class="rk-txt"><b>${esc(a.titulo)}</b><small>${esc(al.nombre)} · ${esc(cap(fDiaCorto(a.evento.dia)))} · ${esc(a.evento.hora)}</small></span>
+            <span class="onb-accion">${ya ? `<span class="rk-estado bien">${ICONO.check}${RESP_TXT.autorizar[ya]}</span>` : '<button class="mini-boton" data-onb="hacer">Autorizo</button>'}</span></div>
+          <p class="nota sube" style="--del:260ms">Lo que pide una respuesta, lo respondés con un toque.</p></div>`,
+        hacer: cont => {
+          S.responder(a.id, f.id, 'si');
+          cont.querySelector('.onb-accion').innerHTML = `<span class="rk-estado bien">${ICONO.check}Autorizo</span>`;
+          const r = cont.querySelector('.onb-fila'); r.classList.remove('sube'); r.classList.add('late-fila');
+          sonar('sello');
+        } },
+      fin('Listo, ya estás adentro', 'Todo llega a tu Bandeja: lo urgente arriba, y cuando respondés todo, quedás al día.')
+    ];
+  }
+  if (u.rol === 'docente') return [
+    { hola: `¡Hola, ${nombre}! Acá hablás con las familias de tu grupo, sin grupos de WhatsApp.` },
+    { txt: 'En Mi aula publicás avisos solo para tu grupo. Elegís qué tipo de aviso es.', vis: `<div class="onb-centro">
+        <div class="fila-fichas grande">${[['R', ICONO.megafono, 'Aviso'], ['T', ICONO.calendario, 'Evento'], ['P', ICONO.alerta, 'Urgente']].map(([t, i, n], k) => `<span class="pop con-nombre" style="--del:${160 + k * 90}ms">${ficha(t, 72, i)}<b>${n}</b></span>`).join('')}</div>
+        <div class="tarjeta-gris sube" style="--del:460ms"><p>Si pide respuesta, las familias confirman o autorizan con un toque.</p></div></div>` },
+    pasoRecordar('a2', u.grupos, 'Probá: a la salida al museo le faltan autorizaciones. Recordales con un toque.', 'Listo. Les llega solo a las que faltan, y vos lo seguís en Mi aula.'),
+    fin('Listo, a comunicar', 'Tu grupo ya te está esperando.')
+  ];
+  if (u.rol === 'direccion') return [
+    { hola: `¡Hola, ${nombre}! Desde acá hablás con todas las familias.` },
+    { txt: 'Elegís a quién le llega cada aviso: a todo el colegio, a un nivel o a un grupo.', vis: `<div class="onb-centro estirado">
+        ${fila('R', ICONO.edificio, 'Todo el colegio', `${S.estado().familias.length} familias`, '', 140)}
+        ${fila('T', ICONO.grupo, 'Un nivel', 'Inicial, Primaria o Secundaria', '', 220)}
+        ${fila('P', ICONO.aula, 'Un grupo', 'Por ejemplo, 3° A', '', 300)}</div>` },
+    pasoRecordar('a1', null, 'Probá: el aviso del paro todavía no lo leyó todo el colegio. Recordales.', 'Listo. Les llega solo a quienes faltan. Todo esto lo seguís en Seguimiento.'),
+    fin('Listo, a comunicar', 'Un solo canal oficial para todo el colegio.')
+  ];
+  // Administración: registrar un pago real del mes
+  const meses = mesesCuota();
+  const pago = S.pagosDelMes(meses[meses.length - 1].id).find(p => p.estado !== 'pagado' && p.familia !== 'f-pereira');
+  const fam = S.familia(pago.familia);
+  return [
+    { hola: `¡Hola, ${nombre}! Acá llevás las cuotas y los recibos de cada familia.` },
+    { txt: `Probá: ${fam.nombre} pagó la cuota por transferencia. Registralo.`, ok: 'Listo. El recibo ya le llegó a su Legajo, sin planillas ni correos.',
+      vis: `<div class="onb-centro estirado">
+        <div class="rk-fila sube" style="--del:140ms">${avFamilia(fam, null, 40)}<span class="rk-txt"><b>${esc(fam.nombre)}</b><small>Cuota de ${esc(fMesCorto(pago.mes))} · ${esc(pesos(pago.monto))}</small></span><span class="onb-accion"><button class="mini-boton" data-onb="hacer">Registrar</button></span></div>
+        <p class="nota sube" style="--del:260ms">Cada pago genera su recibo y le llega a la familia.</p></div>`,
+      hacer: cont => {
+        const p = S.registrarPago(pago.id, 'Transferencia');
+        cont.querySelector('.onb-accion').innerHTML = `<span class="rk-estado bien">${ICONO.check}Recibo ${p.recibo}</span>`;
+        sonar('sello');
+      } },
+    fin('Listo, todo en orden', 'Las cuentas claras, sin planillas sueltas.')
+  ];
 }
-const CUOTA_EJ = 14500;
 function pantallaInduccion(u) {
   const pasos = pasosInduccion(u);
   const N = pasos.length;
@@ -303,7 +353,7 @@ function pantallaInduccion(u) {
   const contenido = p => {
     if (p.hola) return `<div class="onb-centro"><div class="pop flota" style="--del:40ms">${marca(150)}</div><div class="burbuja burbuja-centro globo" style="--del:140ms">${esc(p.hola)}</div></div>`;
     if (p.fin) return `<div class="onb-centro"><div class="pop">${marca(120)}</div><h2 class="titulo-grande sube" style="--del:120ms">${esc(p.fin)}</h2><p class="texto-centro sube" style="--del:200ms">${esc(p.finTxt)}</p></div>`;
-    return `<div class="maia-fila sube">${marca(64, 'flota')}<div class="burbuja globo">${esc(p.txt)}</div></div>${p.vis}`;
+    return `<div class="maia-fila sube">${marca(64, 'flota')}<div class="burbuja globo">${esc(p.hecho && p.ok ? p.ok : p.txt)}</div></div>${p.vis}`;
   };
   // El texto de la burbuja se va escribiendo (ya ocupa su lugar: nada salta)
   function tipear(globo) {
@@ -323,6 +373,13 @@ function pantallaInduccion(u) {
     };
     ya.textContent = ''; falta.textContent = texto;
     requestAnimationFrame(tic);
+  }
+  // Botón de abajo: mientras falta la acción del paso, invita a hacerla después
+  function boton() {
+    const p = pasos[i];
+    const espera = p.hacer && !p.hecho;
+    btn.className = `boton ${espera ? 'boton-fantasma' : 'boton-primario'} seguir`;
+    btn.textContent = espera ? 'LO HAGO DESPUÉS' : i === N - 1 ? 'EMPEZAR' : 'CONTINUAR';
   }
   function pintar(dir = 0) {
     barra.classList.toggle('oculta', i === 0 || i === N - 1);
@@ -345,9 +402,22 @@ function pantallaInduccion(u) {
       }
     }
     tipear(hoja.querySelector('.burbuja'));
-    btn.textContent = i === N - 1 ? 'EMPEZAR' : 'CONTINUAR';
+    boton();
     if (i === N - 1) { btn.classList.remove('aparece'); void btn.offsetWidth; btn.classList.add('aparece'); }
   }
+  // La acción de verdad del paso: se hace, suena, la burbuja lo celebra y aparece CONTINUAR
+  paso.addEventListener('click', ev => {
+    const b = ev.target.closest('[data-onb]');
+    const p = pasos[i];
+    if (!b || !p.hacer || p.hecho) return;
+    ev.stopPropagation();
+    p.hecho = true;
+    p.hacer(hojaActual);
+    vibrar('exito');
+    const globo = hojaActual.querySelector('.burbuja');
+    if (globo && p.ok) { globo.textContent = p.ok; globo.classList.remove('globo'); void globo.offsetWidth; globo.classList.add('globo'); tipear(globo); }
+    boton(); btn.classList.remove('aparece'); void btn.offsetWidth; btn.classList.add('aparece');
+  });
   btn.addEventListener('click', () => {
     if (i < N - 1) { i++; pintar(1); return; }
     sonar('ascenso'); S.marcarBienvenida(u.id); S.entrar(u.id); bienvenidaU = null; iniciarSesion();
@@ -417,6 +487,9 @@ function pantallaAgenda() {
   for (let i = 0; i < resto; i++) celdas.push('<span class="cal-dia vacio" aria-hidden="true"></span>');
 
   // Próxima actividad (de hoy en adelante): el ticket dorado
+  // Lo urgente que la familia no leyó o no respondió queda fijo arriba de todo
+  const urgentes = U.rol === 'familia' && off === 0 ? pendientesFamilia().filter(a => a.prioridad === 'urgente') : [];
+  const fijo = urgentes.map(a => `<button class="rk-fila" data-acc="aviso" data-id="${a.id}">${icoAviso(a)}<span class="rk-txt"><b>${esc(a.titulo)}</b><small>${esc(autorNombre(a))} · ${esc(hace(a.fecha))}</small></span><span class="rk-estado mal">Urgente</span></button>`).join('');
   const prox = evs.find(a => a.evento.dia >= hoyI);
   const ticket = off === 0 && prox && prox.evento.dia <= isoDiaRel(7) ? ticketEvento(prox, { cuando: true, acc: 'dia', id: prox.evento.dia }) : '';
   const hoyEvs = porDia[hoyI] || [];
@@ -437,6 +510,7 @@ function pantallaAgenda() {
         <div><span class="mundo-etiqueta">${m.getFullYear()}${off === 0 ? ' · ESTE MES' : ''}</span><b>${esc(cap(m.toLocaleDateString(LOC, { month: 'long' })))}</b><span class="mundo-sub">${esc(sub)}</span></div>
         <div class="mundo-acciones"><span class="mundo-avance" aria-label="${delMes.length} actividades este mes">${delMes.length}</span></div>
       </header>
+      ${fijo}
       ${ticket}
       <div class="cal ${vista.calEntra ? '' : 'entra'}" style="--cols:7">
         ${['LU', 'MA', 'MI', 'JU', 'VI', 'SA', 'DO'].map(d => `<span class="cal-cabeza">${d}</span>`).join('')}
@@ -465,7 +539,7 @@ function estadoTicket(a) {
     return r === 'si' ? `${ICONO.check.replace('<svg', '<svg width="14" height="14" style="vertical-align:-2px"')} ${RESP_TXT[a.accion].si}` : r === 'no' ? esc(RESP_TXT[a.accion].no) : '';
   }
   if (U.rol === 'admin') return '';
-  return pct(S.seguimiento(a, gruposUsuario()).pLeido);
+  return `${pct(S.seguimiento(a, gruposUsuario()).pLeido)} leyó`;
 }
 
 // ---------- Un día: sus actividades y hasta 3 próximas ----------
@@ -522,7 +596,7 @@ function estadoFila(a) {
     return `<span class="rk-estado pend">${a.accion === 'autorizar' ? 'Autorizar' : a.accion === 'confirmar' ? 'Confirmar' : 'Enterado'}</span>`;
   }
   if (U.rol === 'admin') return '';
-  return `<span class="rk-puntos">${pct(S.seguimiento(a, gruposUsuario()).pLeido)}</span>`;
+  return `<span class="rk-estado">${pct(S.seguimiento(a, gruposUsuario()).pLeido)} leyó</span>`;
 }
 const gruposUsuario = () => (U.rol === 'docente' ? U.grupos : null);
 function respuestaFamilia(a) { const r = S.lectura(a.id, U.familia); return r ? r.resp || null : null; }
@@ -567,7 +641,7 @@ function abrirAviso(id) {
     <p class="det-texto">${esc(a.texto)}</p>
     <div class="det-filas">${datos.join('')}</div>
     ${accion}${seg}${linkConsultar(a)}
-    <p class="det-firma">${esc(autorNombre(a))} · ${new Date(a.fecha).toLocaleString(LOC, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} · No se puede borrar</p>
+    <p class="det-firma">${esc(autorNombre(a))} · ${esc(fHora(a.fecha))} · No se puede borrar</p>
   </div>`, { alCerrar: () => refrescar() });
 }
 function barras(a, s) {
@@ -595,7 +669,7 @@ function pantallaAulaFamilia() {
     cabeza = `<div class="of-tarjeta">
       <div class="of-cab"><span>AULA DE ${esc(al.nombre.toUpperCase())}</span><b>${esc(g.nombre)} · ${esc(nivelPorId(g.nivel).nombre)}</b></div>
       <div class="hijo" style="background:var(--papel)">${avIni(g.docente, 40)}<div><b>${esc(g.docente)}</b><small>Docente del grupo</small></div></div>
-      <div class="of-caras">${S.estado().familias.filter(x => x.alumnos.some(y => y.grupo === g.id)).slice(0, 7).map(x => avIni(x.nombre, 38, 'redondo')).join('')}<span class="cab-sub" style="margin-left:16px">${n} familias</span></div>
+      <div class="of-caras">${S.estado().familias.filter(x => x.alumnos.some(y => y.grupo === g.id)).slice(0, 7).map(x => avFamilia(x, g.id)).join('')}<span class="cab-sub" style="margin-left:16px">${n} familias</span></div>
     </div>`;
   }
   montar(`
@@ -621,6 +695,7 @@ function pendientesFamilia() {
 }
 // Cada ítem: cuándo se movió por última vez, si lleva punto (pide algo o no se leyó) y su fila.
 // Los eventos viven en la Agenda; en la Bandeja solo entran cuando piden confirmar o autorizar.
+// Orden: lo urgente sin resolver siempre arriba; después, lo último que entró o se movió.
 function itemsBandeja() {
   if (!U) return [];
   const items = [];
@@ -631,18 +706,35 @@ function itemsBandeja() {
     });
   }
   S.consultasPara(U).forEach(c => items.push(itemConsulta(c)));
-  return items.sort((x, y) => new Date(y.t) - new Date(x.t));
+  return items.sort((x, y) => (y.urg ? 1 : 0) - (x.urg ? 1 : 0) || new Date(y.t) - new Date(x.t));
 }
+// A cuál de los hijos le toca un aviso (si es para todos los hijos, no hace falta decirlo)
+function hijosDelAviso(a) {
+  if (!U || U.rol !== 'familia') return '';
+  const f = S.familia(U.familia);
+  const gs = gruposDeAlcance(a.alcance);
+  const al = f.alumnos.filter(x => gs.includes(x.grupo));
+  if (!al.length || (f.alumnos.length > 1 && al.length === f.alumnos.length)) return '';
+  return al.map(x => x.nombre).join(' y ');
+}
+const RESP_CORTA = { autorizar: 'Autorizo', confirmar: 'Asisto', enterado: 'Enterado' };
 function itemAviso(a) {
   const r = S.lectura(a.id, U.familia);
   const pide = !!a.accion && !(r && r.resp);
   const punto = !r || pide;
-  let et;
-  if (pide) et = a.accion === 'autorizar' ? 'Por autorizar' : a.accion === 'confirmar' ? 'Por confirmar' : 'Marcar enterado';
-  else if (!r) et = 'Nuevo';
-  else et = a.accion ? 'Resuelto' : 'Leído';
-  const sub = a.evento ? `${cap(fDiaCorto(a.evento.dia))}${a.evento.hora ? ' · ' + a.evento.hora : ''}` : `${autorNombre(a)} · ${hace(a.fecha)}`;
-  return { t: a.fecha, punto, html: filaBandeja('aviso', a.id, icoAviso(a), a.titulo, sub, et, punto, !punto) };
+  const urg = a.prioridad === 'urgente' && punto;
+  const cuando = a.evento ? `${cap(fDiaCorto(a.evento.dia))}${a.evento.hora ? ' · ' + a.evento.hora : ''}` : `${autorNombre(a)} · ${hace(a.fecha)}`;
+  const sub = [hijosDelAviso(a), cuando].filter(Boolean).join(' · ');
+  const lejos = pide && !!a.evento && a.evento.dia > isoDiaRel(7);
+  // Lo urgente se abre para leerlo; lo que pide una respuesta simple se responde desde la fila
+  if (urg) return { t: a.fecha, punto, urg, lejos: false, html: filaBandeja('aviso', a.id, icoAviso(a), a.titulo, sub, 'Urgente', true, false, 'mal') };
+  if (pide) {
+    const html = `<div class="rk-fila ${vista.recien === a.id ? 'late-fila' : ''}"><button class="rk-toca" data-acc="aviso" data-id="${a.id}">${icoAviso(a)}<span class="rk-txt"><b>${esc(a.titulo)}</b><small>${esc(sub)}</small></span></button>
+      <button class="mini-boton" data-acc="responder" data-id="${a.id}" data-r="si">${esc(RESP_CORTA[a.accion])}</button></div>`;
+    return { t: a.fecha, punto, urg: false, lejos, html };
+  }
+  const et = !r ? 'Nuevo' : a.accion ? RESP_TXT[a.accion][r.resp] : 'Leído';
+  return { t: a.fecha, punto, urg: false, lejos: false, html: filaBandeja('aviso', a.id, icoAviso(a), a.titulo, sub, et, punto, !punto) };
 }
 // Una consulta se mueve cuando llega o cuando el otro lado la responde
 const movioConsulta = c => (c.de === ladoU() ? cuandoSeResolvio(c) : c.el);
@@ -653,24 +745,39 @@ function itemConsulta(c) {
   else if (mia && !c.vista) { et = c.respuesta ? 'Respondida' : 'Enterado'; punto = true; }
   else if (!mia && !resuelta) { et = U.rol === 'familia' ? 'Nuevo' : 'Por responder'; punto = true; }
   else { et = 'Resuelto'; hecha = true; }
-  return { t: movioConsulta(c), punto, html: filaBandeja('consulta', c.id, ficha('R', 40, ICONO.mensaje), c.asunto, motivoConsulta(c), et, punto, hecha) };
+  const hijo = U.rol === 'familia' && c.destino === 'docente' ? S.familia(c.familia).alumnos.filter(x => x.grupo === c.grupo).map(x => x.nombre).join(' y ') : '';
+  const sub = [hijo, motivoConsulta(c)].filter(Boolean).join(' · ');
+  return { t: movioConsulta(c), punto, urg: false, lejos: false, html: filaBandeja('consulta', c.id, ficha('R', 40, ICONO.mensaje), c.asunto, sub, et, punto, hecha) };
 }
-function filaBandeja(acc, id, ico, titulo, sub, et, punto, hecha) {
-  return `<button class="rk-fila ${hecha ? 'hecha' : ''}" data-acc="${acc}" data-id="${id}">${ico}<span class="rk-txt"><b>${esc(titulo)}</b><small>${esc(sub)}</small></span>${punto ? '<i class="rk-punto" aria-label="Sin leer"></i>' : ''}<span class="rk-estado ${hecha ? 'bien' : punto ? 'pend' : ''}">${hecha ? ICONO.check : ''}${esc(et)}</span></button>`;
+function filaBandeja(acc, id, ico, titulo, sub, et, punto, hecha, clase = '') {
+  return `<button class="rk-fila ${hecha ? 'hecha' : ''} ${vista.recien === id ? 'late-fila' : ''}" data-acc="${acc}" data-id="${id}">${ico}<span class="rk-txt"><b>${esc(titulo)}</b><small>${esc(sub)}</small></span>${punto && !clase ? '<i class="rk-punto" aria-label="Sin leer"></i>' : ''}<span class="rk-estado ${clase || (hecha ? 'bien' : punto ? 'pend' : '')}">${hecha ? ICONO.check : ''}${esc(et)}</span></button>`;
 }
 function pantallaPendientes() {
   const items = itemsBandeja();
   const n = items.filter(x => x.punto).length;
-  const sub = n ? `${n} sin leer o por hacer · lo último arriba` : 'Estás al día · lo último arriba';
+  const sub = n ? `${n} por hacer o sin leer · lo urgente y lo último arriba` : 'Lo último arriba';
   const icoChico = ICONO.mensaje.replace('<svg', '<svg width="15" height="15" style="vertical-align:-3px;margin-right:4px"');
   const escribir = U.rol === 'familia' ? '' : `<div class="centro-chico"><button class="ver-todos" data-acc="escribir-familia">${icoChico}Escribir a una familia</button></div>`;
+  // Los eventos para más adelante se juntan en una sola fila que se despliega
+  const lejos = items.filter(x => x.lejos);
+  let filas = items;
+  if (lejos.length > 1 && !vista.verLejos) {
+    const k = items.indexOf(lejos[0]);
+    filas = items.filter(x => !x.lejos);
+    filas.splice(k, 0, { html: `<button class="rk-fila" data-acc="ver-lejos">${ficha('T', 40, ICONO.calendario)}<span class="rk-txt"><b>${lejos.length} eventos más adelante</b><small>Para responder con tiempo</small></span><i class="rk-punto" aria-hidden="true"></i><span class="rk-chev">${ICONO.chevron}</span></button>` });
+  }
+  const dias = S.rachaHoy(U.id);
+  const alDia = n ? '' : `<div class="todo-listo"><span class="sello-ok">${ICONO.check}</span><b>Estás al día</b><p>${dias > 1 ? `Van ${dias} días seguidos sin nada pendiente.` : 'No queda nada por responder ni por leer.'}</p></div>`;
+  vista.celebra = false;
   montar(`
     <header class="cab"><div><p class="etiqueta">TODO EN UN LUGAR</p><h1>Bandeja</h1><p class="cab-sub">${sub}</p></div></header>
     <div class="desplaza">
-      ${items.length ? items.map(x => x.html).join('') : '<p class="dia-vacio">Todavía no hay nada acá.</p>'}
+      ${alDia}
+      ${filas.length ? (alDia ? '<p class="seccion">Lo último</p>' : '') + filas.map(x => x.html).join('') : alDia ? '' : '<p class="dia-vacio">Todavía no hay nada acá.</p>'}
       ${escribir}
       <div style="height:20px"></div>
     </div>`);
+  vista.recien = null;
 }
 
 // ---------- Consultas y mensajes ----------
@@ -722,7 +829,12 @@ function linkConsultar(a) {
   return `<div class="centro-chico"><button class="ver-todos" data-acc="consultar" data-aviso="${a.id}">Consultar sobre este aviso</button></div>`;
 }
 
-// Hoja de una consulta: el mensaje, la respuesta (si hay) y la acción que corresponde
+// Hoja de una consulta: el asunto una vez arriba y debajo el ida y vuelta, en orden, cada mensaje con
+// quién lo escribió y cuándo. Al pie, lo que corresponde hacer. No es un chat libre: se responde una vez y queda resuelta.
+function mensajeHilo(nombre, cuando, texto, mio) {
+  return `<div class="maia-fila" style="align-items:flex-start${mio ? ';flex-direction:row-reverse' : ''}">${avIni(nombre, 36, 'redondo')}
+    <div class="of-tarjeta cc-msj" style="flex:1;min-width:0"><small>${esc(mio ? 'Vos' : nombre)} · ${esc(fHora(cuando))}</small><p>${esc(texto)}</p></div></div>`;
+}
 function abrirConsulta(id) {
   const c = S.consulta(id);
   if (!c) return;
@@ -731,33 +843,30 @@ function abrirConsulta(id) {
   const a = c.avisoId ? S.aviso(c.avisoId) : null;
   const autor = c.de === 'familia' ? nombreFamilia(c) : nombrePersonal(c);
   const responde = c.de === 'familia' ? nombrePersonal(c) : nombreFamilia(c);
-  const fecha = iso => new Date(iso).toLocaleString(LOC, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-  const datos = [
-    `<div class="det-dato"><i>${ICONO.perfil}</i>De: ${esc(autor)}</div>`,
-    `<div class="det-dato"><i>${ICONO.enviar}</i>Para: ${esc(responde)}</div>`
-  ];
-  let accion = '';
+  const hilo = [mensajeHilo(autor, c.el, c.texto, mia)];
+  if (c.respuesta) hilo.push(mensajeHilo(responde, c.respuesta.el, c.respuesta.texto, !mia));
+  let pie = '';
   if (c.respuesta) {
-    accion = `<p class="seccion">Respuesta</p><div class="of-tarjeta cc-msj"><small>${esc(responde)} · ${esc(fecha(c.respuesta.el))}</small><p>${esc(c.respuesta.texto)}</p></div>`;
+    pie = `<div class="respuesta-hecha">${ICONO.check}<span>Consulta resuelta</span></div>`;
   } else if (c.enterado) {
-    accion = `<div class="respuesta-hecha">${ICONO.check}<span>${mia ? `${esc(responde)} lo marcó como enterado` : 'Marcaste enterado'}</span></div>`;
+    pie = `<div class="respuesta-hecha">${ICONO.check}<span>${mia ? `${esc(responde)} lo marcó como enterado · ${esc(fHora(c.enterado))}` : 'Marcaste enterado'}</span></div>`;
   } else if (mia) {
-    accion = `<div class="tarjeta-gris"><p>Le llegó a ${esc(responde)}. Mientras espera respuesta la tenés en tu Bandeja, y te avisamos cuando responda.</p></div>`;
+    pie = `<p class="cab-sub" style="margin:0;text-align:center;font-size:13px">Le llegó a ${esc(responde)}. Te avisamos cuando responda.</p>`;
   } else if (U.rol === 'familia') {
-    accion = `<button class="boton boton-primario" data-acc="cc-enterado" data-id="${c.id}">${ICONO.check} Estoy enterado</button>
-      <div class="centro-chico"><button class="ver-todos" data-acc="cc-abrir-respuesta">Responder</button></div>
-      <div class="cc-respuesta form" hidden>${campoRespuesta(c)}</div>`;
+    pie = `<div class="cc-respuesta form" hidden>${campoRespuesta(c)}</div>
+      <div class="dos-botones cc-botones"><button class="boton boton-secundario" data-acc="cc-abrir-respuesta">Responder</button>
+      <button class="boton boton-primario" data-acc="cc-enterado" data-id="${c.id}">${ICONO.check} Enterado</button></div>`;
   } else {
-    accion = `<div class="cc-respuesta form">${campoRespuesta(c)}</div>`;
+    pie = `<div class="cc-respuesta form">${campoRespuesta(c)}</div>`;
   }
   abrirHoja(`<div class="det">
     <div class="det-tag">${ficha('R', 44, ICONO.mensaje)}<span class="rk-etiqueta">${c.de === 'familia' ? 'CONSULTA' : 'MENSAJE'} · ${esc(TEMA_TXT[c.tema].toUpperCase())}</span></div>
     <h2>${esc(c.asunto)}</h2>
-    <p class="det-texto">${esc(c.texto)}</p>
     ${a ? `<button class="rk-fila" data-acc="aviso" data-id="${a.id}">${icoAviso(a)}<span class="rk-txt"><b>${esc(a.titulo)}</b><small>El aviso de la consulta</small></span><span class="rk-chev">${ICONO.chevron}</span></button>` : ''}
-    <div class="det-filas">${datos.join('')}</div>
-    ${accion}
-    <p class="det-firma">${esc(fecha(c.el))} · Se responde una vez y queda resuelta. Si surge algo nuevo, va en otra consulta.</p>
+    <p class="seccion">${esc(autor.split(' · ')[0])} y ${esc(responde.split(' · ')[0])}</p>
+    <div class="lista">${hilo.join('')}</div>
+    ${pie}
+    <p class="det-firma">Se responde una vez y queda resuelta. Si surge algo nuevo, va en otra consulta.</p>
   </div>`, { alCerrar: () => refrescar() });
 }
 function campoRespuesta(c) {
@@ -853,22 +962,37 @@ function abrirAjustes() {
   else abrirHoja(html);
 }
 
-// ---------- Docente: Mi aula ----------
+// ---------- Docente: Mi aula (inicio de la maestra): lo que falta, y cada aviso con quién leyó ----------
 function pantallaAulaDocente() {
   const g = grupoPorId(U.grupos[0]);
   const fams = S.estado().familias.filter(x => x.alumnos.some(y => y.grupo === g.id));
-  const lista = S.avisosPara(U).filter(a => a.alcance.tipo === 'grupo' && a.alcance.id === g.id);
+  const lista = S.avisosPara(U).filter(a => a.alcance.tipo === 'grupo' && a.alcance.id === g.id && !(a.evento && a.evento.dia < isoDiaRel(-7)));
   const deColegio = S.avisosPara(U).filter(a => a.alcance.tipo !== 'grupo').length;
+  const segs = lista.map(a => [a, S.seguimiento(a, U.grupos)]);
+  const sinLeer = segs.reduce((n, [, x]) => n + (x.total - x.leyeron), 0);
+  const sinResp = segs.reduce((n, [a, x]) => n + (a.accion ? x.total - x.respondieron : 0), 0);
+  const consultas = itemsBandeja().filter(x => x.punto).length;
+  const fila = ([a, x]) => {
+    const resp = a.accion ? ` · ${a.accion === 'confirmar' ? 'Confirmaron' : a.accion === 'autorizar' ? 'Autorizaron' : 'Enterados'} ${x.si}/${x.total}` : '';
+    const n = x.faltan.length;
+    return `<button class="rk-fila" data-acc="seguimiento-aviso" data-id="${a.id}">${icoAviso(a)}<span class="rk-txt"><b>${esc(a.titulo)}</b><small>Leyeron ${x.leyeron}/${x.total}${esc(resp)}</small></span>
+      ${n ? `<span class="rk-estado pend">Faltan ${n}</span>` : `<span class="rk-estado bien">${ICONO.check}Al día</span>`}</button>`;
+  };
   montar(`
-    <header class="cab"><div><p class="etiqueta">SOLO DE TU GRUPO</p><h1>${esc(g.nombre)}</h1><p class="cab-sub">${esc(nivelPorId(g.nivel).nombre)} · ${fams.length} familias</p></div></header>
+    <header class="cab"><div><p class="etiqueta">TU GRUPO</p><h1>${esc(g.nombre)}</h1><p class="cab-sub">${esc(nivelPorId(g.nivel).nombre)} · ${fams.length} familias</p></div></header>
     <div class="desplaza">
+      <div class="pend-resumen">
+        <div class="pend-caja c-leer"><span>Sin leer</span><b>${sinLeer}</b></div>
+        <div class="pend-caja c-urg"><span>Sin responder</span><b>${sinResp}</b></div>
+        <button class="pend-caja" data-acc="ir-bandeja" style="border:0;font:inherit;text-align:left;color:inherit"><span>Consultas</span><b>${consultas}</b></button>
+      </div>
+      <p class="seccion">Tus avisos <b>${lista.length}</b></p>
+      ${segs.map(fila).join('') || '<p class="dia-vacio">Todavía no publicaste nada.</p>'}
+      <p class="cab-sub" style="margin:0 2px;font-size:13px">Tocá un aviso para ver qué familias faltan y recordarles. ${deColegio} avisos de Dirección también llegan a tus familias; están en la Agenda.</p>
       <div class="of-tarjeta">
         <div class="of-cab"><span>FAMILIAS DEL GRUPO</span><b>${fams.length}</b></div>
-        <div class="of-caras">${fams.slice(0, 7).map(x => avIni(x.nombre, 38, 'redondo')).join('')}<button class="of-vacio" data-acc="invitar" aria-label="Invitar familias">${ICONO.mas}</button></div>
+        <div class="of-caras">${fams.slice(0, 7).map(x => avFamilia(x, g.id)).join('')}<button class="of-vacio" data-acc="invitar" aria-label="Invitar familias">${ICONO.mas}</button></div>
       </div>
-      <p class="seccion">Avisos de ${esc(g.nombre)} <b>${lista.length}</b></p>
-      ${lista.map(filaAviso).join('') || '<p class="dia-vacio">Todavía no publicaste nada.</p>'}
-      <p class="dia-vacio" style="text-align:left">${deColegio} avisos más de Dirección llegan también a tus familias. Los ves en Agenda y Seguimiento.</p>
       <div style="height:60px"></div>
     </div>
     <button class="boton-publicar" data-acc="publicar">${ICONO.mas} Nuevo aviso</button>`);
@@ -1141,7 +1265,7 @@ function pantallaLegajo() {
     const actual = pagos[0];
     extra = `
       <p class="seccion">Hijos</p>
-      <div class="hijos">${f.alumnos.map(a => { const g = grupoPorId(a.grupo); return `<div class="hijo">${avIni(a.nombre + ' ' + g.nombre, 42)}<div><b>${esc(a.nombre)}</b><small>${esc(g.nombre)} · ${esc(nivelPorId(g.nivel).nombre)} · ${esc(g.docente)}</small></div></div>`; }).join('')}</div>
+      <div class="hijos">${f.alumnos.map(a => { const g = grupoPorId(a.grupo); return `<div class="hijo">${avIni(`${a.nombre} ${apellido(f)}`, 42)}<div><b>${esc(a.nombre)}</b><small>${esc(g.nombre)} · ${esc(nivelPorId(g.nivel).nombre)} · ${esc(g.docente)}</small></div></div>`; }).join('')}</div>
       <p class="seccion">Cuotas y recibos</p>
       ${actual && actual.estado !== 'pagado' ? `<div class="of-meta" style="cursor:default"><div class="of-fila-et"><span class="rk-etiqueta" style="color:var(--P-osc)">CUOTA DE ${esc(fMesCorto(actual.mes).toUpperCase())}</span><b>${pesos(actual.monto)}</b></div><small>Pendiente. Pagás como siempre; Administración registra el pago y te llega el recibo acá.</small></div>` : ''}
       ${pagos.filter(p => p.estado === 'pagado').map(p => `<button class="pago-fila" data-acc="ver-recibo-fam" data-id="${p.id}">${ficha('P', 38, ICONO.recibo)}<div><b>${esc(cap(fMesCorto(p.mes)))}</b><small>Recibo N.º ${String(p.recibo).padStart(6, '0')} · ${esc(p.medio)}</small></div><span class="monto">${pesos(p.monto)}</span></button>`).join('')}
@@ -1154,7 +1278,8 @@ function pantallaLegajo() {
   } else if (U.rol === 'docente' || U.rol === 'direccion') {
     const gs = U.grupos.map(grupoPorId);
     extra = `<p class="seccion">${U.rol === 'docente' ? 'Tu grupo' : 'Grupos a cargo'} <b>${gs.length}</b></p>
-      <div class="fila-fichas" style="flex-wrap:wrap;gap:6px">${gs.map(g => `<span class="rk-estado">${esc(g.nombre)}</span>`).join('')}</div>
+      <div class="hijos">${(U.rol === 'docente' ? gs : gs.slice(0, 3)).map(g => `<div class="hijo">${ficha('R', 40, ICONO.aula)}<div><b>${esc(g.nombre)}</b><small>${esc(nivelPorId(g.nivel).nombre)} · ${S.estado().familias.filter(x => x.alumnos.some(y => y.grupo === g.id)).length} familias</small></div></div>`).join('')}
+      ${U.rol !== 'docente' && gs.length > 3 ? `<p class="cab-sub" style="margin:0;font-size:13px">Y ${gs.length - 3} grupos más: ${esc(gs.slice(3).map(g => g.nombre).join(', '))}.</p>` : ''}</div>
       <p class="seccion">Invitación</p>
       <div class="codigo-caja"><span><small>LINK PARA FAMILIAS${U.rol === 'docente' ? ' DE ' + esc(gs[0].nombre.toUpperCase()) : ''}</small>enterado.app/i/${U.rol === 'docente' ? '3a-7K2Q' : 'demo-X9P4'}</span><button data-acc="invitar" aria-label="Copiar link">${ICONO.link}</button></div>`;
   } else {
@@ -1194,7 +1319,13 @@ const ACC = {
   'cuenta-ok': (d, el) => {
     const u = bienvenidaU; if (!u) return;
     el.closest('.guardar-hoja').querySelectorAll('button').forEach(b => { b.disabled = true; });
-    setTimeout(() => { cerrarHoja(true); pantallaInduccion(u); }, 450);
+    setTimeout(() => {
+      cerrarHoja(true);
+      if (modoCuenta === 'crear') { pantallaInduccion(u); return; }
+      // Quien ya tiene cuenta no repite la inducción
+      sonar('ascenso'); S.marcarBienvenida(u.id); S.entrar(u.id); bienvenidaU = null; iniciarSesion();
+      toast(`Hola de nuevo, ${u.rol === 'familia' ? u.cargo.split(' ')[0] : u.nombre.split(' ')[0]}`);
+    }, 450);
   },
   salir: () => { S.salir(); U = null; Object.keys(vista).forEach(k => delete vista[k]); cerrarHoja(true); pantallaEntrada(); },
   reiniciar: () => {
@@ -1215,7 +1346,7 @@ const ACC = {
     S.enteradoConsulta(d.id); insignias(); sonar('sello'); vibrar('exito'); toast('Listo, quedó como enterado');
     if (capaActual && el.closest('.capa')) abrirConsulta(d.id); else refrescar();
   },
-  'cc-abrir-respuesta': d => { const c = capaActual && capaActual.querySelector('.cc-respuesta'); if (c) { c.hidden = false; const t = c.querySelector('textarea'); if (t) t.focus(); } const b = capaActual && capaActual.querySelector('[data-acc="cc-abrir-respuesta"]'); if (b) b.hidden = true; },
+  'cc-abrir-respuesta': () => { const c = capaActual && capaActual.querySelector('.cc-respuesta'); if (c) { c.hidden = false; const t = c.querySelector('textarea'); if (t) t.focus(); } const b = capaActual && capaActual.querySelector('.cc-botones'); if (b) b.style.display = 'none'; },
   cerrar: () => cerrarHoja(),
   dia: d => { sonar('tap'); vibrar('tap'); vista.diaAbierto = d.id; pantallaDia(); },
   'dia-volver': () => { vista.diaAbierto = null; pantallaAgenda(); },
@@ -1226,10 +1357,13 @@ const ACC = {
     const a = S.aviso(d.id);
     const r = d.r || null;
     S.responder(a.id, U.familia, r);
+    vista.recien = a.id;
     insignias();
     if (r) { sonar('sello'); vibrar('exito'); toast(a.accion === 'enterado' ? 'Listo, quedó como enterado' : `Respondiste: ${RESP_TXT[a.accion][r]}`); }
     if (capaActual && el.closest('.capa')) abrirAviso(a.id); else refrescar();
   },
+  'ir-bandeja': () => { sonar('pestana'); irA('pendientes'); },
+  'ver-lejos': () => { vista.verLejos = true; sonar('pagina'); refrescar(); },
   'aula-filtro': d => { vista.aula = d.id; refrescar(); },
   'com-filtro': d => { vista.com = d.id; refrescar(); },
   'seg-filtro': d => { vista.seg = d.id; refrescar(); },
@@ -1276,12 +1410,9 @@ iniciarSonido();
 function iniciarSesion() {
   U = S.sesion();
   if (!U) { pantallaEntrada(); return; }
+  ultN = null;
   crearNav();
   irA(PESTANAS[U.rol][0].id);
-  if (U.rol === 'familia') {
-    const urg = pendientesFamilia().filter(a => a.prioridad === 'urgente' && !S.lectura(a.id, U.familia));
-    if (urg.length) setTimeout(() => toast(`Tenés ${urg.length} aviso urgente sin leer`), 500);
-  }
 }
 S.cargar();
 iniciarSesion();

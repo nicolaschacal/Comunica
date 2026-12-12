@@ -8,15 +8,17 @@ Todo es de prueba: los datos son inventados y lo que se hace queda guardado solo
 
 | Perfil | Usuario | Qué puede hacer |
 |---|---|---|
-| Docente de aula | Laura Méndez, 3° A | Publica solo en su grupo, ve quién leyó y confirmó, recuerda a los que faltan; bandeja con consultas y mensajes a una familia |
+| Docente de aula | Laura Méndez, 3° A | Inicio en Mi aula: qué falta leer o responder en sus avisos; publica solo en su grupo, ve quién leyó y confirmó, recuerda a los que faltan; bandeja con consultas y mensajes a una familia |
 | Dirección | Andrés Rivas | Comunica a todo el colegio, a un nivel o a un grupo; seguimiento de lectura por grupo y participación en eventos; bandeja con consultas |
 | Administración | Carla Suárez | Cuotas del mes, registra pagos, emite recibos, recuerda vencimientos; bandeja con consultas sobre pagos |
-| Familia | Familia Pereira (Sofía en 3° A, Tomás en Sala 5) | Agenda, avisos del aula de cada hijo, bandeja en una sola lista (lo último arriba) con avisos, eventos por confirmar o autorizar y consultas, cada uno con su estado, legajo con recibos |
+| Familia | Familia Pereira (Sofía en 3° A, Tomás en Sala 5) | Agenda, avisos del aula de cada hijo, bandeja en una sola lista (lo urgente fijado arriba, después lo último) donde se responde desde la misma fila; las consultas se ven como un ida y vuelta formal; al quedar al día suma una racha de días; legajo con recibos |
 
 En lugar de un ranking hay dos cosas:
 
 1. **Bandeja y seguimiento de lectura**: la familia tiene todo en una sola lista, lo último arriba, y cada ficha dice en qué quedó (por confirmar, respondida, esperando respuesta, resuelto); el colegio ve el % de lectura y de confirmación por aviso y por grupo, con un botón para recordar a los que faltan.
 2. **Participación en eventos**: confirmaciones de asistencia y autorizaciones por evento y por grupo.
+
+Cada perfil arranca con una inducción corta donde se prueba una acción real (autorizar, recordar, registrar un pago). Con "Ya tengo cuenta" se entra directo.
 
 ## Cómo correrlo
 

@@ -9,17 +9,34 @@ export function cargar() {
   try { E = JSON.parse(localStorage.getItem(CLAVE)); } catch (e) { E = null; }
   // La demo usa fechas relativas a hoy: se vuelve a sembrar cada día.
   if (!E || E.version !== 4 || E.dia !== isoDia(new Date())) sembrar();
+  if (!E.rachas) { E.rachas = {}; guardar(); }
   return E;
 }
 export function sembrar() {
   const familias = construirFamilias();
   const avisos = avisosIniciales();
   const { pagos, proximoRecibo } = pagosIniciales(familias);
-  E = { version: 4, dia: isoDia(new Date()), familias, avisos, lecturas: lecturasIniciales(avisos, familias), pagos, proximoRecibo, recordatorios: {}, consultas: consultasIniciales(familias) };
+  E = { version: 4, dia: isoDia(new Date()), familias, avisos, lecturas: lecturasIniciales(avisos, familias), pagos, proximoRecibo, recordatorios: {}, consultas: consultasIniciales(familias), rachas: {} };
   guardar();
 }
 export function guardar() { try { localStorage.setItem(CLAVE, JSON.stringify(E)); } catch (e) { /* modo privado */ } }
 export function reiniciar() { localStorage.removeItem(CLAVE); localStorage.removeItem(CLAVE_BIENVENIDA); sembrar(); }
+
+// ---------- Racha: días seguidos con la Bandeja al día (la demo arranca con 3 días hasta ayer) ----------
+function rachaInicial() { const d = new Date(); d.setDate(d.getDate() - 1); return { n: 3, ultimo: isoDia(d) }; }
+// Se llama cuando la Bandeja queda en cero. Devuelve los días seguidos, contando hoy.
+export function sumarRacha(id) {
+  const hoy = isoDia(new Date());
+  const r = E.rachas[id] || rachaInicial();
+  if (r.ultimo !== hoy) {
+    const ayer = new Date(); ayer.setDate(ayer.getDate() - 1);
+    r.n = r.ultimo === isoDia(ayer) ? r.n + 1 : 1;
+    r.ultimo = hoy;
+  }
+  E.rachas[id] = r; guardar();
+  return r.n;
+}
+export const rachaHoy = id => (E.rachas[id] && E.rachas[id].ultimo === isoDia(new Date()) ? E.rachas[id].n : 0);
 
 // ---------- Bienvenida (cuenta simulada + inducción), una vez por perfil ----------
 const CLAVE_BIENVENIDA = 'enterado.bienvenida';
