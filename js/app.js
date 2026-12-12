@@ -240,17 +240,18 @@ function pasosInduccion(u) {
     familia: [
       { hola: `¡Hola, ${nombre}! Acá te llega todo lo del colegio, sin grupos de WhatsApp.` },
       { txt: 'En la Agenda está lo que viene. Tocá un día y ves qué hay.', vis: `<div class="onb-centro estirado">${mini}${tk('Salida al museo', 'Mañana · 9:30', '3° A', 'Autorizo')}</div>` },
-      { txt: 'Lo que tenés que leer, confirmar o autorizar queda en Pendientes.', vis: `<div class="onb-centro estirado">
+      { txt: 'Lo que tenés que leer, confirmar, autorizar o contestar queda en Pendientes.', vis: `<div class="onb-centro estirado">
           ${fila('P', ICONO.alerta, 'Cambio de horario de salida', 'Dirección · hoy', '<i class="rk-punto"></i>', 140)}
           ${fila('T', ICONO.calendario, 'Reunión de padres', 'Jueves · 18:00', '<span class="mini-boton">Asisto</span>', 220)}
-          <p class="nota sube" style="--del:320ms">Cuando respondés, el colegio lo ve al instante.</p></div>` },
+          ${fila('R', ICONO.mensaje, 'Mensaje de la maestra', 'Laura Méndez · hoy', '<span class="mini-boton">Enterado</span>', 300)}
+          <p class="nota sube" style="--del:380ms">Cuando respondés, el colegio lo ve al instante.</p></div>` },
       { fin: 'Listo, ya estás adentro', finTxt: 'Lo importante del colegio llega acá, y nada más.' }
     ],
     docente: [
       { hola: `¡Hola, ${nombre}! Acá hablás con las familias de tu grupo.` },
       { txt: 'En Mi aula publicás avisos solo para tu grupo. Elegís qué tipo de aviso es.', vis: `<div class="onb-centro">
           <div class="fila-fichas grande">${[['R', ICONO.megafono, 'Aviso'], ['T', ICONO.calendario, 'Evento'], ['P', ICONO.alerta, 'Urgente']].map(([t, i, n], k) => `<span class="pop con-nombre" style="--del:${160 + k * 90}ms">${ficha(t, 72, i)}<b>${n}</b></span>`).join('')}</div>
-          <div class="tarjeta-gris sube" style="--del:460ms"><p>Si pide respuesta, las familias confirman o autorizan con un toque.</p></div></div>` },
+          <div class="tarjeta-gris sube" style="--del:460ms"><p>Si pide respuesta, las familias confirman o autorizan con un toque. Sus consultas te llegan a Mi aula.</p></div></div>` },
       { txt: 'En Seguimiento ves quién leyó y le recordás a quien falta.', vis: `<div class="onb-centro estirado">${barrasEj(88, 63, 'Confirmaron')}
           <span class="mini-boton sube" style="--del:260ms;align-self:center;display:inline-flex;align-items:center">Recordar a 3 familias</span></div>` },
       { fin: 'Listo, a comunicar', finTxt: 'Tu grupo ya te está esperando.' }

@@ -586,3 +586,4 @@ input, textarea, select { -webkit-user-select: text; user-select: text; font-fam
 .cc-msj small { font-size: 12px; font-weight: 800; color: var(--gris); }
 .cc-msj p { margin: 0; font-size: 15px; font-weight: 700; line-height: 1.4; color: var(--tinta); }
 .cc-respuesta[hidden] { display: none; }
+.rk-fila .mini-boton.sec { background: var(--papel); }
