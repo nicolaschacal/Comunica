@@ -11,11 +11,11 @@ Todo es de prueba: los datos son inventados y lo que se hace queda guardado solo
 | Docente de aula | Laura Méndez, 3° A | Publica solo en su grupo, ve quién leyó y confirmó, recuerda a los que faltan |
 | Dirección | Andrés Rivas | Comunica a todo el colegio, a un nivel o a un grupo; seguimiento de lectura por grupo y participación en eventos |
 | Administración | Carla Suárez | Cuotas del mes, registra pagos, emite recibos, recuerda vencimientos |
-| Familia | Familia Pereira (Sofía en 3° A, Tomás en Sala 5) | Agenda, avisos del aula de cada hijo, pendientes para leer/confirmar/autorizar, legajo con recibos |
+| Familia | Familia Pereira (Sofía en 3° A, Tomás en Sala 5) | Agenda, avisos del aula de cada hijo, bandeja con lo que falta leer/confirmar/autorizar, sus consultas y lo resuelto, legajo con recibos |
 
 En lugar de un ranking hay dos cosas:
 
-1. **Pendientes y seguimiento de lectura**: la familia ve lo que le falta leer, confirmar o autorizar; el colegio ve el % de lectura y de confirmación por aviso y por grupo, con un botón para recordar a los que faltan.
+1. **Bandeja y seguimiento de lectura**: la familia tiene todo en un lugar (por hacer, esperando respuesta y resueltos); el colegio ve el % de lectura y de confirmación por aviso y por grupo, con un botón para recordar a los que faltan.
 2. **Participación en eventos**: confirmaciones de asistencia y autorizaciones por evento y por grupo.
 
 ## Cómo correrlo

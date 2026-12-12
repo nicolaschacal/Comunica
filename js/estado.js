@@ -143,4 +143,4 @@ export function responderConsulta(id, texto) {
 }
 export function enteradoConsulta(id) { const c = consulta(id); if (c && !resuelta(c)) { c.enterado = new Date().toISOString(); guardar(); } return c; }
 // Quien inició la consulta ya leyó la respuesta
-export function verRespuesta(id) { const c = consulta(id); if (c && c.respuesta && !c.vista) { c.vista = true; guardar(); return true; } return false; }
+export function verRespuesta(id) { const c = consulta(id); if (c && resuelta(c) && !c.vista) { c.vista = true; guardar(); return true; } return false; }
