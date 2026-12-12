@@ -859,7 +859,7 @@ function campoRespuesta(c, equipo = false) {
   const campo = `<label class="campo"><span>Tu respuesta</span><textarea data-cc="respuesta" maxlength="400" placeholder="Escribí la respuesta"></textarea></label>`;
   if (!equipo) return `${campo}<button class="boton boton-primario" data-acc="cc-responder" data-id="${c.id}">${ICONO.enviar} Responder</button>`;
   return `${campo}<div class="dos-botones"><button class="boton boton-secundario" data-acc="cc-responder" data-id="${c.id}">Responder</button>
-    <button class="boton boton-primario" data-acc="cc-responder" data-id="${c.id}" data-cerrar="1">${ICONO.check} Responder y cerrar</button></div>
+    <button class="boton boton-primario" data-acc="cc-responder" data-id="${c.id}" data-cerrar="1">Responder y cerrar</button></div>
     <button class="boton boton-fantasma" data-acc="cc-cerrar" data-id="${c.id}">Marcar resuelta sin responder</button>`;
 }
 function responderConsultaUI(id, cerrar = false) {
