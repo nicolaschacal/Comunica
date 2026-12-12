@@ -865,8 +865,9 @@ function enviarConsulta() {
   const c = S.consulta(id);
   cerrarHoja(true);
   sonar('sello'); vibrar('exito');
-  if (U.rol === 'familia') { vista.pend = 'pend'; irA('pendientes'); toast('Tu consulta quedó en tu Bandeja, en Esperando respuesta. Te avisamos cuando respondan.', 4200); }
-  else { irA('aula'); toast(`Tu mensaje a ${S.familia(c.familia).nombre} quedó en Mi aula, en Esperando respuesta.`, 4200); }
+  const mostrar = () => { const f = raiz.querySelector(`.pantalla:not(.saliendo) [data-acc="consulta"][data-id="${id}"]`); if (f && f.scrollIntoView) f.scrollIntoView({ block: 'center', behavior: 'smooth' }); };
+  if (U.rol === 'familia') { vista.pend = 'pend'; irA('pendientes'); setTimeout(mostrar, 350); toast('Tu consulta quedó en tu Bandeja, en Esperando respuesta. Te avisamos cuando respondan.', 4200); }
+  else { irA('aula'); setTimeout(mostrar, 350); toast(`Tu mensaje a ${S.familia(c.familia).nombre} quedó en Mi aula, en Esperando respuesta.`, 4200); }
 }
 
 // Hoja de ajustes (engranaje del Legajo)
