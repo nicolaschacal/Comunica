@@ -173,7 +173,7 @@ function refrescar() { const p = PESTANAS[U.rol].find(x => x.id === tab); if (p)
 function insignias() {
   const b = nav && nav.querySelector('.nav-insignia.roja');
   if (!b) return;
-  const n = U.rol === 'familia' ? pendientesFamilia().length + consultasPendientes().length : consultasPendientes().length;
+  const n = itemsBandeja().filter(x => x.punto).length;
   b.hidden = !n; b.textContent = n;
 }
 
@@ -244,11 +244,11 @@ function pasosInduccion(u) {
     familia: [
       { hola: `¡Hola, ${nombre}! Acá te llega todo lo del colegio, sin grupos de WhatsApp.` },
       { txt: 'En la Agenda está lo que viene. Tocá un día y ves qué hay.', vis: `<div class="onb-centro estirado">${mini}${tk('Salida al museo', 'Mañana · 9:30', '3° A', 'Autorizo')}</div>` },
-      { txt: 'Todo llega a tu Bandeja: lo que tenés que hacer, lo que consultaste y lo ya resuelto.', vis: `<div class="onb-centro estirado">
-          ${fila('P', ICONO.alerta, 'Cambio de horario de salida', 'Dirección · hoy', '<i class="rk-punto"></i>', 140)}
-          ${fila('T', ICONO.calendario, 'Reunión de padres', 'Jueves · 18:00', '<span class="mini-boton">Asisto</span>', 220)}
-          ${fila('R', ICONO.mensaje, 'Mensaje de la maestra', 'Laura Méndez · hoy', '<span class="mini-boton">Enterado</span>', 300)}
-          ${fila('R', ICONO.mensaje, 'Tu consulta a la maestra', 'Esperando respuesta', '<span class="rk-estado">Esperando</span>', 380)}
+      { txt: 'Todo llega a tu Bandeja, con lo último arriba. Cada cosa dice en qué quedó.', vis: `<div class="onb-centro estirado">
+          ${fila('P', ICONO.alerta, 'Cambio de horario de salida', 'Dirección · hoy', '<i class="rk-punto"></i><span class="rk-estado">Nuevo</span>', 140)}
+          ${fila('R', ICONO.mensaje, 'Tu consulta a la maestra', 'Respondida por Laura Méndez', '<i class="rk-punto"></i><span class="rk-estado">Respondida</span>', 220)}
+          ${fila('T', ICONO.calendario, 'Reunión de padres', 'Jueves · 18:00', '<i class="rk-punto"></i><span class="rk-estado">Por confirmar</span>', 300)}
+          ${fila('R', ICONO.mensaje, 'Tarea de Matemática', 'Laura Méndez · ayer', `<span class="rk-estado bien">${ICONO.check}Resuelto</span>`, 380)}
           <p class="nota sube" style="--del:460ms">Cuando respondés, el colegio lo ve al instante.</p></div>` },
       { fin: 'Listo, ya estás adentro', finTxt: 'Lo importante del colegio llega acá, y nada más.' }
     ],
@@ -509,7 +509,7 @@ function filaAviso(a) {
   const sinLeer = U.rol === 'familia' && !S.lectura(a.id, U.familia);
   const sub = a.evento ? `${cap(fDiaCorto(a.evento.dia))}${a.evento.hora ? ' · ' + a.evento.hora : ''}` : `${autorNombre(a)} · ${hace(a.fecha)}`;
   return `<button class="rk-fila ${sinLeer ? 'sin-leer' : ''}" data-acc="aviso" data-id="${a.id}">
-    ${icoAviso(a)}<span class="rk-txt"><b>${esc(a.titulo)}</b><small>${esc(sub)}${U.rol !== 'familia' ? ' · ' + esc(textoAlcance(a.alcance)) : ''}</small></span>${estadoFila(a)}</button>`;
+    ${icoAviso(a)}<span class="rk-txt"><b>${esc(a.titulo)}</b><small>${esc(sub)}${U.rol !== 'familia' && !sub.includes(textoAlcance(a.alcance)) ? ' · ' + esc(textoAlcance(a.alcance)) : ''}</small></span>${estadoFila(a)}</button>`;
 }
 // Estado a la derecha según el rol: la familia ve lo suyo; el personal, el % de lectura
 function estadoFila(a) {
@@ -609,7 +609,8 @@ function pantallaAulaFamilia() {
     </div>`);
 }
 
-// ---------- Familia: Bandeja (en lugar del ranking). Por hacer, esperando respuesta y resueltos ----------
+// ---------- Bandeja (en lugar del ranking): una sola lista, lo último que entró o se movió arriba ----------
+// Avisos de la familia que todavía piden algo (también los usa el aviso de urgentes al entrar)
 function pendientesFamilia() {
   if (!U || U.rol !== 'familia') return [];
   return S.avisosPara(U).filter(a => {
@@ -618,72 +619,58 @@ function pendientesFamilia() {
     return !r || (a.accion && !r.resp);
   });
 }
-function pantallaPendientes() {
-  if (U.rol !== 'familia') return pantallaBandejaPersonal();
-  vista.pend = vista.pend || 'pend';
-  const pend = pendientesFamilia().sort((a, b) => (b.prioridad === 'urgente') - (a.prioridad === 'urgente') || ((a.evento && a.evento.dia) || '9').localeCompare((b.evento && b.evento.dia) || '9'));
-  const cons = consultasPendientes();
-  const sinLeer = pend.filter(a => !S.lectura(a.id, U.familia)).length + cons.filter(c => c.de === 'familia').length;
-  const porResp = pend.filter(a => a.accion).length + cons.filter(c => c.de !== 'familia').length;
-  const urgentes = pend.filter(a => a.prioridad === 'urgente'), resto = pend.filter(a => a.prioridad !== 'urgente');
-  const items = [...urgentes.map(filaPendiente), ...cons.map(filaConsulta), ...resto.map(filaPendiente)];
-  const urg = pend.filter(a => a.prioridad === 'urgente').length;
-  const esperan = consultasEsperando();
-  let cuerpo;
-  if (vista.pend === 'pend') {
-    cuerpo = `
-      <div class="pend-resumen">
-        <div class="pend-caja c-leer"><span>Sin leer</span><b>${sinLeer}</b></div>
-        <div class="pend-caja c-conf"><span>Responder</span><b>${porResp}</b></div>
-        <div class="pend-caja c-urg"><span>Urgentes</span><b>${urg}</b></div>
-      </div>
-      <p class="seccion">Por hacer <b>${items.length || ''}</b></p>
-      ${items.length ? items.join('') : `<div class="todo-listo"><span class="sello-ok">${ICONO.check}</span><b>Estás al día</b><p>No te falta leer, confirmar ni autorizar nada.</p></div>`}
-      ${esperan.length ? `<p class="seccion">Esperando respuesta <b>${esperan.length}</b></p>${esperan.map(filaConsulta).join('')}` : ''}
-      ${resueltosFamilia()}`;
-  } else {
-    // Opción 2: participación en eventos (mis confirmaciones)
-    const evs = S.avisosPara(U).filter(a => a.evento && a.evento.dia >= hoyIso()).sort((a, b) => a.evento.dia.localeCompare(b.evento.dia));
-    const conf = evs.filter(a => a.accion === 'confirmar' || a.accion === 'autorizar');
-    const resp = conf.filter(a => respuestaFamilia(a)).length;
-    cuerpo = `
-      <div class="of-meta" style="cursor:default"><div class="of-fila-et"><span class="rk-etiqueta">RESPONDISTE</span><b>${resp} de ${conf.length} eventos</b></div>
-      <span class="of-barra-meta"><i style="width:${pct(resp / (conf.length || 1))}"></i></span><small>Los eventos que piden confirmar o autorizar, de hoy en adelante.</small></div>
-      ${evs.map(a => filaEvento(a)).join('') || '<p class="dia-vacio">No hay eventos próximos.</p>'}`;
+// Cada ítem: cuándo se movió por última vez, si lleva punto (pide algo o no se leyó) y su fila.
+// Los eventos viven en la Agenda; en la Bandeja solo entran cuando piden confirmar o autorizar.
+function itemsBandeja() {
+  if (!U) return [];
+  const items = [];
+  if (U.rol === 'familia') {
+    S.avisosPara(U).forEach(a => {
+      if (a.evento && (a.evento.dia < hoyIso() || (a.accion !== 'confirmar' && a.accion !== 'autorizar'))) return;
+      items.push(itemAviso(a));
+    });
   }
+  S.consultasPara(U).forEach(c => items.push(itemConsulta(c)));
+  return items.sort((x, y) => new Date(y.t) - new Date(x.t));
+}
+function itemAviso(a) {
+  const r = S.lectura(a.id, U.familia);
+  const pide = !!a.accion && !(r && r.resp);
+  const punto = !r || pide;
+  let et;
+  if (pide) et = a.accion === 'autorizar' ? 'Por autorizar' : a.accion === 'confirmar' ? 'Por confirmar' : 'Marcar enterado';
+  else if (!r) et = 'Nuevo';
+  else et = a.accion ? 'Resuelto' : 'Leído';
+  const sub = a.evento ? `${cap(fDiaCorto(a.evento.dia))}${a.evento.hora ? ' · ' + a.evento.hora : ''}` : `${autorNombre(a)} · ${hace(a.fecha)}`;
+  return { t: a.fecha, punto, html: filaBandeja('aviso', a.id, icoAviso(a), a.titulo, sub, et, punto, !punto) };
+}
+// Una consulta se mueve cuando llega o cuando el otro lado la responde
+const movioConsulta = c => (c.de === ladoU() ? cuandoSeResolvio(c) : c.el);
+function itemConsulta(c) {
+  const mia = c.de === ladoU(), resuelta = S.resuelta(c);
+  let et, punto = false, hecha = false;
+  if (mia && !resuelta) et = 'Esperando respuesta';
+  else if (mia && !c.vista) { et = c.respuesta ? 'Respondida' : 'Enterado'; punto = true; }
+  else if (!mia && !resuelta) { et = U.rol === 'familia' ? 'Nuevo' : 'Por responder'; punto = true; }
+  else { et = 'Resuelto'; hecha = true; }
+  return { t: movioConsulta(c), punto, html: filaBandeja('consulta', c.id, ficha('R', 40, ICONO.mensaje), c.asunto, motivoConsulta(c), et, punto, hecha) };
+}
+function filaBandeja(acc, id, ico, titulo, sub, et, punto, hecha) {
+  return `<button class="rk-fila ${hecha ? 'hecha' : ''}" data-acc="${acc}" data-id="${id}">${ico}<span class="rk-txt"><b>${esc(titulo)}</b><small>${esc(sub)}</small></span>${punto ? '<i class="rk-punto" aria-label="Sin leer"></i>' : ''}<span class="rk-estado ${hecha ? 'bien' : ''}">${hecha ? ICONO.check : ''}${esc(et)}</span></button>`;
+}
+function pantallaPendientes() {
+  const items = itemsBandeja();
+  const n = items.filter(x => x.punto).length;
+  const sub = n ? `${n} sin leer o por hacer · lo último arriba` : 'Estás al día · lo último arriba';
+  const icoChico = ICONO.mensaje.replace('<svg', '<svg width="15" height="15" style="vertical-align:-3px;margin-right:4px"');
+  const escribir = U.rol === 'familia' ? '' : `<div class="centro-chico"><button class="ver-todos" data-acc="escribir-familia">${icoChico}Escribir a una familia</button></div>`;
   montar(`
-    <header class="cab"><div><p class="etiqueta">TODO EN UN LUGAR</p><h1>Bandeja</h1></div></header>
-    <div class="seg"><button class="${vista.pend === 'pend' ? 'sel' : ''}" data-acc="pend-filtro" data-id="pend">Bandeja ${pend.length + cons.length ? `(${pend.length + cons.length})` : ''}</button><button class="${vista.pend === 'eventos' ? 'sel' : ''}" data-acc="pend-filtro" data-id="eventos">Mis eventos</button></div>
-    <div class="desplaza">${cuerpo}</div>`);
-}
-// Lo último que ya quedó resuelto: avisos confirmados o autorizados y consultas cerradas
-function resueltosFamilia() {
-  const avisos = S.avisosPara(U).filter(a => {
-    const r = S.lectura(a.id, U.familia);
-    return a.accion && r && r.resp && !(a.evento && a.evento.dia < hoyIso());
-  }).map(a => { const r = S.lectura(a.id, U.familia); return { el: r.respEl || r.leido || a.fecha, html: filaAviso(a) }; });
-  const cons = S.consultasPara(U).filter(c => S.resuelta(c) && !pendienteConsulta(c)).map(c => ({ el: cuandoSeResolvio(c), html: filaConsultaLista(c) }));
-  const l = [...avisos, ...cons].sort((x, y) => new Date(y.el) - new Date(x.el)).slice(0, 5);
-  return l.length ? `<p class="seccion">Resueltos</p>${l.map(x => x.html).join('')}` : '';
-}
-function filaPendiente(a) {
-  const leido = !!S.lectura(a.id, U.familia);
-  let acc;
-  if (!a.accion || a.accion === 'enterado') acc = `<button class="mini-boton ${leido ? '' : 'sec'}" data-acc="${a.accion === 'enterado' && leido ? 'responder' : 'aviso'}" data-id="${a.id}" data-r="si">${a.accion === 'enterado' && leido ? 'Enterado' : 'Leer'}</button>`;
-  else acc = `<button class="mini-boton" data-acc="responder" data-id="${a.id}" data-r="si">${RESP_TXT[a.accion].si}</button>`;
-  const motivo = !leido && a.accion ? `Sin leer · ${ACCION_TXT[a.accion].toLowerCase()}` : !leido ? 'Sin leer' : ACCION_TXT[a.accion];
-  return `<div class="rk-fila">
-    <button class="rk-toca" data-acc="aviso" data-id="${a.id}">${icoAviso(a)}<span class="rk-txt"><b>${esc(a.titulo)}</b><small>${esc(motivo)}${a.evento ? ' · ' + esc(enCuanto(a.evento.dia)) : ''}</small></span></button>
-    ${acc}</div>`;
-}
-function filaEvento(a) {
-  const r = respuestaFamilia(a);
-  const pide = a.accion === 'confirmar' || a.accion === 'autorizar';
-  let estado = '';
-  if (pide) estado = r ? `<span class="rk-estado ${r === 'si' ? 'bien' : ''}">${r === 'si' ? ICONO.check : ''}${RESP_TXT[a.accion][r]}</span>` : `<button class="mini-boton" data-acc="responder" data-id="${a.id}" data-r="si">${RESP_TXT[a.accion].si}</button>`;
-  return `<div class="rk-fila">
-    <button class="rk-toca" data-acc="aviso" data-id="${a.id}">${icoAviso(a)}<span class="rk-txt"><b>${esc(a.titulo)}</b><small>${esc(cap(fDiaCorto(a.evento.dia)))}${a.evento.hora ? ' · ' + a.evento.hora : ''} · ${esc(enCuanto(a.evento.dia))}</small></span></button>
-    ${estado}</div>`;
+    <header class="cab"><div><p class="etiqueta">TODO EN UN LUGAR</p><h1>Bandeja</h1><p class="cab-sub">${sub}</p></div></header>
+    <div class="desplaza">
+      ${items.length ? items.map(x => x.html).join('') : '<p class="dia-vacio">Todavía no hay nada acá.</p>'}
+      ${escribir}
+      <div style="height:20px"></div>
+    </div>`);
 }
 
 // ---------- Consultas y mensajes ----------
@@ -703,11 +690,7 @@ function pendienteConsulta(c) {
   if (c.de !== ladoU()) return !S.resuelta(c);
   return S.resuelta(c) && !c.vista;
 }
-// La mandé yo y todavía no me respondieron
-const esperandoConsulta = c => c.de === ladoU() && !S.resuelta(c);
-function consultasEsperando() { return U ? S.consultasPara(U).filter(esperandoConsulta) : []; }
 const cuandoSeResolvio = c => (c.respuesta && c.respuesta.el) || c.enterado || c.el;
-function consultasPendientes() { return U ? S.consultasPara(U).filter(pendienteConsulta) : []; }
 function motivoConsulta(c) {
   const mia = c.de === ladoU();
   if (mia && c.respuesta) return `Respondida por ${otroLado(c)} · ${hace(c.respuesta.el)}`;
@@ -721,18 +704,6 @@ function estadoConsulta(c) {
   if (S.resuelta(c)) return `<span class="rk-estado bien">${ICONO.check}${c.enterado && !c.respuesta ? 'Enterado' : 'Resuelta'}</span>`;
   return '<span class="rk-estado">Esperando</span>';
 }
-// Fila en la Bandeja: igual que un aviso, con su acción a la derecha
-function filaConsulta(c) {
-  const mia = c.de === ladoU();
-  let acc;
-  if (mia && !S.resuelta(c)) acc = '<span class="rk-estado">Esperando</span>';
-  else if (mia) acc = `<button class="mini-boton sec" data-acc="consulta" data-id="${c.id}">Leer</button>`;
-  else if (U.rol === 'familia') acc = `<button class="mini-boton" data-acc="cc-enterado" data-id="${c.id}">Enterado</button>`;
-  else acc = `<button class="mini-boton" data-acc="consulta" data-id="${c.id}">Responder</button>`;
-  return `<div class="rk-fila">
-    <button class="rk-toca" data-acc="consulta" data-id="${c.id}">${ficha('R', 40, ICONO.mensaje)}<span class="rk-txt"><b>${esc(c.asunto)}</b><small>${esc(motivoConsulta(c))}</small></span></button>
-    ${acc}</div>`;
-}
 // Fila de historial (Aula, Mi aula, Comunicar)
 function filaConsultaLista(c) {
   return `<button class="rk-fila" data-acc="consulta" data-id="${c.id}">${ficha('R', 40, ICONO.mensaje)}<span class="rk-txt"><b>${esc(c.asunto)}</b><small>${esc(motivoConsulta(c))}</small></span>${estadoConsulta(c)}</button>`;
@@ -742,24 +713,6 @@ function bloqueConsultasFamilia(pill) {
   const para = pill === 'colegio' ? 'Dirección' : grupoPorId(pill).docente;
   const datos = pill === 'colegio' ? `data-destino="direccion"` : `data-grupo="${pill}"`;
   return `<div class="centro-chico"><button class="ver-todos" data-acc="consultar" ${datos}>${ICONO.mensaje.replace('<svg', '<svg width="15" height="15" style="vertical-align:-3px;margin-right:4px"')}Consultar a ${esc(para)}</button></div>`;
-}
-// Bandeja del personal (maestra, Dirección, Administración): las consultas y mensajes, en tres grupos
-function pantallaBandejaPersonal() {
-  const todas = S.consultasPara(U);
-  const pend = todas.filter(pendienteConsulta);
-  const esperan = todas.filter(esperandoConsulta);
-  const resueltas = todas.filter(c => S.resuelta(c) && !pendienteConsulta(c)).sort((x, y) => new Date(cuandoSeResolvio(y)) - new Date(cuandoSeResolvio(x))).slice(0, 5);
-  const icoChico = ICONO.mensaje.replace('<svg', '<svg width="15" height="15" style="vertical-align:-3px;margin-right:4px"');
-  montar(`
-    <header class="cab"><div><p class="etiqueta">TODO EN UN LUGAR</p><h1>Bandeja</h1></div></header>
-    <div class="desplaza">
-      <p class="seccion">Por hacer <b>${pend.length || ''}</b></p>
-      ${pend.length ? pend.map(filaConsulta).join('') : `<div class="todo-listo"><span class="sello-ok">${ICONO.check}</span><b>Estás al día</b><p>No tenés consultas por responder.</p></div>`}
-      ${esperan.length ? `<p class="seccion">Esperando respuesta <b>${esperan.length}</b></p>${esperan.map(filaConsulta).join('')}` : ''}
-      ${resueltas.length ? `<p class="seccion">Resueltos</p>${resueltas.map(filaConsultaLista).join('')}` : ''}
-      <div class="centro-chico"><button class="ver-todos" data-acc="escribir-familia">${icoChico}Escribir a una familia</button></div>
-      <div style="height:20px"></div>
-    </div>`);
 }
 // Link chico al pie de un aviso (familia). Si ya consultó sobre ese aviso, lleva a esa consulta.
 function linkConsultar(a) {
@@ -884,8 +837,8 @@ function enviarConsulta() {
   cerrarHoja(true);
   sonar('sello'); vibrar('exito');
   const mostrar = () => { const f = raiz.querySelector(`.pantalla:not(.saliendo) [data-acc="consulta"][data-id="${id}"]`); if (f && f.scrollIntoView) f.scrollIntoView({ block: 'center', behavior: 'smooth' }); };
-  if (U.rol === 'familia') { vista.pend = 'pend'; irA('pendientes'); setTimeout(mostrar, 350); toast('Tu consulta quedó en tu Bandeja, en Esperando respuesta. Te avisamos cuando respondan.', 4200); }
-  else { irA('pendientes'); setTimeout(mostrar, 350); toast(`Tu mensaje a ${S.familia(c.familia).nombre} quedó en tu Bandeja, en Esperando respuesta.`, 4200); }
+  irA('pendientes'); setTimeout(mostrar, 350);
+  toast(U.rol === 'familia' ? 'Tu consulta quedó arriba de todo en tu Bandeja. Te avisamos cuando respondan.' : `Tu mensaje a ${S.familia(c.familia).nombre} quedó arriba de todo en tu Bandeja.`, 4200);
 }
 
 // Hoja de ajustes (engranaje del Legajo)
@@ -1278,7 +1231,6 @@ const ACC = {
     if (capaActual && el.closest('.capa')) abrirAviso(a.id); else refrescar();
   },
   'aula-filtro': d => { vista.aula = d.id; refrescar(); },
-  'pend-filtro': d => { vista.pend = d.id; refrescar(); },
   'com-filtro': d => { vista.com = d.id; refrescar(); },
   'seg-filtro': d => { vista.seg = d.id; refrescar(); },
   'seguimiento-aviso': d => abrirSeguimientoAviso(d.id),

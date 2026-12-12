@@ -571,6 +571,7 @@ input, textarea, select { -webkit-user-select: text; user-select: text; font-fam
 /* Estados: los colores */
 .rk-estado { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; padding: 4px 9px; border-radius: 10px; font-size: 12px; font-weight: 900; white-space: nowrap; background: var(--papel); color: var(--gris); }
 .rk-estado svg { width: 13px; height: 13px; }
+.rk-fila.hecha .rk-txt b { color: var(--texto-2); }
 .rk-estado.bien { background: #E8F8F3; color: #0F8068; }
 .rk-estado.mal { background: #FFF1F1; color: #C2333B; }
 .rk-estado.pend { background: var(--papel); color: var(--P-osc); }
