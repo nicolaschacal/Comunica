@@ -656,7 +656,7 @@ function itemConsulta(c) {
   return { t: movioConsulta(c), punto, html: filaBandeja('consulta', c.id, ficha('R', 40, ICONO.mensaje), c.asunto, motivoConsulta(c), et, punto, hecha) };
 }
 function filaBandeja(acc, id, ico, titulo, sub, et, punto, hecha) {
-  return `<button class="rk-fila ${hecha ? 'hecha' : ''}" data-acc="${acc}" data-id="${id}">${ico}<span class="rk-txt"><b>${esc(titulo)}</b><small>${esc(sub)}</small></span>${punto ? '<i class="rk-punto" aria-label="Sin leer"></i>' : ''}<span class="rk-estado ${hecha ? 'bien' : ''}">${hecha ? ICONO.check : ''}${esc(et)}</span></button>`;
+  return `<button class="rk-fila ${hecha ? 'hecha' : ''}" data-acc="${acc}" data-id="${id}">${ico}<span class="rk-txt"><b>${esc(titulo)}</b><small>${esc(sub)}</small></span>${punto ? '<i class="rk-punto" aria-label="Sin leer"></i>' : ''}<span class="rk-estado ${hecha ? 'bien' : punto ? 'pend' : ''}">${hecha ? ICONO.check : ''}${esc(et)}</span></button>`;
 }
 function pantallaPendientes() {
   const items = itemsBandeja();
