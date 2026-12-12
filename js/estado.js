@@ -19,7 +19,13 @@ export function sembrar() {
   guardar();
 }
 export function guardar() { try { localStorage.setItem(CLAVE, JSON.stringify(E)); } catch (e) { /* modo privado */ } }
-export function reiniciar() { localStorage.removeItem(CLAVE); sembrar(); }
+export function reiniciar() { localStorage.removeItem(CLAVE); localStorage.removeItem(CLAVE_BIENVENIDA); sembrar(); }
+
+// ---------- Bienvenida (cuenta simulada + inducción), una vez por perfil ----------
+const CLAVE_BIENVENIDA = 'enterado.bienvenida';
+function bienvenidas() { try { return JSON.parse(localStorage.getItem(CLAVE_BIENVENIDA)) || {}; } catch (e) { return {}; } }
+export const bienvenidaVista = id => !!bienvenidas()[id];
+export function marcarBienvenida(id) { const b = bienvenidas(); b[id] = true; try { localStorage.setItem(CLAVE_BIENVENIDA, JSON.stringify(b)); } catch (e) { /* modo privado */ } }
 export const estado = () => E;
 
 // ---------- Sesión simulada ----------

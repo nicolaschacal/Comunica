@@ -43,10 +43,10 @@ const RESP_TXT = {
   enterado: { si: 'Enterado', no: 'No' }
 };
 
-function icoAviso(a) {
-  if (a.prioridad === 'urgente') return `<span class="aviso-ico urgente">${ICONO.alerta}</span>`;
-  if (a.evento) return `<span class="aviso-ico evento">${ICONO.calendario}</span>`;
-  return `<span class="aviso-ico">${ICONO.megafono}</span>`;
+function icoAviso(a, t = 40) {
+  if (a.prioridad === 'urgente') return ficha('P', t, ICONO.alerta);
+  if (a.evento) return ficha('T', t, ICONO.calendario);
+  return ficha('R', t, ICONO.megafono);
 }
 
 // ---------- Toast (aviso arriba) ----------
@@ -138,6 +138,7 @@ function crearNav() {
   nav.addEventListener('click', ev => {
     const b = ev.target.closest('.nav-tab');
     if (!b) return;
+    if (b.dataset.tab === 'agenda' && vista.diaAbierto) { vista.diaAbierto = null; if (tab === 'agenda') { pantallaAgenda(); return; } }
     if (b.dataset.tab === tab) { const i = b.querySelector('.nav-ico'); i.classList.remove('rebota'); void i.offsetWidth; i.classList.add('rebota'); return; }
     irA(b.dataset.tab);
   });
@@ -163,6 +164,182 @@ function insignias() {
   if (!b) return;
   const n = pendientesFamilia().length;
   b.hidden = !n; b.textContent = n;
+}
+
+// ---------- Bienvenida: cuenta (simulada) e inducción corta, como en HUMAIA ----------
+const marca = (t = 56, clase = '') => `<span class="marca ${clase}" style="--t:${t}px" aria-hidden="true">${ICONO.check}</span>`;
+const ficha = (tipo, t, ico = '') => `<span class="ficha ficha-${tipo}" style="--t:${t}px">${ico}</span>`;
+const LOGO_APPLE = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M16.4 12.7c0-2.4 2-3.5 2-3.6-1.1-1.6-2.8-1.8-3.4-1.8-1.4-.1-2.8.9-3.5.9s-1.8-.8-3-.8c-1.5 0-3 .9-3.8 2.3-1.6 2.8-.4 7 1.2 9.3.8 1.1 1.7 2.4 2.9 2.3 1.2 0 1.6-.7 3-.7s1.8.7 3 .7c1.3 0 2.1-1.1 2.8-2.3.9-1.3 1.3-2.6 1.3-2.6s-2.5-1-2.5-3.7zM14.2 5.6c.6-.8 1.1-1.9 1-3-1 0-2.1.7-2.8 1.5-.6.7-1.2 1.8-1 2.9 1.1.1 2.1-.6 2.8-1.4z"/></svg>';
+const LOGO_GOOGLE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21.6 12.2c0-.7-.1-1.3-.2-1.9H12v3.7h5.4a4.6 4.6 0 0 1-2 3v2.5h3.2c1.9-1.7 3-4.3 3-7.3z" fill="#4285F4"/><path d="M12 22c2.7 0 5-.9 6.6-2.5l-3.2-2.5c-.9.6-2 1-3.4 1-2.6 0-4.8-1.8-5.6-4.1H3.1v2.6A10 10 0 0 0 12 22z" fill="#34A853"/><path d="M6.4 13.9a6 6 0 0 1 0-3.8V7.5H3.1a10 10 0 0 0 0 9z" fill="#FBBC05"/><path d="M12 6c1.5 0 2.8.5 3.8 1.5l2.8-2.8A10 10 0 0 0 3.1 7.5l3.3 2.6C7.2 7.8 9.4 6 12 6z" fill="#EA4335"/></svg>';
+const ROL_TXT = { docente: 'Docente de aula', direccion: 'Dirección', admin: 'Administración', familia: 'Familia' };
+const SUB_INICIO = {
+  familia: 'Todo lo del colegio de tus hijos, en un solo lugar.',
+  docente: 'Avisos a las familias de tu grupo, con confirmación de lectura.',
+  direccion: 'Comunicación con todas las familias, con seguimiento.',
+  admin: 'Cuotas y recibos de cada familia, al día.'
+};
+let bienvenidaU = null;
+function pantallaCuenta(u) {
+  bienvenidaU = u;
+  if (nav) { nav.remove(); nav = null; }
+  montar(`
+    <div class="inicio-barra">
+      <button class="boton-icono" data-acc="a-perfiles" aria-label="Elegir otro perfil">${ICONO.atras}</button>
+      <span class="inicio-perfil"><span class="av-ini" style="--c:${u.color}">${esc(iniciales(u.nombre))}</span>${esc(ROL_TXT[u.rol])}</span>
+    </div>
+    <div class="inicio-centro">
+      <div class="inicio-fichas">
+        <span class="pop" style="--del:0ms">${ficha('T', 22)}</span>
+        <span class="pop" style="--del:60ms">${ficha('R', 22)}</span>
+        <span class="pop" style="--del:120ms">${ficha('P', 22)}</span>
+      </div>
+      <div class="pop flota" style="--del:150ms">${marca(150)}</div>
+      <div class="sube" style="--del:350ms">
+        <h1 class="inicio-titulo">${logotipo('grande')}</h1>
+        <p class="inicio-sub">${esc(SUB_INICIO[u.rol])}</p>
+      </div>
+    </div>
+    <div class="botones sube" style="--del:500ms">
+      <button class="boton boton-primario" data-acc="cuenta" data-id="crear">CREAR CUENTA</button>
+      <button class="boton boton-secundario" data-acc="cuenta" data-id="entrar">YA TENGO CUENTA</button>
+    </div>`, { conNav: false, clase: 'inicio' });
+}
+function abrirCuenta(modo) {
+  const crear = modo === 'crear';
+  abrirHoja(`<div class="guardar-hoja">
+    <div class="guardar-maia pop">${marca(88, 'flota')}</div>
+    <h2>${crear ? 'Creá tu cuenta' : 'Entrá a tu cuenta'}</h2>
+    <p>${crear ? `Con la cuenta del colegio recibís los avisos en este teléfono y en la compu.` : 'Usá la misma cuenta con la que la creaste.'}</p>
+    <button class="boton boton-apple" data-acc="cuenta-ok">${LOGO_APPLE}Continuar con Apple</button>
+    <button class="boton boton-google" data-acc="cuenta-ok">${LOGO_GOOGLE}Continuar con Google</button>
+    <button class="boton boton-secundario" data-acc="cuenta-ok">${ICONO.enviar}Con mi correo</button>
+    <div class="guardar-ya"><span>${crear ? '¿Ya tenés cuenta?' : '¿Todavía no tenés cuenta?'}</span><button class="guardar-entrar" data-acc="cuenta-cambia" data-id="${crear ? 'entrar' : 'crear'}">${crear ? 'Entrar' : 'Crear una'}</button></div>
+    <p class="guardar-nota">Es una demo: no se crea ninguna cuenta de verdad.</p>
+  </div>`);
+}
+
+// Pasos de la inducción por perfil: burbuja + un ejemplo hecho con las mismas piezas de la app
+function pasosInduccion(u) {
+  const mini = `<div class="mini-cal sube" style="--del:120ms">
+      <span class="cal-dia bloqueado"><b>8</b></span><span class="cal-dia actual"><b>9</b></span><span class="cal-dia abierto"><b>10</b></span>
+      <span class="cal-dia hecho"><b>11</b><span class="cal-sellos"><i></i><i></i></span></span><span class="cal-dia abierto"><b>12</b></span></div>`;
+  const tk = (titulo, arriba, abajo, ins = '') => `<div class="cal-ticket" style="--del:260ms"><span class="tk-maia">${ICONO.calendario}</span><span class="tk-t"><small>${esc(arriba)}</small><b>${esc(titulo)}</b><span>${esc(abajo)}</span></span>${ins ? `<i class="tk-x2">${ins}</i>` : ''}</div>`;
+  const fila = (tipo, ico, b, s, der, del) => `<div class="rk-fila sube" style="--del:${del}ms">${ficha(tipo, 40, ico)}<span class="rk-txt"><b>${esc(b)}</b><small>${esc(s)}</small></span>${der}</div>`;
+  const barrasEj = (l, r, et) => `<div class="tarjeta-gris estirada sube" style="--del:140ms"><div class="barra-doble">
+      <div class="barra-et"><span>Leyeron</span><span class="barra"><i style="width:${l}%"></i></span><b>${l}%</b></div>
+      <div class="barra-et"><span>${et}</span><span class="barra"><i class="verde" style="width:${r}%"></i></span><b>${r}%</b></div></div></div>`;
+  const nombre = u.rol === 'familia' ? u.cargo : u.nombre.split(' ')[0];
+  const P = {
+    familia: [
+      { hola: `¡Hola, ${nombre}! Acá te llega todo lo del colegio, sin grupos de WhatsApp.` },
+      { txt: 'En la Agenda está lo que viene. Tocá un día y ves qué hay.', vis: `<div class="onb-centro estirado">${mini}${tk('Salida al museo', 'Mañana · 9:30', '3° A', 'Autorizo')}</div>` },
+      { txt: 'Lo que tenés que leer, confirmar o autorizar queda en Pendientes.', vis: `<div class="onb-centro estirado">
+          ${fila('P', ICONO.alerta, 'Cambio de horario de salida', 'Dirección · hoy', '<i class="rk-punto"></i>', 140)}
+          ${fila('T', ICONO.calendario, 'Reunión de padres', 'Jueves · 18:00', '<span class="mini-boton">Asisto</span>', 220)}
+          <p class="nota sube" style="--del:320ms">Cuando respondés, el colegio lo ve al instante.</p></div>` },
+      { fin: 'Listo, ya estás adentro', finTxt: 'Lo importante del colegio llega acá, y nada más.' }
+    ],
+    docente: [
+      { hola: `¡Hola, ${nombre}! Acá hablás con las familias de tu grupo.` },
+      { txt: 'En Mi aula publicás avisos solo para tu grupo. Elegís qué tipo de aviso es.', vis: `<div class="onb-centro">
+          <div class="fila-fichas grande">${[['R', ICONO.megafono, 'Aviso'], ['T', ICONO.calendario, 'Evento'], ['P', ICONO.alerta, 'Urgente']].map(([t, i, n], k) => `<span class="pop con-nombre" style="--del:${160 + k * 90}ms">${ficha(t, 72, i)}<b>${n}</b></span>`).join('')}</div>
+          <div class="tarjeta-gris sube" style="--del:460ms"><p>Si pide respuesta, las familias confirman o autorizan con un toque.</p></div></div>` },
+      { txt: 'En Seguimiento ves quién leyó y le recordás a quien falta.', vis: `<div class="onb-centro estirado">${barrasEj(88, 63, 'Confirmaron')}
+          <span class="mini-boton sube" style="--del:260ms;align-self:center;display:inline-flex;align-items:center">Recordar a 3 familias</span></div>` },
+      { fin: 'Listo, a comunicar', finTxt: 'Tu grupo ya te está esperando.' }
+    ],
+    direccion: [
+      { hola: `¡Hola, ${nombre}! Desde acá hablás con todas las familias.` },
+      { txt: 'Elegís a quién le llega cada aviso: a todo el colegio, a un nivel o a un grupo.', vis: `<div class="onb-centro estirado">
+          ${fila('R', ICONO.edificio, 'Todo el colegio', `${S.estado().familias.length} familias`, '', 140)}
+          ${fila('T', ICONO.grupo, 'Un nivel', 'Inicial, Primaria o Secundaria', '', 220)}
+          ${fila('P', ICONO.aula, 'Un grupo', 'Por ejemplo, 3° A', '', 300)}</div>` },
+      { txt: 'En Seguimiento ves, aviso por aviso, cuántos leyeron y respondieron.', vis: `<div class="onb-centro estirado">${barrasEj(91, 74, 'Respondieron')}<p class="nota sube" style="--del:260ms">Y si faltan, les mandás un recordatorio.</p></div>` },
+      { fin: 'Listo, a comunicar', finTxt: 'Un solo canal oficial para todo el colegio.' }
+    ],
+    admin: [
+      { hola: `¡Hola, ${nombre}! Acá llevás las cuotas y los recibos de cada familia.` },
+      { txt: 'En Pagos ves quién pagó la cuota del mes y registrás los pagos nuevos.', vis: `<div class="onb-centro estirado">
+          ${fila('T', ICONO.check, 'Familia Rodríguez', pesos(CUOTA_EJ), '<span class="rk-estado bien">Pagó</span>', 140)}
+          ${fila('P', ICONO.reloj, 'Familia Gómez', pesos(CUOTA_EJ), '<span class="mini-boton">Registrar</span>', 220)}</div>` },
+      { txt: 'Cada pago genera su recibo, y a la familia le llega a su Legajo.', vis: `<div class="onb-centro"><div class="tarjeta-gris sube" style="--del:140ms;width:100%">
+          ${ficha('T', 64, ICONO.recibo)}<p><b style="color:var(--tinta)">Recibo N.º 001228</b> · ${pesos(CUOTA_EJ)}</p></div></div>` },
+      { fin: 'Listo, todo en orden', finTxt: 'Las cuentas claras, sin planillas sueltas.' }
+    ]
+  };
+  return P[u.rol];
+}
+const CUOTA_EJ = 14500;
+function pantallaInduccion(u) {
+  const pasos = pasosInduccion(u);
+  const N = pasos.length;
+  const el = montar(`
+    <div class="onb-barra">
+      <button class="boton-icono volver" aria-label="Volver">${ICONO.atras}</button>
+      <div class="progreso" role="progressbar" aria-valuemin="0" aria-valuemax="${N - 1}"><span></span></div>
+    </div>
+    <div class="onb-paso"></div>
+    <div class="onb-pie"><button class="boton boton-primario seguir"></button></div>`, { conNav: false, clase: 'onboarding' });
+  const barra = el.querySelector('.onb-barra');
+  const progEl = el.querySelector('.progreso');
+  const prog = progEl.querySelector('span');
+  const paso = el.querySelector('.onb-paso');
+  const btn = el.querySelector('.seguir');
+  const reducido = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let i = 0, hojaActual = null;
+  const contenido = p => {
+    if (p.hola) return `<div class="onb-centro"><div class="pop flota" style="--del:40ms">${marca(150)}</div><div class="burbuja burbuja-centro globo" style="--del:140ms">${esc(p.hola)}</div></div>`;
+    if (p.fin) return `<div class="onb-centro"><div class="pop">${marca(120)}</div><h2 class="titulo-grande sube" style="--del:120ms">${esc(p.fin)}</h2><p class="texto-centro sube" style="--del:200ms">${esc(p.finTxt)}</p></div>`;
+    return `<div class="maia-fila sube">${marca(64, 'flota')}<div class="burbuja globo">${esc(p.txt)}</div></div>${p.vis}`;
+  };
+  // El texto de la burbuja se va escribiendo (ya ocupa su lugar: nada salta)
+  function tipear(globo) {
+    if (!globo || reducido || typeof requestAnimationFrame !== 'function') return;
+    const texto = globo.textContent;
+    const ya = document.createElement('span'), falta = document.createElement('span');
+    falta.className = 'tipeo-falta';
+    globo.replaceChildren(ya, falta);
+    let k = 0;
+    const porLetra = Math.max(9, Math.min(22, 900 / texto.length));
+    const t0 = performance.now() + 200;
+    const tic = ahora => {
+      if (!globo.isConnected) return;
+      const n = Math.max(0, Math.min(texto.length, Math.floor((ahora - t0) / porLetra)));
+      if (n !== k) { k = n; ya.textContent = texto.slice(0, k); falta.textContent = texto.slice(k); }
+      if (k < texto.length) requestAnimationFrame(tic);
+    };
+    ya.textContent = ''; falta.textContent = texto;
+    requestAnimationFrame(tic);
+  }
+  function pintar(dir = 0) {
+    barra.classList.toggle('oculta', i === 0 || i === N - 1);
+    prog.style.transform = `scaleX(${(i / (N - 1)).toFixed(3)})`;
+    progEl.setAttribute('aria-valuenow', String(i));
+    if (dir > 0 && i > 0 && i < N - 1) { progEl.classList.remove('avanza'); void progEl.offsetWidth; progEl.classList.add('avanza'); }
+    const hoja = document.createElement('div');
+    hoja.className = 'onb-hoja';
+    hoja.innerHTML = contenido(pasos[i]);
+    const vieja = hojaActual;
+    hojaActual = hoja;
+    paso.appendChild(hoja);
+    if (vieja) {
+      if (reducido || !dir) vieja.remove();
+      else {
+        vieja.classList.add('saliendo', dir > 0 ? 'sale-izq' : 'sale-der');
+        hoja.classList.add(dir > 0 ? 'entra-der' : 'entra-izq');
+        setTimeout(() => vieja.remove(), 240);
+      }
+    }
+    tipear(hoja.querySelector('.burbuja'));
+    btn.textContent = i === N - 1 ? 'EMPEZAR' : 'CONTINUAR';
+    if (i === N - 1) { btn.classList.remove('aparece'); void btn.offsetWidth; btn.classList.add('aparece'); }
+  }
+  btn.addEventListener('click', () => {
+    if (i < N - 1) { i++; pintar(1); return; }
+    S.marcarBienvenida(u.id); S.entrar(u.id); bienvenidaU = null; iniciarSesion();
+  });
+  el.querySelector('.volver').addEventListener('click', () => { if (i > 0) { i--; pintar(-1); } });
+  pintar();
 }
 
 // ---------- Entrada (login simulado) ----------
@@ -191,100 +368,144 @@ function logotipo(clase = '') {
   return `<span class="logotipo ${clase}" aria-label="Enterado"><span>enter</span><span class="logo-res">ado${ICONO.check}</span></span>`;
 }
 
-// ---------- Agenda (calendario + agenda del día + próximos días) ----------
+// ---------- Agenda: el calendario de HUMAIA (mes, casillas y una línea de ayuda) ----------
 function eventosPara(u) {
   const lista = u.rol === 'admin' ? S.avisosOrdenados() : S.avisosPara(u);
-  return lista.filter(a => a.evento);
+  return lista.filter(a => a.evento).sort((a, b) => (a.evento.dia + (a.evento.hora || '')).localeCompare(b.evento.dia + (b.evento.hora || '')));
 }
+const MESES_ATRAS = 1, MESES_ADELANTE = 3;
 function pantallaAgenda() {
+  if (vista.diaAbierto) { pantallaDia(); return; }
   const hoy = new Date();
-  vista.mes = vista.mes || new Date(hoy.getFullYear(), hoy.getMonth(), 1);
-  vista.dia = vista.dia || hoyIso();
+  vista.mesOff = vista.mesOff ?? 0;
+  const off = vista.mesOff;
+  const m = new Date(hoy.getFullYear(), hoy.getMonth() + off, 1);
   const evs = eventosPara(U);
   const porDia = {};
   for (const a of evs) (porDia[a.evento.dia] = porDia[a.evento.dia] || []).push(a);
-  const hoyEvs = porDia[hoyIso()] || [];
-  const semana = evs.filter(a => a.evento.dia > hoyIso() && a.evento.dia <= isoDiaRel(7)).length;
+  const hoyI = hoyIso();
+  const delMes = evs.filter(a => a.evento.dia.slice(0, 7) === isoDia(m).slice(0, 7));
 
-  // Grilla del mes (semana de lunes a domingo)
-  const m = vista.mes;
-  const primero = new Date(m.getFullYear(), m.getMonth(), 1);
-  const desfase = (primero.getDay() + 6) % 7;
+  // Casillas: semana de lunes a domingo; los huecos fuera del mes no se tocan
+  const desfase = (m.getDay() + 6) % 7;
   const diasMes = new Date(m.getFullYear(), m.getMonth() + 1, 0).getDate();
   const celdas = [];
-  for (let i = 0; i < 42; i++) {
-    const d = new Date(m.getFullYear(), m.getMonth(), 1 - desfase + i);
-    if (i >= 35 && d.getMonth() !== m.getMonth()) break;
-    const iso = isoDia(d);
-    const fuera = d.getMonth() !== m.getMonth();
-    const finde = d.getDay() === 0 || d.getDay() === 6;
+  for (let i = 0; i < desfase; i++) celdas.push('<span class="cal-dia vacio" aria-hidden="true"></span>');
+  for (let n = 1; n <= diasMes; n++) {
+    const iso = isoDia(new Date(m.getFullYear(), m.getMonth(), n));
     const es = porDia[iso] || [];
-    const puntos = es.slice(0, 3).map(a => `<i class="${a.prioridad === 'urgente' ? 'urg' : (U.rol === 'familia' && respuestaFamilia(a) === 'si') ? 'ok' : ''}"></i>`).join('');
-    celdas.push(`<button class="cal-dia ${fuera ? 'fuera' : ''} ${finde && !fuera ? 'finde' : ''} ${iso === hoyIso() ? 'hoy' : ''} ${iso === vista.dia && iso !== hoyIso() ? 'sel' : ''}" data-acc="dia" data-id="${iso}" aria-label="${fDiaLargo(iso)}${es.length ? `, ${es.length} eventos` : ''}"><b>${d.getDate()}</b><span class="cal-puntos">${puntos}</span></button>`);
+    const clase = iso === hoyI ? 'actual' : iso < hoyI ? 'bloqueado' : es.length ? 'hecho' : 'abierto';
+    const pie = es.length && iso !== hoyI && iso >= hoyI ? `<span class="cal-sellos" aria-hidden="true">${es.slice(0, 3).map(() => '<i></i>').join('')}</span>` : '';
+    const punto = es.length && (iso < hoyI || iso === hoyI) ? ' en-curso' : '';
+    celdas.push(`<button class="cal-dia ${clase}${punto}" style="--k:${desfase + n}" data-acc="dia" data-id="${iso}" aria-label="${esc(fDiaLargo(iso))}${es.length ? `, ${es.length} ${es.length === 1 ? 'actividad' : 'actividades'}` : ''}"><b>${n}</b>${pie}</button>`);
   }
-  void diasMes;
+  const resto = (7 - (celdas.length % 7)) % 7;
+  for (let i = 0; i < resto; i++) celdas.push('<span class="cal-dia vacio" aria-hidden="true"></span>');
 
-  const selEvs = porDia[vista.dia] || [];
-  const proximos = evs.filter(a => a.evento.dia > vista.dia).sort((a, b) => (a.evento.dia + (a.evento.hora || '')).localeCompare(b.evento.dia + (b.evento.hora || ''))).slice(0, 8);
-  const gruposProx = {};
-  for (const a of proximos) (gruposProx[a.evento.dia] = gruposProx[a.evento.dia] || []).push(a);
-
+  // Próxima actividad (de hoy en adelante): el ticket dorado, como el evento del mes en HUMAIA
+  const prox = evs.find(a => a.evento.dia >= hoyI);
+  const ticket = off === 0 && prox && prox.evento.dia <= isoDiaRel(7) ? ticketEvento(prox, { cuando: true, acc: 'dia', id: prox.evento.dia }) : '';
+  const hoyEvs = porDia[hoyI] || [];
+  const linea = off !== 0 ? 'Tocá un día para ver qué hay.'
+    : hoyEvs.length ? `Hoy hay ${hoyEvs.length === 1 ? 'una actividad' : hoyEvs.length + ' actividades'}. Tocá el día para verla${hoyEvs.length === 1 ? '' : 's'}.`
+    : 'Tocá un día para ver qué hay.';
+  const sub = U.rol === 'familia' ? S.familia(U.familia).alumnos.map(a => `${a.nombre} · ${grupoPorId(a.grupo).nombre}`).join('  ·  ')
+    : U.rol === 'docente' ? `${grupoPorId(U.grupos[0]).nombre} · ${INSTITUCION.nombre}` : INSTITUCION.nombre;
+  const total = MESES_ATRAS + MESES_ADELANTE + 1;
   montar(`
-    <header class="cab">
-      <div><p class="etiqueta">${esc(INSTITUCION.nombre.toUpperCase())}</p><h1>Agenda</h1></div>
-    </header>
+    <nav class="mapa-nav" aria-label="Meses">
+      <button class="boton-icono" data-acc="mes" data-id="-1" aria-label="Mes anterior" ${off <= -MESES_ATRAS ? 'disabled' : ''}>${ICONO.atras}</button>
+      <div class="mapa-puntos">${Array.from({ length: total }, (_, k) => `<button class="mapa-punto" data-acc="mes-ir" data-id="${k - MESES_ATRAS}" aria-label="${esc(cap(fMes(new Date(hoy.getFullYear(), hoy.getMonth() + k - MESES_ATRAS, 1))))}"></button>`).join('')}<i class="mapa-gusano" style="transform:translate3d(${(off + MESES_ATRAS) * 22}px,0,0)" aria-hidden="true"></i></div>
+      <button class="boton-icono" data-acc="mes" data-id="1" aria-label="Mes siguiente" ${off >= MESES_ADELANTE ? 'disabled' : ''}>${ICONO.sig}</button>
+    </nav>
     <div class="desplaza">
-      <div class="hoy-tarjeta sube">
-        <div><span class="etiqueta">HOY</span><b>${esc(cap(fDiaLargo(hoyIso())))}</b>
-        <small>${hoyEvs.length ? `${hoyEvs.length} ${hoyEvs.length === 1 ? 'actividad' : 'actividades'} hoy` : 'Nada para hoy'} · ${semana} en los próximos 7 días</small></div>
-        <span class="hoy-num">${hoy.getDate()}<small>${hoy.toLocaleDateString(LOC, { month: 'short' }).replace('.', '').toUpperCase()}</small></span>
+      <header class="mundo-tarjeta">
+        <div><span class="mundo-etiqueta">${m.getFullYear()}${off === 0 ? ' · ESTE MES' : ''}</span><b>${esc(cap(m.toLocaleDateString(LOC, { month: 'long' })))}</b><span class="mundo-sub">${esc(sub)}</span></div>
+        <div class="mundo-acciones"><span class="mundo-avance" aria-label="${delMes.length} actividades este mes">${delMes.length}</span></div>
+      </header>
+      ${ticket}
+      <div class="cal ${vista.calEntra ? '' : 'entra'}" style="--cols:7">
+        ${['LU', 'MA', 'MI', 'JU', 'VI', 'SA', 'DO'].map(d => `<span class="cal-cabeza">${d}</span>`).join('')}
+        ${celdas.join('')}
       </div>
-      <div class="mes-barra">
-        <button class="boton-icono" data-acc="mes" data-id="-1" aria-label="Mes anterior">${ICONO.atras}</button>
-        <b>${esc(cap(fMes(m)))}</b>
-        <button class="boton-icono" data-acc="mes" data-id="1" aria-label="Mes siguiente">${ICONO.sig}</button>
-      </div>
-      <div class="cal">${['LU', 'MA', 'MI', 'JU', 'VI', 'SA', 'DO'].map(x => `<span class="cal-cabeza">${x}</span>`).join('')}${celdas.join('')}</div>
-      <div class="dia-grupo">
-        <div class="dia-titulo"><b>${vista.dia === hoyIso() ? 'Hoy' : esc(cap(fDiaLargo(vista.dia)))}</b>${vista.dia === hoyIso() ? `<span>${esc(fDiaLargo(vista.dia))}</span>` : ''}</div>
-        ${selEvs.length ? selEvs.map(tarjetaEvento).join('') : '<p class="dia-vacio">No hay actividades este día.</p>'}
-      </div>
-      <p class="seccion">Próximos días</p>
-      ${Object.keys(gruposProx).length ? Object.entries(gruposProx).map(([d, es]) => `
-        <div class="dia-grupo"><div class="dia-titulo"><b>${esc(cap(fDiaLargo(d)))}</b><span>${esc(enCuanto(d))}</span></div>${es.map(tarjetaEvento).join('')}</div>`).join('')
-        : '<p class="dia-vacio">No hay nada cargado más adelante.</p>'}
-    </div>
-  `);
+      <div class="cal-maia">${marca(50)}<p class="burbuja cal-burbuja">${esc(linea)}</p></div>
+    </div>`, { clase: 'mapa' });
+  vista.calEntra = true;
+}
+// Ticket dorado de un evento (ficha de la cita)
+function ticketEvento(a, { cuando = false, acc = 'aviso', id = a.id, del = 120 } = {}) {
+  const ev = a.evento;
+  const hora = ev.hora ? ev.hora + (ev.fin ? '–' + ev.fin : '') : 'Todo el día';
+  const arriba = cuando ? `${cap(enCuanto(ev.dia))} · ${hora}` : `${hora}${ev.lugar ? ' · ' + ev.lugar : ''}`;
+  const insignia = estadoTicket(a);
+  return `<button class="cal-ticket ${ev.dia < hoyIso() ? 'pasado' : ''}" style="--del:${del}ms" data-acc="${acc}" data-id="${id}">
+    <span class="tk-maia">${a.prioridad === 'urgente' ? ICONO.alerta : ICONO.calendario}</span>
+    <span class="tk-t"><small>${esc(arriba)}</small><b>${esc(a.titulo)}</b><span>${esc(textoAlcance(a.alcance))}</span></span>
+    ${insignia ? `<i class="tk-x2">${insignia}</i>` : ''}<i class="tk-brillo" aria-hidden="true"></i></button>`;
+}
+// Lo que muestra el ticket a la derecha: la respuesta de la familia o el % de lectura
+function estadoTicket(a) {
+  if (U.rol === 'familia') {
+    if (!a.accion) return '';
+    const r = respuestaFamilia(a);
+    return r === 'si' ? `${ICONO.check.replace('<svg', '<svg width="14" height="14" style="vertical-align:-2px"')} ${RESP_TXT[a.accion].si}` : r === 'no' ? esc(RESP_TXT[a.accion].no) : '';
+  }
+  if (U.rol === 'admin') return '';
+  return pct(S.seguimiento(a, gruposUsuario()).pLeido);
+}
+
+// ---------- Un día: sus actividades y hasta 3 próximas ----------
+function pantallaDia() {
+  const iso = vista.diaAbierto;
+  const d = deIso(iso);
+  const evs = eventosPara(U);
+  const delDia = evs.filter(a => a.evento.dia === iso);
+  const proximas = evs.filter(a => a.evento.dia > iso && a.evento.dia >= hoyIso()).slice(0, 3);
+  const etiqueta = iso === hoyIso() ? 'HOY' : iso === isoDiaRel(1) ? 'MAÑANA' : iso < hoyIso() ? 'YA PASÓ' : enCuanto(iso).toUpperCase();
+  montar(`
+    <div class="dia-barra"><button class="boton-icono" data-acc="dia-volver" aria-label="Volver al calendario">${ICONO.atras}</button><span>AGENDA</span></div>
+    <div class="desplaza">
+      <header class="mundo-tarjeta sube">
+        <div><span class="mundo-etiqueta">${esc(etiqueta)}</span><b>${esc(cap(d.toLocaleDateString(LOC, { weekday: 'long', day: 'numeric', month: 'long' })))}</b>
+        <span class="mundo-sub">${delDia.length ? `${delDia.length} ${delDia.length === 1 ? 'actividad' : 'actividades'}` : 'Sin actividades'}</span></div>
+        <div class="mundo-acciones"><span class="mundo-avance">${d.getDate()}</span></div>
+      </header>
+      ${delDia.length ? delDia.map((a, k) => ticketEvento(a, { del: 120 + k * 60 })).join('') : '<div class="tarjeta-gris dia-libre sube" style="--del:120ms"><p>No hay nada este día.</p></div>'}
+      ${proximas.length ? `<p class="seccion">Próximas</p><div class="lista">${proximas.map(filaProxima).join('')}</div>` : ''}
+    </div>`, { clase: 'dia-pantalla' });
+}
+function filaProxima(a) {
+  const d = deIso(a.evento.dia);
+  return `<button class="rk-fila" data-acc="dia" data-id="${a.evento.dia}">
+    <span class="rk-fecha"><b>${d.getDate()}</b><small>${esc(d.toLocaleDateString(LOC, { weekday: 'short' }).replace('.', ''))}</small></span>
+    <span class="rk-txt"><b>${esc(a.titulo)}</b><small>${esc(cap(enCuanto(a.evento.dia)))}${a.evento.hora ? ' · ' + a.evento.hora : ''}</small></span>
+    <span class="rk-chev">${ICONO.chevron}</span></button>`;
 }
 const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
 function isoDiaRel(n) { const h = new Date(); return isoDia(new Date(h.getFullYear(), h.getMonth(), h.getDate() + n)); }
 function enCuanto(iso) {
   const n = Math.round((deIso(iso) - deIso(hoyIso())) / 864e5);
-  if (n === 0) return 'hoy'; if (n === 1) return 'mañana'; if (n < 0) return `hace ${-n} días`; return `en ${n} días`;
+  if (n === 0) return 'hoy'; if (n === 1) return 'mañana'; if (n === -1) return 'ayer'; if (n < 0) return `hace ${-n} días`; return `en ${n} días`;
 }
-function tarjetaEvento(a) {
-  const ev = a.evento;
-  const chips = [];
-  chips.push(`<span class="chip">${ICONO.reloj}${ev.hora ? esc(ev.hora + (ev.fin ? '–' + ev.fin : '')) : 'Todo el día'}</span>`);
-  if (ev.lugar) chips.push(`<span class="chip">${ICONO.lugar}${esc(ev.lugar)}</span>`);
-  chips.push(chipEstado(a));
-  return `<button class="aviso-t ${U.rol === 'familia' && !S.lectura(a.id, U.familia) ? 'sin-leer' : ''}" data-acc="aviso" data-id="${a.id}">
-    ${icoAviso(a)}
-    <div class="aviso-cuerpo"><b>${esc(a.titulo)}</b><span class="aviso-meta">${esc(textoAlcance(a.alcance))} · ${esc(autorNombre(a))}</span>
-    <div class="chips">${chips.join('')}</div></div></button>`;
+// Fila de aviso (la fila del ranking de HUMAIA): ficha de color, título y estado
+function filaAviso(a) {
+  const sinLeer = U.rol === 'familia' && !S.lectura(a.id, U.familia);
+  const sub = a.evento ? `${cap(fDiaCorto(a.evento.dia))}${a.evento.hora ? ' · ' + a.evento.hora : ''}` : `${autorNombre(a)} · ${hace(a.fecha)}`;
+  return `<button class="rk-fila ${sinLeer ? 'sin-leer' : ''}" data-acc="aviso" data-id="${a.id}">
+    ${icoAviso(a)}<span class="rk-txt"><b>${esc(a.titulo)}</b><small>${esc(sub)}${U.rol !== 'familia' ? ' · ' + esc(textoAlcance(a.alcance)) : ''}</small></span>${estadoFila(a)}</button>`;
 }
-// Chip de estado según rol: la familia ve su respuesta; el personal ve el % de lectura
-function chipEstado(a) {
+// Estado a la derecha según el rol: la familia ve lo suyo; el personal, el % de lectura
+function estadoFila(a) {
   if (U.rol === 'familia') {
-    if (!a.accion) return S.lectura(a.id, U.familia) ? '<span class="chip ok">Leído</span>' : '<span class="chip info">Sin leer</span>';
+    const leido = S.lectura(a.id, U.familia);
+    if (!a.accion) return leido ? '' : '<i class="rk-punto" aria-label="Sin leer"></i>';
     const r = respuestaFamilia(a);
-    if (r === 'si') return `<span class="chip ok">${ICONO.check}${RESP_TXT[a.accion].si}</span>`;
-    if (r === 'no') return `<span class="chip no">${RESP_TXT[a.accion].no}</span>`;
-    return `<span class="chip pend">Falta ${a.accion === 'autorizar' ? 'autorizar' : a.accion === 'confirmar' ? 'confirmar' : 'marcar enterado'}</span>`;
+    if (r === 'si') return `<span class="rk-estado bien">${ICONO.check}${RESP_TXT[a.accion].si}</span>`;
+    if (r === 'no') return `<span class="rk-estado">${RESP_TXT[a.accion].no}</span>`;
+    return `<span class="rk-estado pend">${a.accion === 'autorizar' ? 'Autorizar' : a.accion === 'confirmar' ? 'Confirmar' : 'Enterado'}</span>`;
   }
   if (U.rol === 'admin') return '';
-  const s = S.seguimiento(a, gruposUsuario());
-  return `<span class="chip ${s.pLeido > .85 ? 'ok' : 'info'}">${ICONO.ojo}${pct(s.pLeido)} leyó</span>`;
+  return `<span class="rk-puntos">${pct(S.seguimiento(a, gruposUsuario()).pLeido)}</span>`;
 }
 const gruposUsuario = () => (U.rol === 'docente' ? U.grupos : null);
 function respuestaFamilia(a) { const r = S.lectura(a.id, U.familia); return r ? r.resp || null : null; }
@@ -322,10 +543,9 @@ function abrirAviso(id) {
     seg = `<div class="barra-doble">${barras(a, s)}</div>
       <button class="boton boton-secundario" data-acc="seguimiento-aviso" data-id="${a.id}">${ICONO.grupo} Ver quién leyó</button>`;
   }
-  const chips = [`<span class="chip ${a.prioridad === 'urgente' ? 'urgente' : 'info'}">${a.prioridad === 'urgente' ? ICONO.alerta + 'Urgente' : 'Informativo'}</span>`];
-  if (a.accion) chips.push(`<span class="chip">${ACCION_TXT[a.accion]}</span>`);
+  const tag = [a.prioridad === 'urgente' ? 'URGENTE' : a.evento ? 'EVENTO' : 'AVISO', a.accion ? ACCION_TXT[a.accion].toUpperCase() : ''].filter(Boolean).join(' · ');
   abrirHoja(`<div class="det">
-    <div class="chips" style="margin:0">${chips.join('')}</div>
+    <div class="det-tag">${icoAviso(a, 44)}<span class="rk-etiqueta">${esc(tag)}</span></div>
     <h2>${esc(a.titulo)}</h2>
     <p class="det-texto">${esc(a.texto)}</p>
     <div class="det-filas">${datos.join('')}</div>
@@ -367,19 +587,8 @@ function pantallaAulaFamilia() {
     <div class="desplaza">
       ${cabeza}
       <p class="seccion">Avisos <b>${lista.length}</b></p>
-      ${lista.length ? lista.map(tarjetaAviso).join('') : '<p class="dia-vacio">Todavía no hay avisos acá.</p>'}
+      ${lista.length ? lista.map(filaAviso).join('') : '<p class="dia-vacio">Todavía no hay avisos acá.</p>'}
     </div>`);
-}
-function tarjetaAviso(a) {
-  const sinLeer = U.rol === 'familia' && !S.lectura(a.id, U.familia);
-  const chips = [];
-  if (a.prioridad === 'urgente') chips.push(`<span class="chip urgente">${ICONO.alerta}Urgente</span>`);
-  if (a.evento) chips.push(`<span class="chip">${ICONO.calendario}${esc(fDiaCorto(a.evento.dia))}</span>`);
-  const ce = chipEstado(a); if (ce) chips.push(ce);
-  return `<button class="aviso-t ${sinLeer ? 'sin-leer' : ''}" data-acc="aviso" data-id="${a.id}">
-    ${icoAviso(a)}
-    <div class="aviso-cuerpo"><b>${esc(a.titulo)}</b><span class="aviso-meta">${esc(autorNombre(a))} · ${esc(hace(a.fecha))}${U.rol !== 'familia' ? ' · ' + esc(textoAlcance(a.alcance)) : ''}</span>
-    <span class="aviso-resumen">${esc(a.texto)}</span><div class="chips">${chips.join('')}</div></div></button>`;
 }
 
 // ---------- Familia: Pendientes (en lugar del ranking) ----------
@@ -427,22 +636,18 @@ function filaPendiente(a) {
   if (!a.accion || a.accion === 'enterado') acc = `<button class="mini-boton ${leido ? '' : 'sec'}" data-acc="${a.accion === 'enterado' && leido ? 'responder' : 'aviso'}" data-id="${a.id}" data-r="si">${a.accion === 'enterado' && leido ? 'Enterado' : 'Leer'}</button>`;
   else acc = `<button class="mini-boton" data-acc="responder" data-id="${a.id}" data-r="si">${RESP_TXT[a.accion].si}</button>`;
   const motivo = !leido && a.accion ? `Sin leer · ${ACCION_TXT[a.accion].toLowerCase()}` : !leido ? 'Sin leer' : ACCION_TXT[a.accion];
-  return `<div class="pend-fila">
-    <button class="aviso-ico-b" data-acc="aviso" data-id="${a.id}" style="border:0;background:none;padding:0">${icoAviso(a)}</button>
-    <button class="aviso-cuerpo" data-acc="aviso" data-id="${a.id}" style="border:0;background:none;padding:0;text-align:left;font:inherit;color:inherit">
-      <b>${esc(a.titulo)}</b><span class="aviso-meta">${esc(motivo)}${a.evento ? ' · ' + esc(enCuanto(a.evento.dia)) : ''}</span></button>
-    <div class="pend-accion">${acc}</div></div>`;
+  return `<div class="rk-fila ${leido ? '' : 'sin-leer'}">
+    <button class="rk-toca" data-acc="aviso" data-id="${a.id}">${icoAviso(a)}<span class="rk-txt"><b>${esc(a.titulo)}</b><small>${esc(motivo)}${a.evento ? ' · ' + esc(enCuanto(a.evento.dia)) : ''}</small></span></button>
+    ${acc}</div>`;
 }
 function filaEvento(a) {
   const r = respuestaFamilia(a);
   const pide = a.accion === 'confirmar' || a.accion === 'autorizar';
   let estado = '';
-  if (pide) estado = r ? `<span class="chip ${r === 'si' ? 'ok' : 'no'}">${RESP_TXT[a.accion][r]}</span>` : `<button class="mini-boton" data-acc="responder" data-id="${a.id}" data-r="si">${RESP_TXT[a.accion].si}</button>`;
-  return `<div class="pend-fila">
-    <span class="aviso-ico evento">${ICONO.calendario}</span>
-    <button class="aviso-cuerpo" data-acc="aviso" data-id="${a.id}" style="border:0;background:none;padding:0;text-align:left;font:inherit;color:inherit">
-      <b>${esc(a.titulo)}</b><span class="aviso-meta">${esc(cap(fDiaCorto(a.evento.dia)))}${a.evento.hora ? ' · ' + a.evento.hora : ''} · ${esc(enCuanto(a.evento.dia))}</span></button>
-    <div class="pend-accion">${estado}</div></div>`;
+  if (pide) estado = r ? `<span class="rk-estado ${r === 'si' ? 'bien' : ''}">${r === 'si' ? ICONO.check : ''}${RESP_TXT[a.accion][r]}</span>` : `<button class="mini-boton" data-acc="responder" data-id="${a.id}" data-r="si">${RESP_TXT[a.accion].si}</button>`;
+  return `<div class="rk-fila">
+    <button class="rk-toca" data-acc="aviso" data-id="${a.id}">${icoAviso(a)}<span class="rk-txt"><b>${esc(a.titulo)}</b><small>${esc(cap(fDiaCorto(a.evento.dia)))}${a.evento.hora ? ' · ' + a.evento.hora : ''} · ${esc(enCuanto(a.evento.dia))}</small></span></button>
+    ${estado}</div>`;
 }
 
 // ---------- Docente: Mi aula ----------
@@ -459,7 +664,7 @@ function pantallaAulaDocente() {
         <div class="of-caras">${fams.slice(0, 7).map(x => avIni(x.nombre, 38, 'redondo')).join('')}<button class="of-vacio" data-acc="invitar" aria-label="Invitar familias">${ICONO.mas}</button></div>
       </div>
       <p class="seccion">Avisos de ${esc(g.nombre)} <b>${lista.length}</b></p>
-      ${lista.map(tarjetaAviso).join('') || '<p class="dia-vacio">Todavía no publicaste nada.</p>'}
+      ${lista.map(filaAviso).join('') || '<p class="dia-vacio">Todavía no publicaste nada.</p>'}
       <p class="dia-vacio" style="text-align:left">${deColegio} avisos más de Dirección llegan también a tus familias. Los ves en Agenda y Seguimiento.</p>
       <div style="height:60px"></div>
     </div>
@@ -483,7 +688,7 @@ function pantallaComunicacion() {
         <div class="stat"><span>Urgentes</span><b>${urg}</b></div>
         <div class="stat"><span>Familias</span><b>${S.estado().familias.length}</b></div>
       </div>
-      ${lista.map(tarjetaAviso).join('') || '<p class="dia-vacio">No hay avisos con este filtro.</p>'}
+      ${lista.map(filaAviso).join('') || '<p class="dia-vacio">No hay avisos con este filtro.</p>'}
       <div style="height:60px"></div>
     </div>
     <button class="boton-publicar" data-acc="publicar">${ICONO.mas} Nuevo aviso</button>`);
@@ -601,10 +806,10 @@ function abrirSeguimientoAviso(id, filtro = 'faltan') {
     const r = S.lectura(a.id, f.id);
     const al = f.alumnos.filter(x => gruposDeAlcance(a.alcance).includes(x.grupo) && (!gr || gr.includes(x.grupo))).map(x => `${x.nombre} (${grupoPorId(x.grupo).nombre})`).join(', ');
     let chip;
-    if (!r) chip = '<span class="chip info">Sin leer</span>';
-    else if (a.accion && r.resp) chip = `<span class="chip ${r.resp === 'si' ? 'ok' : 'no'}">${RESP_TXT[a.accion][r.resp]}</span>`;
-    else if (a.accion) chip = '<span class="chip pend">Leyó, falta responder</span>';
-    else chip = '<span class="chip ok">Leyó</span>';
+    if (!r) chip = '<span class="rk-estado info">Sin leer</span>';
+    else if (a.accion && r.resp) chip = `<span class="rk-estado ${r.resp === 'si' ? 'bien' : ''}">${RESP_TXT[a.accion][r.resp]}</span>`;
+    else if (a.accion) chip = '<span class="rk-estado pend">Leyó, falta responder</span>';
+    else chip = '<span class="rk-estado bien">Leyó</span>';
     const falta = !r || (a.accion && !r.resp);
     return { falta, html: `<li>${avIni(f.nombre, 34, 'redondo')}<div><b>${esc(f.nombre)}</b><small>${esc(al)}${r ? ' · ' + esc(hace(r.leido)) : ''}</small></div>${chip}</li>` };
   });
@@ -670,7 +875,7 @@ function pantallaPagos() {
 function filaPago(p) {
   const f = S.familia(p.familia);
   const al = f.alumnos.map(a => `${a.nombre} (${grupoPorId(a.grupo).nombre})`).join(', ');
-  const chip = p.estado === 'pagado' ? `<span class="chip ok">Recibo ${p.recibo}</span>` : `<span class="chip urgente">Pendiente</span>`;
+  const chip = p.estado === 'pagado' ? `<span class="rk-estado bien">Recibo ${p.recibo}</span>` : `<span class="rk-estado mal">Pendiente</span>`;
   return `<button class="pago-fila" data-acc="${p.estado === 'pagado' ? 'ver-recibo' : 'registrar'}" data-id="${p.id}">
     ${avIni(f.nombre, 38, 'redondo')}<div><b>${esc(f.nombre)}</b><small>${esc(al)}</small></div>
     <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex:none"><span class="monto">${pesos(p.monto)}</span>${chip}</div></button>`;
@@ -716,7 +921,7 @@ function pantallaRecibos() {
     <div class="seg-scroll"><button class="pildora ${vista.recMes === 'todos' ? 'sel' : ''}" data-acc="rec-mes" data-id="todos">Todos</button>${meses.slice().reverse().map(x => `<button class="pildora ${x.id === vista.recMes ? 'sel' : ''}" data-acc="rec-mes" data-id="${x.id}">${esc(cap(fMesCorto(x.id)))}</button>`).join('')}</div>
     <div class="desplaza">${lista.slice(0, 80).map(p => {
       const f = S.familia(p.familia);
-      return `<button class="pago-fila" data-acc="ver-recibo" data-id="${p.id}"><span class="aviso-ico pago" style="width:38px;height:38px">${ICONO.recibo}</span>
+      return `<button class="pago-fila" data-acc="ver-recibo" data-id="${p.id}">${ficha('P', 38, ICONO.recibo)}
         <div><b>N.º ${String(p.recibo).padStart(6, '0')} · ${esc(f.nombre)}</b><small>${esc(cap(fMesCorto(p.mes)))} · ${esc(p.medio)} · ${esc(fDiaCorto(p.pagadoEl))}</small></div><span class="monto">${pesos(p.monto)}</span></button>`;
     }).join('') || '<p class="dia-vacio">No hay recibos.</p>'}</div>`);
 }
@@ -734,7 +939,7 @@ function pantallaLegajo() {
       <div class="hijos">${f.alumnos.map(a => { const g = grupoPorId(a.grupo); return `<div class="hijo">${avIni(a.nombre + ' ' + g.nombre, 42)}<div><b>${esc(a.nombre)}</b><small>${esc(g.nombre)} · ${esc(nivelPorId(g.nivel).nombre)} · ${esc(g.docente)}</small></div></div>`; }).join('')}</div>
       <p class="seccion">Cuotas y recibos</p>
       ${actual && actual.estado !== 'pagado' ? `<div class="of-meta" style="cursor:default;background:#FFF4D6"><div class="of-fila-et"><span class="rk-etiqueta" style="color:#9A6A00">CUOTA DE ${esc(fMesCorto(actual.mes).toUpperCase())}</span><b>${pesos(actual.monto)}</b></div><small>Pendiente. Pagás como siempre; Administración registra el pago y te llega el recibo acá.</small></div>` : ''}
-      ${pagos.filter(p => p.estado === 'pagado').map(p => `<button class="pago-fila" data-acc="ver-recibo-fam" data-id="${p.id}"><span class="aviso-ico pago" style="width:38px;height:38px">${ICONO.recibo}</span><div><b>${esc(cap(fMesCorto(p.mes)))}</b><small>Recibo N.º ${String(p.recibo).padStart(6, '0')} · ${esc(p.medio)}</small></div><span class="monto">${pesos(p.monto)}</span></button>`).join('')}
+      ${pagos.filter(p => p.estado === 'pagado').map(p => `<button class="pago-fila" data-acc="ver-recibo-fam" data-id="${p.id}">${ficha('P', 38, ICONO.recibo)}<div><b>${esc(cap(fMesCorto(p.mes)))}</b><small>Recibo N.º ${String(p.recibo).padStart(6, '0')} · ${esc(p.medio)}</small></div><span class="monto">${pesos(p.monto)}</span></button>`).join('')}
       <p class="seccion">Cómo te avisamos</p>
       <div class="ajustes-filas">
         <button class="interruptor-fila" style="margin-bottom:8px" role="switch" aria-checked="true" data-acc="pref-urgente">${ICONO.alerta.replace('<svg', '<svg width="20" height="20"')} Urgentes con sonido<span class="interruptor"><i></i></span></button>
@@ -743,7 +948,7 @@ function pantallaLegajo() {
   } else if (U.rol === 'docente' || U.rol === 'direccion') {
     const gs = U.grupos.map(grupoPorId);
     extra = `<p class="seccion">${U.rol === 'docente' ? 'Tu grupo' : 'Grupos a cargo'} <b>${gs.length}</b></p>
-      <div class="chips">${gs.map(g => `<span class="chip">${esc(g.nombre)}</span>`).join('')}</div>
+      <div class="fila-fichas" style="flex-wrap:wrap;gap:6px">${gs.map(g => `<span class="rk-estado">${esc(g.nombre)}</span>`).join('')}</div>
       <p class="seccion">Invitación</p>
       <div class="codigo-caja"><span><small>LINK PARA FAMILIAS${U.rol === 'docente' ? ' DE ' + esc(gs[0].nombre.toUpperCase()) : ''}</small>enterado.app/i/${U.rol === 'docente' ? '3a-7K2Q' : 'demo-X9P4'}</span><button data-acc="invitar" aria-label="Copiar link">${ICONO.link}</button></div>`;
   } else {
@@ -773,7 +978,18 @@ function pantallaLegajo() {
 
 // ---------- Acciones (delegadas) ----------
 const ACC = {
-  entrar: d => { S.entrar(d.id); iniciarSesion(); },
+  entrar: d => {
+    if (S.bienvenidaVista(d.id)) { S.entrar(d.id); iniciarSesion(); return; }
+    pantallaCuenta(USUARIOS.find(u => u.id === d.id));
+  },
+  'a-perfiles': () => { bienvenidaU = null; pantallaEntrada(); },
+  cuenta: d => abrirCuenta(d.id),
+  'cuenta-cambia': d => { cerrarHoja(true); abrirCuenta(d.id); },
+  'cuenta-ok': (d, el) => {
+    const u = bienvenidaU; if (!u) return;
+    el.closest('.guardar-hoja').querySelectorAll('button').forEach(b => { b.disabled = true; });
+    setTimeout(() => { cerrarHoja(true); pantallaInduccion(u); }, 450);
+  },
   salir: () => { S.salir(); U = null; Object.keys(vista).forEach(k => delete vista[k]); cerrarHoja(true); pantallaEntrada(); },
   reiniciar: () => {
     abrirHoja(`<div class="hoja-centro"><h2>¿Reiniciar la demo?</h2><p class="texto">Se borran los avisos que publicaste, las respuestas y los pagos registrados en este navegador.</p>
@@ -782,8 +998,10 @@ const ACC = {
   'reiniciar-si': () => { S.reiniciar(); cerrarHoja(true); toast('Demo reiniciada'); refrescar(); },
   ajustes: () => ACC.salir(),
   cerrar: () => cerrarHoja(),
-  dia: d => { vista.dia = d.id; const dd = deIso(d.id); if (dd.getMonth() !== vista.mes.getMonth()) vista.mes = new Date(dd.getFullYear(), dd.getMonth(), 1); refrescar(); },
-  mes: d => { vista.mes = new Date(vista.mes.getFullYear(), vista.mes.getMonth() + Number(d.id), 1); refrescar(); },
+  dia: d => { vista.diaAbierto = d.id; pantallaDia(); },
+  'dia-volver': () => { vista.diaAbierto = null; pantallaAgenda(); },
+  mes: d => { vista.mesOff = Math.max(-MESES_ATRAS, Math.min(MESES_ADELANTE, (vista.mesOff || 0) + Number(d.id))); vista.calEntra = false; pantallaAgenda(); },
+  'mes-ir': d => { vista.mesOff = Number(d.id); vista.calEntra = false; pantallaAgenda(); },
   aviso: d => abrirAviso(d.id),
   responder: (d, el) => {
     const a = S.aviso(d.id);
