@@ -241,17 +241,17 @@ function pantallaAgenda() {
       </div>
       <div class="mes-barra">
         <button class="boton-icono" data-acc="mes" data-id="-1" aria-label="Mes anterior">${ICONO.atras}</button>
-        <b>${esc(fMes(m))}</b>
+        <b>${esc(cap(fMes(m)))}</b>
         <button class="boton-icono" data-acc="mes" data-id="1" aria-label="Mes siguiente">${ICONO.sig}</button>
       </div>
       <div class="cal">${['LU', 'MA', 'MI', 'JU', 'VI', 'SA', 'DO'].map(x => `<span class="cal-cabeza">${x}</span>`).join('')}${celdas.join('')}</div>
       <div class="dia-grupo">
-        <div class="dia-titulo"><b>${vista.dia === hoyIso() ? 'Hoy' : esc(fDiaLargo(vista.dia))}</b>${vista.dia === hoyIso() ? `<span>${esc(fDiaLargo(vista.dia))}</span>` : ''}</div>
+        <div class="dia-titulo"><b>${vista.dia === hoyIso() ? 'Hoy' : esc(cap(fDiaLargo(vista.dia)))}</b>${vista.dia === hoyIso() ? `<span>${esc(fDiaLargo(vista.dia))}</span>` : ''}</div>
         ${selEvs.length ? selEvs.map(tarjetaEvento).join('') : '<p class="dia-vacio">No hay actividades este día.</p>'}
       </div>
       <p class="seccion">Próximos días</p>
       ${Object.keys(gruposProx).length ? Object.entries(gruposProx).map(([d, es]) => `
-        <div class="dia-grupo"><div class="dia-titulo"><b>${esc(fDiaLargo(d))}</b><span>${esc(enCuanto(d))}</span></div>${es.map(tarjetaEvento).join('')}</div>`).join('')
+        <div class="dia-grupo"><div class="dia-titulo"><b>${esc(cap(fDiaLargo(d)))}</b><span>${esc(enCuanto(d))}</span></div>${es.map(tarjetaEvento).join('')}</div>`).join('')
         : '<p class="dia-vacio">No hay nada cargado más adelante.</p>'}
     </div>
   `);

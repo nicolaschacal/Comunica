@@ -1,5 +1,5 @@
 // Estado de la demo: se siembra una vez y se guarda en el navegador (localStorage).
-import { construirFamilias, avisosIniciales, lecturasIniciales, pagosIniciales, USUARIOS, alcanzaFamilia, gruposDeAlcance } from './datos.js';
+import { isoDia, construirFamilias, avisosIniciales, lecturasIniciales, pagosIniciales, USUARIOS, alcanzaFamilia, gruposDeAlcance } from './datos.js';
 
 const CLAVE = 'enterado.demo.v1';
 const CLAVE_SESION = 'enterado.sesion';
@@ -7,14 +7,15 @@ let E = null;
 
 export function cargar() {
   try { E = JSON.parse(localStorage.getItem(CLAVE)); } catch (e) { E = null; }
-  if (!E || E.version !== 1) sembrar();
+  // La demo usa fechas relativas a hoy: se vuelve a sembrar cada día.
+  if (!E || E.version !== 2 || E.dia !== isoDia(new Date())) sembrar();
   return E;
 }
 export function sembrar() {
   const familias = construirFamilias();
   const avisos = avisosIniciales();
   const { pagos, proximoRecibo } = pagosIniciales(familias);
-  E = { version: 1, familias, avisos, lecturas: lecturasIniciales(avisos, familias), pagos, proximoRecibo, recordatorios: {} };
+  E = { version: 2, dia: isoDia(new Date()), familias, avisos, lecturas: lecturasIniciales(avisos, familias), pagos, proximoRecibo, recordatorios: {} };
   guardar();
 }
 export function guardar() { try { localStorage.setItem(CLAVE, JSON.stringify(E)); } catch (e) { /* modo privado */ } }

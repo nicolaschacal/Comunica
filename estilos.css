@@ -261,7 +261,7 @@ button:focus-visible { outline: 3px solid var(--R); outline-offset: 2px; }
 .hoy-num small { font-size: 10px; letter-spacing: .1em; color: var(--sol); font-weight: 900; margin-top: 2px; }
 
 .mes-barra { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.mes-barra b { font-size: 17px; font-weight: 900; text-transform: capitalize; }
+.mes-barra b { font-size: 17px; font-weight: 900; }
 .mes-barra .boton-icono { width: 38px; height: 38px; color: var(--tinta); border-radius: 12px; }
 .mes-barra .boton-icono svg { width: 20px; height: 20px; }
 .mes-barra .boton-icono:active { background: var(--niebla); transform: scale(.88); }
@@ -284,7 +284,7 @@ button:focus-visible { outline: 3px solid var(--R); outline-offset: 2px; }
 
 .dia-grupo { display: flex; flex-direction: column; gap: 8px; }
 .dia-titulo { display: flex; align-items: baseline; gap: 8px; margin: 6px 2px 0; }
-.dia-titulo b { font-size: 16px; font-weight: 900; text-transform: capitalize; }
+.dia-titulo b { font-size: 16px; font-weight: 900; }
 .dia-titulo span { font-size: 13px; font-weight: 800; color: var(--gris); }
 .dia-vacio { margin: 0; padding: 14px; border-radius: 16px; background: var(--niebla); font-size: 14px; font-weight: 700; color: var(--gris); text-align: center; }
 

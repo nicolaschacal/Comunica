@@ -76,6 +76,13 @@ export function diaRel(n, base = new Date()) {
   const d = new Date(base.getFullYear(), base.getMonth(), base.getDate() + n);
   return isoDia(d);
 }
+// n días hábiles desde hoy (salta sábados y domingos)
+export function diaHabil(n, base = new Date()) {
+  const d = new Date(base.getFullYear(), base.getMonth(), base.getDate());
+  let k = 0;
+  while (k < n) { d.setDate(d.getDate() + 1); if (d.getDay() !== 0 && d.getDay() !== 6) k++; }
+  return isoDia(d);
+}
 function haceHoras(h) { return new Date(Date.now() - h * 3600e3).toISOString(); }
 
 // Avisos de ejemplo. alcance: {tipo:'todos'} | {tipo:'nivel', id} | {tipo:'grupo', id}
@@ -84,36 +91,36 @@ export function avisosIniciales() {
   return [
     { id: 'a1', titulo: 'Paro de transporte: horario de salida', texto: 'Por el paro de transporte de mañana, la salida se adelanta a las 15:00 en todos los niveles. Si alguien no puede retirar a su hijo a esa hora, avisen a la secretaría.',
       autor: 'direccion', fecha: haceHoras(2), alcance: { tipo: 'todos' }, prioridad: 'urgente', accion: 'enterado', evento: null },
-    { id: 'a2', titulo: 'Salida didáctica al Museo de Ciencias', texto: 'El jueves vamos con 3° A al Museo de Ciencias. Salimos 9:00 y volvemos 12:30. Traer merienda y gorro. Necesitamos la autorización de cada familia.',
+    { id: 'a2', titulo: 'Salida didáctica al Museo de Ciencias', texto: 'Vamos con 3° A al Museo de Ciencias. Salimos 9:00 y volvemos 12:30. Traer merienda y gorro. Necesitamos la autorización de cada familia.',
       autor: 'docente', fecha: haceHoras(20), alcance: { tipo: 'grupo', id: '3a' }, prioridad: 'info', accion: 'autorizar',
-      evento: { dia: diaRel(3), hora: '09:00', fin: '12:30', lugar: 'Museo de Ciencias' } },
+      evento: { dia: diaHabil(2), hora: '09:00', fin: '12:30', lugar: 'Museo de Ciencias' } },
     { id: 'a3', titulo: 'Reunión de padres de Primaria', texto: 'Los esperamos para conversar sobre el cierre del año y las propuestas del próximo. Confirmen asistencia para organizar el salón.',
       autor: 'direccion', fecha: haceHoras(30), alcance: { tipo: 'nivel', id: 'pri' }, prioridad: 'info', accion: 'confirmar',
-      evento: { dia: diaRel(5), hora: '18:30', fin: '19:30', lugar: 'Salón de actos' } },
+      evento: { dia: diaHabil(4), hora: '18:30', fin: '19:30', lugar: 'Salón de actos' } },
     { id: 'a4', titulo: 'Muestra de fin de año de Inicial', texto: 'Cada sala presenta lo que trabajó durante el año. Pueden venir hasta dos familiares por niño.',
       autor: 'direccion', fecha: haceHoras(52), alcance: { tipo: 'nivel', id: 'ini' }, prioridad: 'info', accion: 'confirmar',
-      evento: { dia: diaRel(8), hora: '10:00', fin: '11:30', lugar: 'Patio central' } },
-    { id: 'a5', titulo: 'Traer materiales reciclables', texto: 'Para el proyecto de arte del viernes, cada niño trae dos envases limpios (botellas, cajas o rollos de cartón).',
+      evento: { dia: diaHabil(6), hora: '10:00', fin: '11:30', lugar: 'Patio central' } },
+    { id: 'a5', titulo: 'Traer materiales reciclables', texto: 'Para el proyecto de arte, cada niño trae dos envases limpios (botellas, cajas o rollos de cartón).',
       autor: 'docente', fecha: haceHoras(70), alcance: { tipo: 'grupo', id: '3a' }, prioridad: 'info', accion: null,
-      evento: { dia: diaRel(1), hora: '08:00', fin: null, lugar: 'Aula de 3° A' } },
+      evento: { dia: diaHabil(1), hora: '08:00', fin: null, lugar: 'Aula de 3° A' } },
     { id: 'a6', titulo: 'Vacunación antigripal en el colegio', texto: 'El servicio de salud vacuna en el colegio a quienes tengan la autorización firmada. Es voluntaria.',
       autor: 'direccion', fecha: haceHoras(96), alcance: { tipo: 'todos' }, prioridad: 'info', accion: 'autorizar',
-      evento: { dia: diaRel(10), hora: '09:00', fin: '13:00', lugar: 'Enfermería' } },
+      evento: { dia: diaHabil(7), hora: '09:00', fin: '13:00', lugar: 'Enfermería' } },
     { id: 'a7', titulo: 'Cambio de horario de Educación Física', texto: 'Desde la semana que viene, Educación Física de 3° A pasa a los martes de 10:00 a 11:00.',
       autor: 'docente', fecha: haceHoras(140), alcance: { tipo: 'grupo', id: '3a' }, prioridad: 'info', accion: 'enterado', evento: null },
     { id: 'a8', titulo: 'Acto de clausura', texto: 'Cerramos el año todos juntos. Los esperamos con las familias.',
       autor: 'direccion', fecha: haceHoras(170), alcance: { tipo: 'todos' }, prioridad: 'info', accion: 'confirmar',
-      evento: { dia: diaRel(14), hora: '19:00', fin: '20:30', lugar: 'Gimnasio' } },
+      evento: { dia: diaHabil(9), hora: '19:00', fin: '20:30', lugar: 'Gimnasio' } },
     { id: 'a9', titulo: 'Día sin clases: jornada docente', texto: 'Ese día no hay clases en ningún nivel por la jornada de planificación docente.',
       autor: 'direccion', fecha: haceHoras(200), alcance: { tipo: 'todos' }, prioridad: 'info', accion: null,
-      evento: { dia: diaRel(7), hora: null, fin: null, lugar: 'Todo el colegio' } },
+      evento: { dia: diaHabil(5), hora: null, fin: null, lugar: 'Todo el colegio' } },
     { id: 'a10', titulo: 'Fiesta de cumpleaños del mes en Sala 5', texto: 'Festejamos a los cumpleañeros del mes. Pueden mandar algo para compartir.',
       autor: 'direccion', fecha: haceHoras(36), alcance: { tipo: 'grupo', id: 's5' }, prioridad: 'info', accion: 'confirmar',
-      evento: { dia: diaRel(2), hora: '10:30', fin: '11:30', lugar: 'Sala 5' } },
+      evento: { dia: diaHabil(3), hora: '10:30', fin: '11:30', lugar: 'Sala 5' } },
     { id: 'a11', titulo: 'Prueba escrita de 4° Año', texto: 'Matemática, temas de las unidades 4 y 5.',
       autor: 'direccion', fecha: haceHoras(60), alcance: { tipo: 'grupo', id: '4s' }, prioridad: 'info', accion: null,
-      evento: { dia: diaRel(4), hora: '08:00', fin: '09:30', lugar: 'Aula de 4° Año' } },
-    { id: 'a12', titulo: 'Olvido de abrigos', texto: 'Quedaron varios abrigos sin nombre en Secundaria. Están en la portería hasta el viernes.',
+      evento: { dia: diaHabil(3), hora: '08:00', fin: '09:30', lugar: 'Aula de 4° Año' } },
+    { id: 'a12', titulo: 'Olvido de abrigos', texto: 'Quedaron varios abrigos sin nombre en Secundaria. Están en la portería hasta el fin de semana.',
       autor: 'direccion', fecha: haceHoras(12), alcance: { tipo: 'nivel', id: 'sec' }, prioridad: 'info', accion: null, evento: null }
   ];
 }
