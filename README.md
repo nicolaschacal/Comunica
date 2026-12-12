@@ -18,6 +18,14 @@ En lugar de un ranking hay dos cosas:
 1. **Bandeja y seguimiento de lectura**: la familia tiene todo en una sola lista, lo último arriba, y cada ficha dice en qué quedó (por confirmar, respondida, esperando respuesta, resuelto); el colegio ve el % de lectura y de confirmación por aviso y por grupo, con un botón para recordar a los que faltan.
 2. **Participación en eventos**: confirmaciones de asistencia y autorizaciones por evento y por grupo.
 
+Además, todo llega a la misma Bandeja:
+
+- **Consultas**: mientras están abiertas, cualquiera de los dos lados puede seguir escribiendo en la misma (la familia suma lo que le faltó); solo el equipo las marca resueltas. Se puede adjuntar una imagen o un PDF.
+- **Tareas**: alguien del equipo asigna algo concreto a familias (de un grupo, todas o algunas) o a otra persona del equipo. Llega con un botón Hecho; quien la asignó ve quién falta y puede recordar. Se pueden atar a un aviso.
+- **Adjuntos en avisos**: hasta 3 por aviso, imagen, PDF o link. Las imágenes se ven dentro del aviso.
+- **Documentos**: la familia pide una constancia desde su Legajo; Administración la manda en PDF con un toque y queda guardada en el Legajo de la familia.
+- **Retiros**: la familia avisa quién retira a su hijo, qué día y a qué hora; le llega a la docente del grupo y a Dirección, que lo marcan visto.
+
 Cada perfil arranca con una inducción corta donde se prueba una acción real (autorizar, recordar, registrar un pago). Con "Ya tengo cuenta" se entra directo.
 
 ## Cómo correrlo

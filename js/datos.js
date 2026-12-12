@@ -1,3 +1,5 @@
+import { pdfSimple } from './pdf.js';
+
 // Datos de prueba: una institución genérica con niveles, grupos, familias, avisos y cuotas.
 // Todo es simulado y vive en el navegador (localStorage). Las fechas se arman alrededor de hoy
 // para que la demo siempre se vea al día.
@@ -83,6 +85,12 @@ export function diaHabil(n, base = new Date()) {
   while (k < n) { d.setDate(d.getDate() + 1); if (d.getDay() !== 0 && d.getDay() !== 6) k++; }
   return isoDia(d);
 }
+// Ilustración de ejemplo para un aviso con imagen (envases reciclables), en los colores de la app
+const IMG_RECICLABLES = 'data:image/svg+xml;utf8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 220"><rect width="400" height="220" fill="#F5F4F9"/>
+<rect x="60" y="70" width="56" height="120" rx="16" fill="#1FB59A"/><rect x="74" y="46" width="28" height="30" rx="8" fill="#14917A"/>
+<rect x="150" y="96" width="90" height="94" rx="14" fill="#FF8A5B"/><path d="M150 120h90" stroke="#E2683A" stroke-width="8"/>
+<rect x="272" y="80" width="64" height="110" rx="32" fill="#8B6CF6"/><ellipse cx="304" cy="80" rx="32" ry="12" fill="#6A4BD8"/>
+<rect x="40" y="190" width="320" height="10" rx="5" fill="#E7E6EE"/></svg>`);
 function haceHoras(h) { return new Date(Date.now() - h * 3600e3).toISOString(); }
 
 // Avisos de ejemplo. alcance: {tipo:'todos'} | {tipo:'nivel', id} | {tipo:'grupo', id}
@@ -93,16 +101,19 @@ export function avisosIniciales() {
       autor: 'direccion', fecha: haceHoras(2), alcance: { tipo: 'todos' }, prioridad: 'urgente', accion: 'enterado', evento: null },
     { id: 'a2', titulo: 'Salida didáctica al Museo de Ciencias', texto: 'Vamos con 3° A al Museo de Ciencias. Salimos 9:00 y volvemos 12:30. Traer merienda y gorro. Necesitamos la autorización de cada familia.',
       autor: 'docente', fecha: haceHoras(20), alcance: { tipo: 'grupo', id: '3a' }, prioridad: 'info', accion: 'autorizar',
-      evento: { dia: diaHabil(2), hora: '09:00', fin: '12:30', lugar: 'Museo de Ciencias' } },
+      evento: { dia: diaHabil(2), hora: '09:00', fin: '12:30', lugar: 'Museo de Ciencias' },
+      adjuntos: [{ tipo: 'link', nombre: 'Qué es un museo de ciencias', url: 'https://es.wikipedia.org/wiki/Museo' }] },
     { id: 'a3', titulo: 'Reunión de padres de Primaria', texto: 'Los esperamos para conversar sobre el cierre del año y las propuestas del próximo. Confirmen asistencia para organizar el salón.',
       autor: 'direccion', fecha: haceHoras(30), alcance: { tipo: 'nivel', id: 'pri' }, prioridad: 'info', accion: 'confirmar',
-      evento: { dia: diaHabil(4), hora: '18:30', fin: '19:30', lugar: 'Salón de actos' } },
+      evento: { dia: diaHabil(4), hora: '18:30', fin: '19:30', lugar: 'Salón de actos' },
+      adjuntos: [{ tipo: 'pdf', nombre: 'Orden del día.pdf', url: pdfSimple('Reunión de padres de Primaria', ['Orden del día', '', '1. Cierre del año: lo que trabajamos en cada grado.', '2. Calendario de diciembre y vacaciones.', '3. Propuestas para el año que viene.', '4. Preguntas de las familias.'], 'Colegio Demo · Dirección') }] },
     { id: 'a4', titulo: 'Muestra de fin de año de Inicial', texto: 'Cada sala presenta lo que trabajó durante el año. Pueden venir hasta dos familiares por niño.',
       autor: 'direccion', fecha: haceHoras(52), alcance: { tipo: 'nivel', id: 'ini' }, prioridad: 'info', accion: 'confirmar',
       evento: { dia: diaHabil(6), hora: '10:00', fin: '11:30', lugar: 'Patio central' } },
     { id: 'a5', titulo: 'Traer materiales reciclables', texto: 'Para el proyecto de arte, cada niño trae dos envases limpios (botellas, cajas o rollos de cartón).',
       autor: 'docente', fecha: haceHoras(70), alcance: { tipo: 'grupo', id: '3a' }, prioridad: 'info', accion: null,
-      evento: { dia: diaHabil(1), hora: '08:00', fin: null, lugar: 'Aula de 3° A' } },
+      evento: { dia: diaHabil(1), hora: '08:00', fin: null, lugar: 'Aula de 3° A' },
+      adjuntos: [{ tipo: 'imagen', nombre: 'Qué traer.svg', url: IMG_RECICLABLES }] },
     { id: 'a6', titulo: 'Vacunación antigripal en el colegio', texto: 'El servicio de salud vacuna en el colegio a quienes tengan la autorización firmada. Es voluntaria.',
       autor: 'direccion', fecha: haceHoras(96), alcance: { tipo: 'todos' }, prioridad: 'info', accion: 'autorizar',
       evento: { dia: diaHabil(7), hora: '09:00', fin: '13:00', lugar: 'Enfermería' } },
@@ -239,6 +250,52 @@ export function consultasIniciales(familias) {
       el: h(6), respuestas: [], enterado: false, cerrada: null, visto: {} },
     { id: 'c9', de: 'familia', familia: f3a2.id, grupo: '3a', destino: 'administracion', avisoId: null, tema: 'pago',
       asunto: 'Recibo de noviembre', texto: 'No me llegó el recibo de noviembre. Pagué por transferencia el día 8.',
-      el: h(50), respuestas: [{ de: 'personal', texto: 'Ya está registrado. El recibo lo tenés en tu Legajo, en Cuotas y recibos.', el: h(44) }], enterado: false, cerrada: { el: h(44) }, visto: { familia: h(43), personal: h(44) } }
+      el: h(50), respuestas: [{ de: 'personal', texto: 'Ya está registrado. El recibo lo tenés en tu Legajo, en Cuotas y recibos.', el: h(44) }], enterado: false, cerrada: { el: h(44) }, visto: { familia: h(43), personal: h(44) } },
+    { id: 'c10', de: 'familia', familia: f3a1.id, grupo: '3a', destino: 'administracion', avisoId: null, tema: 'documento', doc: 'Constancia de asistencia',
+      asunto: 'Constancia de asistencia · ' + f3a1.alumnos[0].nombre, texto: 'La necesito para presentar en el trabajo. Gracias.',
+      el: h(7), respuestas: [], enterado: false, cerrada: null, visto: {} },
+    { id: 'c11', de: 'familia', familia: 'f-pereira', grupo: 's5', destino: 'administracion', avisoId: null, tema: 'documento', doc: 'Constancia de inscripción',
+      asunto: 'Constancia de inscripción · Tomás', texto: 'Para la mutualista. Gracias.',
+      el: h(75), respuestas: [{ de: 'personal', texto: 'Acá la tienen. Queda también en su Legajo.', el: h(70),
+        adjunto: { tipo: 'pdf', nombre: 'Constancia de inscripción · Tomás.pdf', url: constancia('Constancia de inscripción', 'Tomás Pereira', 'Sala 5 · Inicial') } }],
+      enterado: false, cerrada: { el: h(70) }, visto: { familia: h(60), personal: h(70) } }
+  ];
+}
+
+// Constancia en PDF (Administración la genera desde la consulta en la que se la pidieron)
+export function constancia(tipo, alumno, grupo, fecha = new Date()) {
+  const f = fecha.toLocaleDateString('es-UY', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'America/Montevideo' });
+  const cuerpo = tipo === 'Constancia de asistencia'
+    ? [`${alumno} concurre regularmente a ${grupo} en este año lectivo.`]
+    : tipo === 'Certificado de escolaridad'
+      ? [`${alumno} cursa ${grupo} en este año lectivo.`]
+      : [`${alumno} está inscripto/a en ${grupo} en este año lectivo.`];
+  return pdfSimple(tipo, [`${INSTITUCION.nombre} deja constancia de que:`, '', ...cuerpo, '', 'Se extiende a pedido de la familia para ser presentada', 'ante quien corresponda.', '', `Fecha: ${f}`, '', 'Administración'], `${INSTITUCION.nombre} · documento de prueba`);
+}
+
+// Tareas de ejemplo: a familias (atadas a un evento) y entre el equipo.
+// para: 'f:<familia>' | 'u:<perfil>'. autor: id del perfil que la asignó.
+export function tareasIniciales(familias) {
+  const h = n => new Date(Date.now() - n * 3600e3).toISOString();
+  const del3a = familias.filter(f => f.alumnos.some(a => a.grupo === '3a'));
+  const cuatro = ['f-pereira', ...del3a.filter(f => f.id !== 'f-pereira').slice(0, 3).map(f => f.id)];
+  return [
+    { id: 't1', autor: 'docente', titulo: 'Traer la merienda compartida', texto: 'Para la salida al museo: jugo y galletitas para compartir entre todos.', avisoId: 'a2', vence: diaHabil(2),
+      para: cuatro.map(id => 'f:' + id), hechas: { ['f:' + cuatro[2]]: h(10) }, creada: h(18) },
+    { id: 't2', autor: 'direccion', titulo: 'Mandar la lista de autorizaciones de la salida', texto: 'Con las familias que ya autorizaron y las que faltan, así coordinamos el ómnibus.', avisoId: 'a2', vence: diaHabil(1),
+      para: ['u:docente'], hechas: {}, creada: h(8) },
+    { id: 't3', autor: 'direccion', titulo: 'Tener los recibos al día para la reunión de padres', texto: '', avisoId: 'a3', vence: diaHabil(3),
+      para: ['u:admin'], hechas: {}, creada: h(26) },
+    { id: 't4', autor: 'docente', titulo: 'Reservar el ómnibus para la salida al museo', texto: 'Somos 26 con las dos acompañantes.', avisoId: 'a2', vence: diaHabil(1),
+      para: ['u:direccion'], hechas: { 'u:direccion': h(15) }, creada: h(19) }
+  ];
+}
+
+// Retiros de ejemplo: avisos de las familias sobre quién retira a un alumno
+export function retirosIniciales(familias) {
+  const h = n => new Date(Date.now() - n * 3600e3).toISOString();
+  const f = familias.find(x => x.id !== 'f-pereira' && x.alumnos.some(a => a.grupo === '3a'));
+  return [
+    { id: 'r1', familia: f.id, alumno: f.alumnos[0].nombre, grupo: '3a', dia: diaRel(0), hora: '15:30', quien: 'Rosa, la abuela', nota: 'Tiene la cédula para mostrar en la puerta.', creada: h(2), visto: null }
   ];
 }

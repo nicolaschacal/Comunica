@@ -1,5 +1,5 @@
 // Estado de la demo: se siembra una vez y se guarda en el navegador (localStorage).
-import { isoDia, construirFamilias, avisosIniciales, lecturasIniciales, pagosIniciales, consultasIniciales, USUARIOS, alcanzaFamilia, gruposDeAlcance } from './datos.js';
+import { isoDia, construirFamilias, avisosIniciales, lecturasIniciales, pagosIniciales, consultasIniciales, tareasIniciales, retirosIniciales, USUARIOS, alcanzaFamilia, gruposDeAlcance } from './datos.js';
 
 const CLAVE = 'enterado.demo.v1';
 const CLAVE_SESION = 'enterado.sesion';
@@ -8,7 +8,7 @@ let E = null;
 export function cargar() {
   try { E = JSON.parse(localStorage.getItem(CLAVE)); } catch (e) { E = null; }
   // La demo usa fechas relativas a hoy: se vuelve a sembrar cada día.
-  if (!E || E.version !== 5 || E.dia !== isoDia(new Date())) sembrar();
+  if (!E || E.version !== 6 || E.dia !== isoDia(new Date())) sembrar();
   if (!E.rachas) { E.rachas = {}; guardar(); }
   return E;
 }
@@ -16,10 +16,11 @@ export function sembrar() {
   const familias = construirFamilias();
   const avisos = avisosIniciales();
   const { pagos, proximoRecibo } = pagosIniciales(familias);
-  E = { version: 5, dia: isoDia(new Date()), familias, avisos, lecturas: lecturasIniciales(avisos, familias), pagos, proximoRecibo, recordatorios: {}, consultas: consultasIniciales(familias), rachas: {} };
+  E = { version: 6, dia: isoDia(new Date()), familias, avisos, lecturas: lecturasIniciales(avisos, familias), pagos, proximoRecibo, recordatorios: {}, consultas: consultasIniciales(familias), tareas: tareasIniciales(familias), retiros: retirosIniciales(familias), rachas: {} };
   guardar();
 }
-export function guardar() { try { localStorage.setItem(CLAVE, JSON.stringify(E)); } catch (e) { /* modo privado */ } }
+// Devuelve false si el navegador no tiene lugar (por ejemplo, un adjunto muy pesado)
+export function guardar() { try { localStorage.setItem(CLAVE, JSON.stringify(E)); return true; } catch (e) { return false; } }
 export function reiniciar() { localStorage.removeItem(CLAVE); localStorage.removeItem(CLAVE_BIENVENIDA); sembrar(); }
 
 // ---------- Racha: días seguidos con la Bandeja al día (la demo arranca con 3 días hasta ayer) ----------
@@ -106,7 +107,7 @@ export function publicar(datos) {
   const id = 'a' + Date.now().toString(36);
   E.avisos.push({ id, fecha: new Date().toISOString(), ...datos });
   E.lecturas[id] = {};
-  guardar();
+  if (!guardar()) { E.avisos.pop(); delete E.lecturas[id]; return null; }
   return id;
 }
 
@@ -135,7 +136,7 @@ export function recordarPago(mes, n) { E.recordatorios['pago-' + mes] = { el: ne
 export const consulta = id => E.consultas.find(c => c.id === id);
 // El hilo en orden: el primer mensaje, las respuestas de cada lado y, si lo hubo, el "enterado" de la familia
 export function hilo(c) {
-  const l = [{ de: c.de, texto: c.texto, el: c.el }, ...(c.respuestas || [])];
+  const l = [{ de: c.de, texto: c.texto, el: c.el, adjunto: c.adjunto || null }, ...(c.respuestas || [])];
   if (c.enterado) l.push({ de: 'familia', enterado: true, el: c.enterado });
   return l.sort((a, b) => new Date(a.el) - new Date(b.el));
 }
@@ -159,14 +160,16 @@ export function nuevaConsulta(datos) {
   return id;
 }
 // lado: 'familia' | 'personal'. El personal puede responder y cerrar en el mismo paso.
-export function responderConsulta(id, texto, lado, cerrar = false) {
+export function responderConsulta(id, texto, lado, cerrar = false, adjunto = null) {
   const c = consulta(id);
   if (!c || resuelta(c)) return c;
   const el = new Date().toISOString();
-  (c.respuestas = c.respuestas || []).push({ de: lado, texto, el });
+  const r = { de: lado, texto, el };
+  if (adjunto) r.adjunto = adjunto;
+  (c.respuestas = c.respuestas || []).push(r);
   (c.visto = c.visto || {})[lado] = el;
   if (cerrar && lado === 'personal') c.cerrada = { el };
-  guardar();
+  if (!guardar()) { c.respuestas.pop(); if (cerrar) c.cerrada = null; return null; }
   return c;
 }
 export function enteradoConsulta(id) { const c = consulta(id); if (c && !resuelta(c) && !c.enterado) { c.enterado = new Date().toISOString(); (c.visto = c.visto || {}).familia = c.enterado; guardar(); } return c; }
@@ -186,3 +189,43 @@ export function marcarVisto(id, lado) {
   guardar();
   return true;
 }
+
+// ---------- Tareas: algo concreto que alguien tiene que hacer, a familias o entre el equipo ----------
+// para: claves 'f:<familia>' o 'u:<perfil del equipo>'. hechas: clave -> cuándo la marcó hecha.
+export const claveDe = u => (u.rol === 'familia' ? 'f:' + u.familia : 'u:' + u.id);
+export const tarea = id => E.tareas.find(t => t.id === id);
+export function tareasPara(u) {
+  const k = claveDe(u);
+  return E.tareas.filter(t => t.para.includes(k) || t.autor === u.id);
+}
+export function nuevaTarea(datos) {
+  const id = 't' + Date.now().toString(36);
+  E.tareas.push({ id, creada: new Date().toISOString(), hechas: {}, avisoId: null, vence: null, texto: '', ...datos });
+  guardar();
+  return id;
+}
+export function marcarTarea(id, clave, hecha) {
+  const t = tarea(id); if (!t) return t;
+  if (hecha) t.hechas[clave] = new Date().toISOString(); else delete t.hechas[clave];
+  guardar();
+  return t;
+}
+export function recordarTarea(id) { const t = tarea(id); if (t) { t.recordada = new Date().toISOString(); guardar(); } return t; }
+
+// ---------- Retiros: la familia avisa quién retira a su hijo y a qué hora ----------
+export function retirosPara(u) {
+  const hoy = isoDia(new Date());
+  let l = E.retiros.filter(r => r.dia >= hoy);
+  if (u.rol === 'familia') l = l.filter(r => r.familia === u.familia);
+  else if (u.rol === 'docente') l = l.filter(r => u.grupos.includes(r.grupo));
+  else if (u.rol !== 'direccion') l = [];
+  return l;
+}
+export const retiro = id => E.retiros.find(r => r.id === id);
+export function nuevoRetiro(datos) {
+  const id = 'r' + Date.now().toString(36);
+  E.retiros.push({ id, creada: new Date().toISOString(), visto: null, ...datos });
+  guardar();
+  return id;
+}
+export function verRetiro(id, quien) { const r = retiro(id); if (r && !r.visto) { r.visto = { el: new Date().toISOString(), quien }; guardar(); } return r; }
