@@ -487,9 +487,6 @@ function pantallaAgenda() {
   for (let i = 0; i < resto; i++) celdas.push('<span class="cal-dia vacio" aria-hidden="true"></span>');
 
   // Próxima actividad (de hoy en adelante): el ticket dorado
-  // Lo urgente que la familia no leyó o no respondió queda fijo arriba de todo
-  const urgentes = U.rol === 'familia' && off === 0 ? pendientesFamilia().filter(a => a.prioridad === 'urgente') : [];
-  const fijo = urgentes.map(a => `<button class="rk-fila" data-acc="aviso" data-id="${a.id}">${icoAviso(a)}<span class="rk-txt"><b>${esc(a.titulo)}</b><small>${esc(autorNombre(a))} · ${esc(hace(a.fecha))}</small></span><span class="rk-estado mal">Urgente</span></button>`).join('');
   const prox = evs.find(a => a.evento.dia >= hoyI);
   const ticket = off === 0 && prox && prox.evento.dia <= isoDiaRel(7) ? ticketEvento(prox, { cuando: true, acc: 'dia', id: prox.evento.dia }) : '';
   const hoyEvs = porDia[hoyI] || [];
@@ -510,7 +507,6 @@ function pantallaAgenda() {
         <div><span class="mundo-etiqueta">${m.getFullYear()}${off === 0 ? ' · ESTE MES' : ''}</span><b>${esc(cap(m.toLocaleDateString(LOC, { month: 'long' })))}</b><span class="mundo-sub">${esc(sub)}</span></div>
         <div class="mundo-acciones"><span class="mundo-avance" aria-label="${delMes.length} actividades este mes">${delMes.length}</span></div>
       </header>
-      ${fijo}
       ${ticket}
       <div class="cal ${vista.calEntra ? '' : 'entra'}" style="--cols:7">
         ${['LU', 'MA', 'MI', 'JU', 'VI', 'SA', 'DO'].map(d => `<span class="cal-cabeza">${d}</span>`).join('')}
