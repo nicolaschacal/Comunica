@@ -3,6 +3,9 @@
 import { ICONO } from './iconos.js';
 import { INSTITUCION, NIVELES, GRUPOS, USUARIOS, grupoPorId, nivelPorId, textoAlcance, gruposDeAlcance, isoDia, mesesCuota } from './datos.js';
 import * as S from './estado.js';
+import { iniciarSonido, sonar } from './sonido.js';
+import { vibrar } from './haptica.js';
+import { ajuste, cambiarAjuste } from './ajustes.js';
 
 const raiz = document.getElementById('app');
 let U = null;          // usuario en sesión
@@ -71,6 +74,7 @@ function abrirHoja(html, { alCerrar } = {}) {
   raiz.appendChild(capa);
   capa._alCerrar = alCerrar;
   requestAnimationFrame(() => { capa.classList.add('visible'); capa.querySelector('.modal').focus({ preventScroll: true }); });
+  sonar('hojaAbre');
   capaActual = capa;
   return capa.querySelector('.modal');
 }
@@ -80,6 +84,7 @@ function cerrarHoja(inmediato = false) {
   capaActual = null;
   if (capa._alCerrar) capa._alCerrar();
   if (inmediato) { capa.remove(); return; }
+  sonar('hojaCierra');
   capa.classList.remove('visible');
   setTimeout(() => capa.remove(), 260);
 }
@@ -133,12 +138,13 @@ function crearNav() {
   nav.innerHTML = '<span class="nav-pastilla" aria-hidden="true"></span>' + ps.map(p => `
     <button class="nav-tab" data-tab="${p.id}">
       <span class="nav-ico">${ICONO[p.ico]}</span><span class="nav-txt">${p.txt}</span>
-      ${p.id === 'pendientes' ? '<span class="nav-insignia amarilla" hidden></span>' : ''}
+      ${p.id === TAB_AVISOS[U.rol] ? '<span class="nav-insignia roja" hidden></span>' : ''}
     </button>`).join('');
   nav.addEventListener('click', ev => {
     const b = ev.target.closest('.nav-tab');
     if (!b) return;
     if (b.dataset.tab === 'agenda' && vista.diaAbierto) { vista.diaAbierto = null; if (tab === 'agenda') { pantallaAgenda(); return; } }
+    sonar('pestana'); vibrar('tap');
     if (b.dataset.tab === tab) { const i = b.querySelector('.nav-ico'); i.classList.remove('rebota'); void i.offsetWidth; i.classList.add('rebota'); return; }
     irA(b.dataset.tab);
   });
@@ -159,10 +165,11 @@ function irA(id) {
   insignias();
 }
 function refrescar() { const p = PESTANAS[U.rol].find(x => x.id === tab); if (p) { const sc = raiz.querySelector('.pantalla:not(.saliendo) .desplaza'); const y = sc ? sc.scrollTop : 0; p.ir(); const n = raiz.querySelector('.pantalla:not(.saliendo)'); if (n) { n.classList.remove('entra'); const sc2 = n.querySelector('.desplaza'); if (sc2) sc2.scrollTop = y; } } insignias(); }
+const TAB_AVISOS = { familia: 'pendientes', docente: 'aula', direccion: 'comunicacion' };
 function insignias() {
-  const b = nav && nav.querySelector('.nav-insignia.amarilla');
+  const b = nav && nav.querySelector('.nav-insignia.roja');
   if (!b) return;
-  const n = pendientesFamilia().length;
+  const n = U.rol === 'familia' ? pendientesFamilia().length + consultasPendientes().length : consultasPendientes().length;
   b.hidden = !n; b.textContent = n;
 }
 
@@ -315,6 +322,7 @@ function pantallaInduccion(u) {
     barra.classList.toggle('oculta', i === 0 || i === N - 1);
     prog.style.transform = `scaleX(${(i / (N - 1)).toFixed(3)})`;
     progEl.setAttribute('aria-valuenow', String(i));
+    if (dir) sonar('paso', i);
     if (dir > 0 && i > 0 && i < N - 1) { progEl.classList.remove('avanza'); void progEl.offsetWidth; progEl.classList.add('avanza'); }
     const hoja = document.createElement('div');
     hoja.className = 'onb-hoja';
@@ -336,7 +344,7 @@ function pantallaInduccion(u) {
   }
   btn.addEventListener('click', () => {
     if (i < N - 1) { i++; pintar(1); return; }
-    S.marcarBienvenida(u.id); S.entrar(u.id); bienvenidaU = null; iniciarSesion();
+    sonar('ascenso'); S.marcarBienvenida(u.id); S.entrar(u.id); bienvenidaU = null; iniciarSesion();
   });
   el.querySelector('.volver').addEventListener('click', () => { if (i > 0) { i--; pintar(-1); } });
   pintar();
@@ -460,26 +468,29 @@ function pantallaDia() {
   const d = deIso(iso);
   const evs = eventosPara(U);
   const delDia = evs.filter(a => a.evento.dia === iso);
-  const proximas = evs.filter(a => a.evento.dia > iso && a.evento.dia >= hoyIso()).slice(0, 3);
+  const proximos = evs.filter(a => a.evento.dia > iso && a.evento.dia >= hoyIso()).slice(0, 3);
   const etiqueta = iso === hoyIso() ? 'HOY' : iso === isoDiaRel(1) ? 'MAÑANA' : iso < hoyIso() ? 'YA PASÓ' : enCuanto(iso).toUpperCase();
   montar(`
     <div class="dia-barra"><button class="boton-icono" data-acc="dia-volver" aria-label="Volver al calendario">${ICONO.atras}</button><span>AGENDA</span></div>
     <div class="desplaza">
-      <header class="mundo-tarjeta sube">
-        <div><span class="mundo-etiqueta">${esc(etiqueta)}</span><b>${esc(cap(d.toLocaleDateString(LOC, { weekday: 'long', day: 'numeric', month: 'long' })))}</b>
-        <span class="mundo-sub">${delDia.length ? `${delDia.length} ${delDia.length === 1 ? 'actividad' : 'actividades'}` : 'Sin actividades'}</span></div>
-        <div class="mundo-acciones"><span class="mundo-avance">${d.getDate()}</span></div>
-      </header>
-      ${delDia.length ? delDia.map((a, k) => ticketEvento(a, { del: 120 + k * 60 })).join('') : '<div class="tarjeta-gris dia-libre sube" style="--del:120ms"><p>No hay nada este día.</p></div>'}
-      ${proximas.length ? `<p class="seccion">Próximas</p><div class="lista">${proximas.map(filaProxima).join('')}</div>` : ''}
+      <header class="rk-cab"><p class="rk-etiqueta">${esc(etiqueta)}</p><h1>${esc(cap(d.toLocaleDateString(LOC, { weekday: 'long', day: 'numeric', month: 'long' })))}</h1></header>
+      ${delDia.length ? `<div class="lista">${delDia.map(filaDelDia).join('')}</div>` : '<div class="tarjeta-gris"><p>No hay nada este día.</p></div>'}
+      ${proximos.length ? `<p class="seccion">Próximos</p><div class="lista">${proximos.map(filaProxima).join('')}</div>` : ''}
     </div>`, { clase: 'dia-pantalla' });
+}
+// Ficha normal de un evento del día: ícono, título, hora y lugar, y el estado
+function filaDelDia(a) {
+  const ev = a.evento;
+  const hora = ev.hora ? ev.hora + (ev.fin ? ' a ' + ev.fin : '') : 'Todo el día';
+  return `<button class="rk-fila" data-acc="aviso" data-id="${a.id}">
+    ${icoAviso(a)}<span class="rk-txt"><b>${esc(a.titulo)}</b><small>${esc(hora)}${ev.lugar ? ' · ' + esc(ev.lugar) : ''}</small></span>${estadoFila(a)}</button>`;
 }
 function filaProxima(a) {
   const d = deIso(a.evento.dia);
-  return `<button class="rk-fila" data-acc="dia" data-id="${a.evento.dia}">
+  return `<button class="rk-fila" data-acc="aviso" data-id="${a.id}">
     <span class="rk-fecha"><b>${d.getDate()}</b><small>${esc(d.toLocaleDateString(LOC, { weekday: 'short' }).replace('.', ''))}</small></span>
     <span class="rk-txt"><b>${esc(a.titulo)}</b><small>${esc(cap(enCuanto(a.evento.dia)))}${a.evento.hora ? ' · ' + a.evento.hora : ''}</small></span>
-    <span class="rk-chev">${ICONO.chevron}</span></button>`;
+    ${estadoFila(a)}</button>`;
 }
 const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
 function isoDiaRel(n) { const h = new Date(); return isoDia(new Date(h.getFullYear(), h.getMonth(), h.getDate() + n)); }
@@ -549,7 +560,7 @@ function abrirAviso(id) {
     <h2>${esc(a.titulo)}</h2>
     <p class="det-texto">${esc(a.texto)}</p>
     <div class="det-filas">${datos.join('')}</div>
-    ${accion}${seg}
+    ${accion}${seg}${linkConsultar(a)}
     <p class="det-firma">${esc(autorNombre(a))} · ${new Date(a.fecha).toLocaleString(LOC, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} · No se puede borrar</p>
   </div>`, { alCerrar: () => refrescar() });
 }
@@ -588,6 +599,7 @@ function pantallaAulaFamilia() {
       ${cabeza}
       <p class="seccion">Avisos <b>${lista.length}</b></p>
       ${lista.length ? lista.map(filaAviso).join('') : '<p class="dia-vacio">Todavía no hay avisos acá.</p>'}
+      ${bloqueConsultasFamilia(vista.aula)}
     </div>`);
 }
 
@@ -603,8 +615,11 @@ function pendientesFamilia() {
 function pantallaPendientes() {
   vista.pend = vista.pend || 'pend';
   const pend = pendientesFamilia().sort((a, b) => (b.prioridad === 'urgente') - (a.prioridad === 'urgente') || ((a.evento && a.evento.dia) || '9').localeCompare((b.evento && b.evento.dia) || '9'));
-  const sinLeer = pend.filter(a => !S.lectura(a.id, U.familia)).length;
-  const porResp = pend.filter(a => a.accion).length;
+  const cons = consultasPendientes();
+  const sinLeer = pend.filter(a => !S.lectura(a.id, U.familia)).length + cons.filter(c => c.de === 'familia').length;
+  const porResp = pend.filter(a => a.accion).length + cons.filter(c => c.de !== 'familia').length;
+  const urgentes = pend.filter(a => a.prioridad === 'urgente'), resto = pend.filter(a => a.prioridad !== 'urgente');
+  const items = [...urgentes.map(filaPendiente), ...cons.map(filaConsulta), ...resto.map(filaPendiente)];
   const urg = pend.filter(a => a.prioridad === 'urgente').length;
   let cuerpo;
   if (vista.pend === 'pend') {
@@ -614,7 +629,7 @@ function pantallaPendientes() {
         <div class="pend-caja c-conf"><span>Responder</span><b>${porResp}</b></div>
         <div class="pend-caja c-urg"><span>Urgentes</span><b>${urg}</b></div>
       </div>
-      ${pend.length ? pend.map(filaPendiente).join('') : `<div class="todo-listo"><span class="sello-ok">${ICONO.check}</span><b>Estás al día</b><p>No te falta leer, confirmar ni autorizar nada.</p></div>`}`;
+      ${items.length ? items.join('') : `<div class="todo-listo"><span class="sello-ok">${ICONO.check}</span><b>Estás al día</b><p>No te falta leer, confirmar ni autorizar nada.</p></div>`}`;
   } else {
     // Opción 2: participación en eventos (mis confirmaciones)
     const evs = S.avisosPara(U).filter(a => a.evento && a.evento.dia >= hoyIso()).sort((a, b) => a.evento.dia.localeCompare(b.evento.dia));
@@ -627,7 +642,7 @@ function pantallaPendientes() {
   }
   montar(`
     <header class="cab"><div><p class="etiqueta">LO QUE TE FALTA</p><h1>Pendientes</h1></div></header>
-    <div class="seg"><button class="${vista.pend === 'pend' ? 'sel' : ''}" data-acc="pend-filtro" data-id="pend">Pendientes ${pend.length ? `(${pend.length})` : ''}</button><button class="${vista.pend === 'eventos' ? 'sel' : ''}" data-acc="pend-filtro" data-id="eventos">Mis eventos</button></div>
+    <div class="seg"><button class="${vista.pend === 'pend' ? 'sel' : ''}" data-acc="pend-filtro" data-id="pend">Pendientes ${pend.length + cons.length ? `(${pend.length + cons.length})` : ''}</button><button class="${vista.pend === 'eventos' ? 'sel' : ''}" data-acc="pend-filtro" data-id="eventos">Mis eventos</button></div>
     <div class="desplaza">${cuerpo}</div>`);
 }
 function filaPendiente(a) {
@@ -636,7 +651,7 @@ function filaPendiente(a) {
   if (!a.accion || a.accion === 'enterado') acc = `<button class="mini-boton ${leido ? '' : 'sec'}" data-acc="${a.accion === 'enterado' && leido ? 'responder' : 'aviso'}" data-id="${a.id}" data-r="si">${a.accion === 'enterado' && leido ? 'Enterado' : 'Leer'}</button>`;
   else acc = `<button class="mini-boton" data-acc="responder" data-id="${a.id}" data-r="si">${RESP_TXT[a.accion].si}</button>`;
   const motivo = !leido && a.accion ? `Sin leer · ${ACCION_TXT[a.accion].toLowerCase()}` : !leido ? 'Sin leer' : ACCION_TXT[a.accion];
-  return `<div class="rk-fila ${leido ? '' : 'sin-leer'}">
+  return `<div class="rk-fila">
     <button class="rk-toca" data-acc="aviso" data-id="${a.id}">${icoAviso(a)}<span class="rk-txt"><b>${esc(a.titulo)}</b><small>${esc(motivo)}${a.evento ? ' · ' + esc(enCuanto(a.evento.dia)) : ''}</small></span></button>
     ${acc}</div>`;
 }
@@ -648,6 +663,198 @@ function filaEvento(a) {
   return `<div class="rk-fila">
     <button class="rk-toca" data-acc="aviso" data-id="${a.id}">${icoAviso(a)}<span class="rk-txt"><b>${esc(a.titulo)}</b><small>${esc(cap(fDiaCorto(a.evento.dia)))}${a.evento.hora ? ' · ' + a.evento.hora : ''} · ${esc(enCuanto(a.evento.dia))}</small></span></button>
     ${estado}</div>`;
+}
+
+// ---------- Consultas y mensajes ----------
+// No es un chat: cada consulta tiene asunto, va atada a un aviso o a un tema, llega a una sola persona
+// (la docente del grupo o Dirección), se responde una vez y queda resuelta. Llega como un ítem más de Pendientes.
+const TEMA_TXT = { comunicado: 'Sobre un aviso', clase: 'Algo de la clase', pedido: 'Un pedido', reclamo: 'Un reclamo', otro: 'Otro tema' };
+const ladoU = () => (U.rol === 'familia' ? 'familia' : 'personal');
+const nombrePersonal = c => (c.destino === 'docente' ? grupoPorId(c.grupo).docente : 'Dirección');
+function nombreFamilia(c) {
+  const f = S.familia(c.familia);
+  const al = f.alumnos.filter(a => a.grupo === c.grupo).map(a => a.nombre).join(', ');
+  return `${f.nombre}${al ? ' · ' + al : ''}`;
+}
+const otroLado = c => (U.rol === 'familia' ? nombrePersonal(c) : nombreFamilia(c));
+// Le toca a este usuario: le escribieron y no respondió, o le respondieron y no lo leyó
+function pendienteConsulta(c) {
+  if (c.de !== ladoU()) return !S.resuelta(c);
+  return !!c.respuesta && !c.vista;
+}
+function consultasPendientes() { return U && U.rol !== 'admin' ? S.consultasPara(U).filter(pendienteConsulta) : []; }
+function motivoConsulta(c) {
+  const mia = c.de === ladoU();
+  if (mia && c.respuesta) return `Respuesta de ${otroLado(c)} · ${hace(c.respuesta.el)}`;
+  if (mia) return `Para ${otroLado(c)} · ${hace(c.el)}`;
+  return `${c.de === 'familia' ? 'Consulta' : 'Mensaje'} de ${otroLado(c)} · ${hace(c.el)}`;
+}
+function estadoConsulta(c) {
+  const mia = c.de === ladoU();
+  if (pendienteConsulta(c)) return mia ? '<i class="rk-punto" aria-label="Respuesta sin leer"></i>' : `<span class="rk-estado pend">${U.rol === 'familia' ? 'Sin leer' : 'Responder'}</span>`;
+  if (S.resuelta(c)) return `<span class="rk-estado bien">${ICONO.check}${c.enterado && !c.respuesta ? 'Enterado' : 'Resuelta'}</span>`;
+  return '<span class="rk-estado">Esperando</span>';
+}
+// Fila en Pendientes: igual que un aviso, con su acción a la derecha
+function filaConsulta(c) {
+  const mia = c.de === ladoU();
+  let acc;
+  if (mia) acc = `<button class="mini-boton sec" data-acc="consulta" data-id="${c.id}">Leer</button>`;
+  else if (U.rol === 'familia') acc = `<button class="mini-boton" data-acc="cc-enterado" data-id="${c.id}">Enterado</button>`;
+  else acc = `<button class="mini-boton" data-acc="consulta" data-id="${c.id}">Responder</button>`;
+  return `<div class="rk-fila">
+    <button class="rk-toca" data-acc="consulta" data-id="${c.id}">${ficha('R', 40, ICONO.mensaje)}<span class="rk-txt"><b>${esc(c.asunto)}</b><small>${esc(motivoConsulta(c))}</small></span></button>
+    ${acc}</div>`;
+}
+// Fila de historial (Aula, Mi aula, Comunicar)
+function filaConsultaLista(c) {
+  return `<button class="rk-fila" data-acc="consulta" data-id="${c.id}">${ficha('R', 40, ICONO.mensaje)}<span class="rk-txt"><b>${esc(c.asunto)}</b><small>${esc(motivoConsulta(c))}</small></span>${estadoConsulta(c)}</button>`;
+}
+function bloqueConsultasFamilia(pill) {
+  const todas = S.consultasPara(U);
+  const lista = pill === 'colegio' ? todas.filter(c => c.destino === 'direccion') : todas.filter(c => c.destino === 'docente' && c.grupo === pill);
+  const para = pill === 'colegio' ? 'Dirección' : grupoPorId(pill).docente;
+  const datos = pill === 'colegio' ? `data-destino="direccion"` : `data-grupo="${pill}"`;
+  return `<p class="seccion">Consultas <b>${lista.length || ''}</b></p>
+    ${lista.slice(0, 5).map(filaConsultaLista).join('')}
+    <div class="centro-chico"><button class="ver-todos" data-acc="consultar" ${datos}>${ICONO.mensaje.replace('<svg', '<svg width="15" height="15" style="vertical-align:-3px;margin-right:4px"')}Consultar a ${esc(para)}</button></div>`;
+}
+function bloqueConsultasPersonal() {
+  const todas = S.consultasPara(U);
+  const pend = todas.filter(pendienteConsulta);
+  const resto = todas.filter(c => !pendienteConsulta(c)).slice(0, Math.max(0, 4 - pend.length));
+  return `<p class="seccion">Consultas de familias ${pend.length ? `<b>${pend.length} por responder</b>` : ''}</p>
+    ${[...pend, ...resto].map(filaConsultaLista).join('') || '<p class="dia-vacio">No hay consultas.</p>'}
+    ${U.rol === 'docente' ? `<div class="centro-chico"><button class="ver-todos" data-acc="escribir-familia">${ICONO.mensaje.replace('<svg', '<svg width="15" height="15" style="vertical-align:-3px;margin-right:4px"')}Escribir a una familia</button></div>` : ''}`;
+}
+// Link chico al pie de un aviso (familia). Si ya consultó sobre ese aviso, lleva a esa consulta.
+function linkConsultar(a) {
+  if (U.rol !== 'familia') return '';
+  const ya = S.consultasPara(U).find(c => c.avisoId === a.id);
+  if (ya) return `<div class="centro-chico"><button class="ver-todos" data-acc="consulta" data-id="${ya.id}">Ver tu consulta sobre este aviso</button></div>`;
+  return `<div class="centro-chico"><button class="ver-todos" data-acc="consultar" data-aviso="${a.id}">Consultar sobre este aviso</button></div>`;
+}
+
+// Hoja de una consulta: el mensaje, la respuesta (si hay) y la acción que corresponde
+function abrirConsulta(id) {
+  const c = S.consulta(id);
+  if (!c) return;
+  const mia = c.de === ladoU();
+  if (mia && S.verRespuesta(c.id)) insignias();
+  const a = c.avisoId ? S.aviso(c.avisoId) : null;
+  const autor = c.de === 'familia' ? nombreFamilia(c) : nombrePersonal(c);
+  const responde = c.de === 'familia' ? nombrePersonal(c) : nombreFamilia(c);
+  const fecha = iso => new Date(iso).toLocaleString(LOC, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const datos = [
+    `<div class="det-dato"><i>${ICONO.perfil}</i>De: ${esc(autor)}</div>`,
+    `<div class="det-dato"><i>${ICONO.enviar}</i>Para: ${esc(responde)}</div>`
+  ];
+  let accion = '';
+  if (c.respuesta) {
+    accion = `<p class="seccion">Respuesta</p><div class="of-tarjeta cc-msj"><small>${esc(responde)} · ${esc(fecha(c.respuesta.el))}</small><p>${esc(c.respuesta.texto)}</p></div>`;
+  } else if (c.enterado) {
+    accion = `<div class="respuesta-hecha">${ICONO.check}<span>${mia ? `${esc(responde)} lo marcó como enterado` : 'Marcaste enterado'}</span></div>`;
+  } else if (mia) {
+    accion = `<div class="tarjeta-gris"><p>Le llegó a ${esc(responde)}. Te avisamos cuando responda.</p></div>`;
+  } else if (U.rol === 'familia') {
+    accion = `<button class="boton boton-primario" data-acc="cc-enterado" data-id="${c.id}">${ICONO.check} Estoy enterado</button>
+      <div class="centro-chico"><button class="ver-todos" data-acc="cc-abrir-respuesta">Responder</button></div>
+      <div class="cc-respuesta form" hidden>${campoRespuesta(c)}</div>`;
+  } else {
+    accion = `<div class="cc-respuesta form">${campoRespuesta(c)}</div>`;
+  }
+  abrirHoja(`<div class="det">
+    <div class="det-tag">${ficha('R', 44, ICONO.mensaje)}<span class="rk-etiqueta">${c.de === 'familia' ? 'CONSULTA' : 'MENSAJE'} · ${esc(TEMA_TXT[c.tema].toUpperCase())}</span></div>
+    <h2>${esc(c.asunto)}</h2>
+    <p class="det-texto">${esc(c.texto)}</p>
+    ${a ? `<button class="rk-fila" data-acc="aviso" data-id="${a.id}">${icoAviso(a)}<span class="rk-txt"><b>${esc(a.titulo)}</b><small>El aviso de la consulta</small></span><span class="rk-chev">${ICONO.chevron}</span></button>` : ''}
+    <div class="det-filas">${datos.join('')}</div>
+    ${accion}
+    <p class="det-firma">${esc(fecha(c.el))} · Se responde una vez y queda resuelta. Si surge algo nuevo, va en otra consulta.</p>
+  </div>`, { alCerrar: () => refrescar() });
+}
+function campoRespuesta(c) {
+  return `<label class="campo"><span>Tu respuesta</span><textarea data-cc="respuesta" maxlength="400" placeholder="Escribí la respuesta"></textarea></label>
+    <button class="boton boton-primario" data-acc="cc-responder" data-id="${c.id}">${ICONO.enviar} Responder</button>`;
+}
+function responderConsultaUI(id) {
+  const t = capaActual && capaActual.querySelector('[data-cc="respuesta"]');
+  const txt = t ? t.value.trim() : '';
+  if (!txt) { toast('Falta la respuesta'); if (t) t.focus(); return; }
+  const c = S.responderConsulta(id, txt);
+  insignias(); sonar('sello'); vibrar('exito');
+  toast(`Respuesta enviada a ${c.de === 'familia' ? S.familia(c.familia).nombre : nombrePersonal(c)}`);
+  abrirConsulta(id);
+}
+
+// Nueva consulta (familia) o mensaje a una familia (docente)
+const bc = {};
+function abrirNuevaConsulta({ aviso = null, grupo = null, destino = null } = {}) {
+  const a = aviso ? S.aviso(aviso) : null;
+  for (const k of Object.keys(bc)) delete bc[k];
+  if (U.rol === 'familia') {
+    const f = S.familia(U.familia);
+    let g = grupo;
+    if (a) g = (f.alumnos.find(x => gruposDeAlcance(a.alcance).includes(x.grupo)) || f.alumnos[0]).grupo;
+    if (!g) g = f.alumnos[0].grupo;
+    const dest = a ? (a.autor === 'docente' ? 'docente' : 'direccion') : (destino || 'docente');
+    Object.assign(bc, { avisoId: a ? a.id : null, grupo: g, destino: dest, tema: a ? 'comunicado' : 'clase', asunto: a ? a.titulo.slice(0, 60) : '', texto: '', familia: U.familia });
+  } else {
+    const fams = S.estado().familias.filter(x => x.alumnos.some(y => y.grupo === U.grupos[0]));
+    Object.assign(bc, { avisoId: null, grupo: U.grupos[0], destino: 'docente', tema: 'clase', asunto: '', texto: '', familia: fams[0].id });
+  }
+  dibujarNuevaConsulta();
+}
+function dibujarNuevaConsulta() {
+  const fam = U.rol === 'familia';
+  const para = fam ? (bc.destino === 'docente' ? `${grupoPorId(bc.grupo).docente} · ${grupoPorId(bc.grupo).nombre}` : 'Dirección') : null;
+  const a = bc.avisoId ? S.aviso(bc.avisoId) : null;
+  const temas = fam ? ['clase', 'pedido', 'reclamo', 'otro'] : ['clase', 'pedido', 'otro'];
+  const fams = fam ? [] : S.estado().familias.filter(x => x.alumnos.some(y => y.grupo === bc.grupo));
+  const html = `<div class="form cc-nueva">
+    <h2 style="margin:0;font-size:22px;font-weight:900">${fam ? 'Consultar' : 'Escribir a una familia'}</h2>
+    ${fam ? `<div class="campo"><span>Para</span><div class="opciones"><span class="opcion sel">${ICONO.perfil}${esc(para)}</span></div></div>`
+      : `<label class="campo"><span>Familia</span><select data-cc="familia">${fams.map(f => `<option value="${f.id}" ${f.id === bc.familia ? 'selected' : ''}>${esc(f.nombre)} · ${esc(f.alumnos.filter(x => x.grupo === bc.grupo).map(x => x.nombre).join(', '))}</option>`).join('')}</select></label>`}
+    ${a ? `<div class="campo"><span>Sobre</span><div class="opciones"><span class="opcion sel">${ICONO.megafono}${esc(a.titulo)}</span></div></div>`
+      : `<div class="campo"><span>Tema</span><div class="opciones">${temas.map(t => `<button class="opcion ${bc.tema === t ? 'sel' : ''}" data-acc="cc-op" data-k="tema" data-v="${t}">${TEMA_TXT[t]}</button>`).join('')}</div></div>`}
+    <label class="campo"><span>Asunto</span><input data-cc="asunto" maxlength="60" placeholder="${fam ? 'Ej.: Horario de salida del jueves' : 'Ej.: Sofía dejó la carpeta'}" value="${esc(bc.asunto)}"></label>
+    <label class="campo"><span>Mensaje</span><textarea data-cc="texto" maxlength="400" placeholder="${fam ? 'Lo que querés consultar' : 'Lo que la familia tiene que saber'}">${esc(bc.texto)}</textarea></label>
+    <p class="cab-sub" style="margin:0;font-size:13px">${fam ? `Le llega solo a ${esc(para)}. Responde una vez y la consulta queda resuelta.` : 'Le llega solo a esa familia, en sus Pendientes. Puede marcarlo enterado o responder una vez.'}</p>
+    <button class="boton boton-primario" data-acc="cc-enviar">${ICONO.enviar} Enviar</button>
+  </div>`;
+  const abierta = capaActual && capaActual.querySelector('.cc-nueva');
+  if (abierta) { const m = capaActual.querySelector('.modal'); const y = m.scrollTop; m.innerHTML = '<div class="hoja-asa"></div>' + html; m.scrollTop = y; }
+  else abrirHoja(html);
+}
+document.addEventListener('input', ev => {
+  const k = ev.target.dataset && ev.target.dataset.cc;
+  if (k && k !== 'respuesta') bc[k] = ev.target.value;
+});
+document.addEventListener('change', ev => {
+  const k = ev.target.dataset && ev.target.dataset.cc;
+  if (k && k !== 'respuesta') bc[k] = ev.target.value;
+});
+function enviarConsulta() {
+  if (!bc.asunto.trim()) { toast('Falta el asunto'); capaActual.querySelector('[data-cc="asunto"]').focus(); return; }
+  if (!bc.texto.trim()) { toast('Falta el mensaje'); capaActual.querySelector('[data-cc="texto"]').focus(); return; }
+  const id = S.nuevaConsulta({ de: ladoU(), familia: bc.familia, grupo: bc.grupo, destino: bc.destino, avisoId: bc.avisoId, tema: bc.tema, asunto: bc.asunto.trim(), texto: bc.texto.trim() });
+  const c = S.consulta(id);
+  cerrarHoja(true);
+  sonar('sello'); vibrar('exito');
+  toast(U.rol === 'familia' ? `Consulta enviada a ${nombrePersonal(c)}` : `Mensaje enviado a ${S.familia(c.familia).nombre}`);
+  refrescar();
+}
+
+// Hoja de ajustes (engranaje del Legajo)
+function abrirAjustes() {
+  const fila = (acc, ico, txt, on) => `<button class="interruptor-fila" role="switch" aria-checked="${on}" data-acc="${acc}" data-sin-sonido>${ico.replace('<svg', '<svg width="20" height="20"')} ${txt}<span class="interruptor"><i></i></span></button>`;
+  const html = `<div class="form ajustes-hoja"><h2 style="margin:0;font-size:22px;font-weight:900">Ajustes</h2>
+    ${fila('ajuste-sonidos', ICONO.campana, 'Sonidos', ajuste('sonidos'))}
+    ${fila('ajuste-vibracion', ICONO.mano, 'Vibración', ajuste('vibracion'))}
+    <button class="boton boton-fantasma" data-acc="cerrar">Listo</button></div>`;
+  const abierta = capaActual && capaActual.querySelector('.ajustes-hoja');
+  if (abierta) capaActual.querySelector('.modal').innerHTML = '<div class="hoja-asa"></div>' + html;
+  else abrirHoja(html);
 }
 
 // ---------- Docente: Mi aula ----------
@@ -663,6 +870,7 @@ function pantallaAulaDocente() {
         <div class="of-cab"><span>FAMILIAS DEL GRUPO</span><b>${fams.length}</b></div>
         <div class="of-caras">${fams.slice(0, 7).map(x => avIni(x.nombre, 38, 'redondo')).join('')}<button class="of-vacio" data-acc="invitar" aria-label="Invitar familias">${ICONO.mas}</button></div>
       </div>
+      ${bloqueConsultasPersonal()}
       <p class="seccion">Avisos de ${esc(g.nombre)} <b>${lista.length}</b></p>
       ${lista.map(filaAviso).join('') || '<p class="dia-vacio">Todavía no publicaste nada.</p>'}
       <p class="dia-vacio" style="text-align:left">${deColegio} avisos más de Dirección llegan también a tus familias. Los ves en Agenda y Seguimiento.</p>
@@ -688,6 +896,8 @@ function pantallaComunicacion() {
         <div class="stat"><span>Urgentes</span><b>${urg}</b></div>
         <div class="stat"><span>Familias</span><b>${S.estado().familias.length}</b></div>
       </div>
+      ${bloqueConsultasPersonal()}
+      <p class="seccion">Avisos <b>${lista.length}</b></p>
       ${lista.map(filaAviso).join('') || '<p class="dia-vacio">No hay avisos con este filtro.</p>'}
       <div style="height:60px"></div>
     </div>
@@ -750,6 +960,7 @@ function enviarPublicacion() {
   const id = S.publicar(a);
   const n = S.destinatarios(S.aviso(id)).length;
   cerrarHoja();
+  sonar('ascenso'); vibrar('exito');
   toast(`Aviso enviado a ${n} familias`);
   refrescar();
 }
@@ -789,7 +1000,7 @@ function pantallaSeguimiento() {
           <div class="seg-top">${icoAviso(a)}<div><b>${esc(a.titulo)}</b><span class="aviso-meta">${esc(cap(fDiaCorto(a.evento.dia)))} · ${esc(enCuanto(a.evento.dia))} · ${esc(textoAlcance(a.alcance))}</span></div></div>
           <div class="stats" style="--n:3"><div class="stat"><span>${a.accion === 'autorizar' ? 'Autorizan' : 'Asisten'}</span><b style="color:var(--T-osc)">${s.si}</b></div>
           <div class="stat"><span>${a.accion === 'autorizar' ? 'No autorizan' : 'No asisten'}</span><b>${s.no}</b></div>
-          <div class="stat"><span>Sin responder</span><b style="color:#9A6A00">${s.total - s.respondieron}</b></div></div></button>`;
+          <div class="stat"><span>Sin responder</span><b style="color:var(--P-osc)">${s.total - s.respondieron}</b></div></div></button>`;
       }).join('') || '<p class="dia-vacio">No hay eventos próximos que pidan confirmar.</p>'}`;
   }
   montar(`
@@ -838,7 +1049,7 @@ function abrirEventoDetalle(id) {
     <h2>${esc(a.titulo)}</h2>
     <div class="det-filas"><div class="det-dato"><i>${ICONO.calendario}</i>${esc(cap(fDiaLargo(a.evento.dia)))}${a.evento.hora ? ' · ' + a.evento.hora : ''}</div>
     ${a.evento.lugar ? `<div class="det-dato"><i>${ICONO.lugar}</i>${esc(a.evento.lugar)}</div>` : ''}</div>
-    <div class="stats" style="--n:3"><div class="stat"><span>${a.accion === 'autorizar' ? 'Autorizan' : 'Asisten'}</span><b style="color:var(--T-osc)">${s.si}</b></div><div class="stat"><span>No</span><b>${s.no}</b></div><div class="stat"><span>Sin resp.</span><b style="color:#9A6A00">${s.total - s.respondieron}</b></div></div>
+    <div class="stats" style="--n:3"><div class="stat"><span>${a.accion === 'autorizar' ? 'Autorizan' : 'Asisten'}</span><b style="color:var(--T-osc)">${s.si}</b></div><div class="stat"><span>No</span><b>${s.no}</b></div><div class="stat"><span>Sin resp.</span><b style="color:var(--P-osc)">${s.total - s.respondieron}</b></div></div>
     <p class="seccion">Por grupo</p>${filas.join('')}
     <button class="boton boton-secundario" data-acc="seguimiento-aviso" data-id="${a.id}">${ICONO.grupo} Ver familias</button>
   </div>`);
@@ -896,13 +1107,13 @@ function abrirRegistrar(id) {
 function htmlRecibo(p, nuevo = false) {
   const f = S.familia(p.familia);
   return `<div class="recibo">
-    <div class="recibo-cab"><div><small>RECIBO</small><b>N.º ${String(p.recibo).padStart(6, '0')}</b></div><div style="text-align:right"><small>${esc(INSTITUCION.nombre.toUpperCase())}</small><b style="font-size:14px">${esc(fDiaCorto(p.pagadoEl))}</b></div></div>
+    <div class="recibo-cab"><div><small>RECIBO · ${esc(INSTITUCION.nombre.toUpperCase())}</small><b>N.º ${String(p.recibo).padStart(6, '0')}</b></div><span class="rk-estado bien">${ICONO.check}Pagado</span></div>
+    <div class="recibo-linea"><span>Fecha</span><b>${esc(cap(fDiaCorto(p.pagadoEl)))}</b></div>
     <div class="recibo-linea"><span>Recibimos de</span><b>${esc(f.nombre)}</b></div>
     <div class="recibo-linea"><span>Concepto</span><b>Cuota de ${esc(fMesCorto(p.mes))}</b></div>
     ${f.alumnos.map(a => `<div class="recibo-linea"><span>${esc(a.nombre)} · ${esc(grupoPorId(a.grupo).nombre)}</span><b>${pesos(p.monto / f.alumnos.length)}</b></div>`).join('')}
     <div class="recibo-linea"><span>Medio</span><b>${esc(p.medio)}</b></div>
     <div class="recibo-total"><span>Total</span><b>${pesos(p.monto)}</b></div>
-    <span class="recibo-sello" style="${nuevo ? '' : 'animation:none'}">PAGADO</span>
   </div>`;
 }
 function abrirRecibo(id, nuevo = false) {
@@ -938,7 +1149,7 @@ function pantallaLegajo() {
       <p class="seccion">Hijos</p>
       <div class="hijos">${f.alumnos.map(a => { const g = grupoPorId(a.grupo); return `<div class="hijo">${avIni(a.nombre + ' ' + g.nombre, 42)}<div><b>${esc(a.nombre)}</b><small>${esc(g.nombre)} · ${esc(nivelPorId(g.nivel).nombre)} · ${esc(g.docente)}</small></div></div>`; }).join('')}</div>
       <p class="seccion">Cuotas y recibos</p>
-      ${actual && actual.estado !== 'pagado' ? `<div class="of-meta" style="cursor:default;background:#FFF4D6"><div class="of-fila-et"><span class="rk-etiqueta" style="color:#9A6A00">CUOTA DE ${esc(fMesCorto(actual.mes).toUpperCase())}</span><b>${pesos(actual.monto)}</b></div><small>Pendiente. Pagás como siempre; Administración registra el pago y te llega el recibo acá.</small></div>` : ''}
+      ${actual && actual.estado !== 'pagado' ? `<div class="of-meta" style="cursor:default"><div class="of-fila-et"><span class="rk-etiqueta" style="color:var(--P-osc)">CUOTA DE ${esc(fMesCorto(actual.mes).toUpperCase())}</span><b>${pesos(actual.monto)}</b></div><small>Pendiente. Pagás como siempre; Administración registra el pago y te llega el recibo acá.</small></div>` : ''}
       ${pagos.filter(p => p.estado === 'pagado').map(p => `<button class="pago-fila" data-acc="ver-recibo-fam" data-id="${p.id}">${ficha('P', 38, ICONO.recibo)}<div><b>${esc(cap(fMesCorto(p.mes)))}</b><small>Recibo N.º ${String(p.recibo).padStart(6, '0')} · ${esc(p.medio)}</small></div><span class="monto">${pesos(p.monto)}</span></button>`).join('')}
       <p class="seccion">Cómo te avisamos</p>
       <div class="ajustes-filas">
@@ -996,19 +1207,32 @@ const ACC = {
       <div class="botones"><button class="boton boton-primario" data-acc="reiniciar-si">Reiniciar</button><button class="boton boton-fantasma" data-acc="cerrar">Cancelar</button></div></div>`);
   },
   'reiniciar-si': () => { S.reiniciar(); cerrarHoja(true); toast('Demo reiniciada'); refrescar(); },
-  ajustes: () => ACC.salir(),
+  ajustes: () => abrirAjustes(),
+  'ajuste-sonidos': () => { cambiarAjuste('sonidos', !ajuste('sonidos')); sonar('interruptor', ajuste('sonidos')); abrirAjustes(); },
+  'ajuste-vibracion': () => { cambiarAjuste('vibracion', !ajuste('vibracion')); vibrar('medio'); sonar('interruptor', ajuste('vibracion')); abrirAjustes(); },
+  consulta: d => abrirConsulta(d.id),
+  consultar: d => abrirNuevaConsulta({ aviso: d.aviso || null, grupo: d.grupo || null, destino: d.destino || null }),
+  'escribir-familia': () => abrirNuevaConsulta({ grupo: U.grupos[0] }),
+  'cc-op': d => { bc[d.k] = d.v; dibujarNuevaConsulta(); },
+  'cc-enviar': () => enviarConsulta(),
+  'cc-responder': d => responderConsultaUI(d.id),
+  'cc-enterado': (d, el) => {
+    S.enteradoConsulta(d.id); insignias(); sonar('sello'); vibrar('exito'); toast('Listo, quedó como enterado');
+    if (capaActual && el.closest('.capa')) abrirConsulta(d.id); else refrescar();
+  },
+  'cc-abrir-respuesta': d => { const c = capaActual && capaActual.querySelector('.cc-respuesta'); if (c) { c.hidden = false; const t = c.querySelector('textarea'); if (t) t.focus(); } const b = capaActual && capaActual.querySelector('[data-acc="cc-abrir-respuesta"]'); if (b) b.hidden = true; },
   cerrar: () => cerrarHoja(),
-  dia: d => { vista.diaAbierto = d.id; pantallaDia(); },
+  dia: d => { sonar('tap'); vibrar('tap'); vista.diaAbierto = d.id; pantallaDia(); },
   'dia-volver': () => { vista.diaAbierto = null; pantallaAgenda(); },
-  mes: d => { vista.mesOff = Math.max(-MESES_ATRAS, Math.min(MESES_ADELANTE, (vista.mesOff || 0) + Number(d.id))); vista.calEntra = false; pantallaAgenda(); },
-  'mes-ir': d => { vista.mesOff = Number(d.id); vista.calEntra = false; pantallaAgenda(); },
+  mes: d => { sonar('pagina'); vista.mesOff = Math.max(-MESES_ATRAS, Math.min(MESES_ADELANTE, (vista.mesOff || 0) + Number(d.id))); vista.calEntra = false; pantallaAgenda(); },
+  'mes-ir': d => { sonar('pagina'); vista.mesOff = Number(d.id); vista.calEntra = false; pantallaAgenda(); },
   aviso: d => abrirAviso(d.id),
   responder: (d, el) => {
     const a = S.aviso(d.id);
     const r = d.r || null;
     S.responder(a.id, U.familia, r);
     insignias();
-    if (r) toast(a.accion === 'enterado' ? 'Listo, quedó como enterado' : `Respondiste: ${RESP_TXT[a.accion][r]}`);
+    if (r) { sonar('sello'); vibrar('exito'); toast(a.accion === 'enterado' ? 'Listo, quedó como enterado' : `Respondiste: ${RESP_TXT[a.accion][r]}`); }
     if (capaActual && el.closest('.capa')) abrirAviso(a.id); else refrescar();
   },
   'aula-filtro': d => { vista.aula = d.id; refrescar(); },
@@ -1020,7 +1244,7 @@ const ACC = {
   'evento-det': d => abrirEventoDetalle(d.id),
   recordar: d => {
     const a = S.aviso(d.id); const s = S.seguimiento(a, gruposUsuario());
-    S.recordar(a.id, s.faltan.length); cerrarHoja(); toast(`Recordatorio enviado a ${s.faltan.length} familias`); refrescar();
+    S.recordar(a.id, s.faltan.length); sonar('fija'); cerrarHoja(); toast(`Recordatorio enviado a ${s.faltan.length} familias`); refrescar();
   },
   publicar: () => abrirPublicar(),
   pub: d => { const v = d.v; borrador[d.k] = d.k === 'esEvento' ? v === 'true' : (v === '' ? null : v); if (d.k === 'alcTipo') borrador.alcId = v === 'nivel' ? 'pri' : v === 'grupo' ? GRUPOS[0].id : null; dibujarPublicar(); },
@@ -1030,14 +1254,14 @@ const ACC = {
   'pago-filtro': d => { vista.pagoFiltro = d.id; refrescar(); },
   registrar: d => abrirRegistrar(d.id),
   medio: d => { vista.medio = d.v; abrirRegistrar(d.id); },
-  'confirmar-pago': d => { S.registrarPago(d.id, vista.medio || 'Transferencia'); refrescar(); abrirRecibo(d.id, true); toast('Pago registrado y recibo emitido'); },
+  'confirmar-pago': d => { sonar('sello'); vibrar('exito'); S.registrarPago(d.id, vista.medio || 'Transferencia'); refrescar(); abrirRecibo(d.id, true); toast('Pago registrado y recibo emitido'); },
   'ver-recibo': d => abrirRecibo(d.id),
   'ver-recibo-fam': d => { const p = S.estado().pagos.find(x => x.id === d.id); abrirHoja(`<div class="hoja-centro">${htmlRecibo(p)}<div class="botones"><button class="boton boton-fantasma" data-acc="cerrar">Cerrar</button></div></div>`); },
   'compartir-recibo': () => { cerrarHoja(); toast('Recibo enviado al Legajo de la familia'); },
   'recordar-pago': () => { const n = S.pagosDelMes(vista.mesPago).filter(p => p.estado !== 'pagado').length; S.recordarPago(vista.mesPago, n); toast(`Recordatorio de pago enviado a ${n} familias`); refrescar(); },
   'rec-mes': d => { vista.recMes = d.id; refrescar(); },
   'pref-urgente': () => toast('Los urgentes siempre suenan'),
-  'pref-resumen': () => { vista.resumen = !vista.resumen; refrescar(); }
+  'pref-resumen': () => { vista.resumen = !vista.resumen; sonar('interruptor', vista.resumen); refrescar(); }
 };
 raiz.addEventListener('click', ev => {
   const el = ev.target.closest('[data-acc]');
@@ -1046,6 +1270,13 @@ raiz.addEventListener('click', ev => {
   if (f) { ev.preventDefault(); f(el.dataset, el); }
 });
 document.addEventListener('touchstart', () => {}, { passive: true }); // iOS: habilita :active
+// Sonido y vibración al tocar cualquier botón (el calendario y la barra tienen el suyo)
+document.addEventListener('pointerdown', ev => {
+  const b = ev.target.closest && ev.target.closest('button, a[href]');
+  if (!b || b.disabled || b.closest('.cal-dia, .cal-ticket, .nav-tab, [data-sin-sonido]')) return;
+  sonar('boton'); vibrar('tap');
+}, true);
+iniciarSonido();
 
 // ---------- Arranque ----------
 function iniciarSesion() {

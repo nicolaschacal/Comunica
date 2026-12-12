@@ -1,5 +1,5 @@
 // Estado de la demo: se siembra una vez y se guarda en el navegador (localStorage).
-import { isoDia, construirFamilias, avisosIniciales, lecturasIniciales, pagosIniciales, USUARIOS, alcanzaFamilia, gruposDeAlcance } from './datos.js';
+import { isoDia, construirFamilias, avisosIniciales, lecturasIniciales, pagosIniciales, consultasIniciales, USUARIOS, alcanzaFamilia, gruposDeAlcance } from './datos.js';
 
 const CLAVE = 'enterado.demo.v1';
 const CLAVE_SESION = 'enterado.sesion';
@@ -8,14 +8,14 @@ let E = null;
 export function cargar() {
   try { E = JSON.parse(localStorage.getItem(CLAVE)); } catch (e) { E = null; }
   // La demo usa fechas relativas a hoy: se vuelve a sembrar cada día.
-  if (!E || E.version !== 2 || E.dia !== isoDia(new Date())) sembrar();
+  if (!E || E.version !== 3 || E.dia !== isoDia(new Date())) sembrar();
   return E;
 }
 export function sembrar() {
   const familias = construirFamilias();
   const avisos = avisosIniciales();
   const { pagos, proximoRecibo } = pagosIniciales(familias);
-  E = { version: 2, dia: isoDia(new Date()), familias, avisos, lecturas: lecturasIniciales(avisos, familias), pagos, proximoRecibo, recordatorios: {} };
+  E = { version: 3, dia: isoDia(new Date()), familias, avisos, lecturas: lecturasIniciales(avisos, familias), pagos, proximoRecibo, recordatorios: {}, consultas: consultasIniciales(familias) };
   guardar();
 }
 export function guardar() { try { localStorage.setItem(CLAVE, JSON.stringify(E)); } catch (e) { /* modo privado */ } }
@@ -113,3 +113,34 @@ export function registrarPago(pagoId, medio) {
   return p;
 }
 export function recordarPago(mes, n) { E.recordatorios['pago-' + mes] = { el: new Date().toISOString(), n }; guardar(); }
+
+// ---------- Consultas y mensajes (una pregunta, una respuesta, y queda resuelta) ----------
+export const consulta = id => E.consultas.find(c => c.id === id);
+export function consultasPara(u) {
+  const orden = c => (c.respuesta && c.respuesta.el) || c.el;
+  let l;
+  if (u.rol === 'familia') l = E.consultas.filter(c => c.familia === u.familia);
+  else if (u.rol === 'docente') l = E.consultas.filter(c => c.destino === 'docente' && u.grupos.includes(c.grupo));
+  else if (u.rol === 'direccion') l = E.consultas.filter(c => c.destino === 'direccion');
+  else l = [];
+  return l.sort((a, b) => new Date(orden(b)) - new Date(orden(a)));
+}
+// Resuelta: tiene respuesta, o la familia marcó enterado un mensaje del personal.
+export const resuelta = c => !!(c.respuesta || c.enterado);
+export function nuevaConsulta(datos) {
+  const id = 'c' + Date.now().toString(36);
+  E.consultas.push({ id, el: new Date().toISOString(), respuesta: null, enterado: false, vista: false, avisoId: null, ...datos });
+  guardar();
+  return id;
+}
+export function responderConsulta(id, texto) {
+  const c = consulta(id);
+  if (!c || resuelta(c)) return c;
+  c.respuesta = { texto, el: new Date().toISOString() };
+  c.vista = false;
+  guardar();
+  return c;
+}
+export function enteradoConsulta(id) { const c = consulta(id); if (c && !resuelta(c)) { c.enterado = new Date().toISOString(); guardar(); } return c; }
+// Quien inició la consulta ya leyó la respuesta
+export function verRespuesta(id) { const c = consulta(id); if (c && c.respuesta && !c.vista) { c.vista = true; guardar(); return true; } return false; }
