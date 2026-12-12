@@ -205,7 +205,7 @@ export function pagosIniciales(familias) {
 
 // Consultas y mensajes de ejemplo. Una consulta es una pregunta con asunto y una sola respuesta:
 // al responder queda resuelta. de: 'familia' (pregunta a la docente o a Dirección) | 'personal' (mensaje a una familia).
-// destino: 'docente' (la docente del grupo) | 'direccion'. tema: comunicado | clase | pedido | reclamo | otro.
+// destino: 'docente' (la docente del grupo) | 'direccion' | 'administracion'. tema: comunicado | clase | pedido | reclamo | pago | otro.
 export function consultasIniciales(familias) {
   const del = g => familias.filter(f => f.id !== 'f-pereira' && f.alumnos.some(a => a.grupo === g));
   const h = n => new Date(Date.now() - n * 3600e3).toISOString();
@@ -233,6 +233,12 @@ export function consultasIniciales(familias) {
       el: h(1.5), respuesta: null, enterado: false, vista: false },
     { id: 'c7', de: 'familia', familia: fs5.id, grupo: 's5', destino: 'direccion', avisoId: 'a10', tema: 'comunicado',
       asunto: 'Cumpleaños: ¿se puede mandar torta?', texto: '¿Podemos mandar una torta casera para el festejo o tiene que ser comprada?',
-      el: h(28), respuesta: { texto: 'Puede ser casera. Pedimos que no tenga frutos secos por alergias del grupo.', el: h(20) }, enterado: false, vista: true }
+      el: h(28), respuesta: { texto: 'Puede ser casera. Pedimos que no tenga frutos secos por alergias del grupo.', el: h(20) }, enterado: false, vista: true },
+    { id: 'c8', de: 'familia', familia: 'f-pereira', grupo: '3a', destino: 'administracion', avisoId: null, tema: 'pago',
+      asunto: 'Cuota de diciembre: ¿puedo pagar en dos veces?', texto: 'Hola. ¿Es posible pagar la cuota de diciembre en dos partes, la mitad ahora y el resto el 20?',
+      el: h(6), respuesta: null, enterado: false, vista: false },
+    { id: 'c9', de: 'familia', familia: f3a2.id, grupo: '3a', destino: 'administracion', avisoId: null, tema: 'pago',
+      asunto: 'Recibo de noviembre', texto: 'No me llegó el recibo de noviembre. Pagué por transferencia el día 8.',
+      el: h(50), respuesta: { texto: 'Ya está registrado. El recibo lo tenés en tu Legajo, en Cuotas y recibos.', el: h(44) }, enterado: false, vista: true }
   ];
 }

@@ -8,14 +8,14 @@ let E = null;
 export function cargar() {
   try { E = JSON.parse(localStorage.getItem(CLAVE)); } catch (e) { E = null; }
   // La demo usa fechas relativas a hoy: se vuelve a sembrar cada día.
-  if (!E || E.version !== 3 || E.dia !== isoDia(new Date())) sembrar();
+  if (!E || E.version !== 4 || E.dia !== isoDia(new Date())) sembrar();
   return E;
 }
 export function sembrar() {
   const familias = construirFamilias();
   const avisos = avisosIniciales();
   const { pagos, proximoRecibo } = pagosIniciales(familias);
-  E = { version: 3, dia: isoDia(new Date()), familias, avisos, lecturas: lecturasIniciales(avisos, familias), pagos, proximoRecibo, recordatorios: {}, consultas: consultasIniciales(familias) };
+  E = { version: 4, dia: isoDia(new Date()), familias, avisos, lecturas: lecturasIniciales(avisos, familias), pagos, proximoRecibo, recordatorios: {}, consultas: consultasIniciales(familias) };
   guardar();
 }
 export function guardar() { try { localStorage.setItem(CLAVE, JSON.stringify(E)); } catch (e) { /* modo privado */ } }
@@ -122,6 +122,7 @@ export function consultasPara(u) {
   if (u.rol === 'familia') l = E.consultas.filter(c => c.familia === u.familia);
   else if (u.rol === 'docente') l = E.consultas.filter(c => c.destino === 'docente' && u.grupos.includes(c.grupo));
   else if (u.rol === 'direccion') l = E.consultas.filter(c => c.destino === 'direccion');
+  else if (u.rol === 'admin') l = E.consultas.filter(c => c.destino === 'administracion');
   else l = [];
   return l.sort((a, b) => new Date(orden(b)) - new Date(orden(a)));
 }

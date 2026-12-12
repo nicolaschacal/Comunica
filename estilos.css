@@ -69,14 +69,15 @@ button:focus-visible { outline: 3px solid var(--R); outline-offset: 2px; }
 /* ---------- Barra inferior ---------- */
 .barra-nav { position: absolute; left: 0; right: 0; bottom: 0; z-index: 20; height: var(--nav-h); background: var(--papel); border-top: 2px solid var(--linea); display: flex; gap: 6px; padding: 8px 12px var(--nav-pie); transition: transform var(--dur-3) var(--suave), opacity var(--dur-1); }
 .barra-nav.oculta { transform: translate3d(0,110%,0); opacity: 0; pointer-events: none; }
-.nav-pastilla { position: absolute; left: 12px; top: 8px; height: 62px; width: calc((100% - 42px) / 4); border-radius: 16px; background: var(--niebla); transform: translate3d(calc(var(--activa, 0) * (100% + 6px)), 0, 0); transition: transform .42s var(--resorte); }
+.nav-pastilla { position: absolute; left: 12px; top: 8px; height: 62px; width: calc((100% - 24px - (var(--n, 4) - 1) * 6px) / var(--n, 4)); border-radius: 16px; background: var(--niebla); transform: translate3d(calc(var(--activa, 0) * (100% + 6px)), 0, 0); transition: transform .42s var(--resorte); }
 .nav-tab { position: relative; flex: 1; min-width: 0; height: 62px; border: 0; background: none; border-radius: 16px; padding: 7px 0 0; display: flex; flex-direction: column; align-items: center; gap: 3px; color: var(--gris-2); font-size: 12px; font-weight: 800; }
 .nav-tab:active { transform: scale(.92); transition-duration: .06s; }
 .nav-tab.activa { color: var(--tinta); }
 .nav-ico { display: flex; } .nav-ico svg { width: 26px; height: 26px; }
 .nav-ico.rebota { animation: rebota .5s var(--resorte); }
 @keyframes rebota { 0% { transform: none; } 30% { transform: translate3d(0,-6px,0) scale(1.18, .9); } 55% { transform: translate3d(0,1px,0) scale(.94, 1.06); } 100% { transform: none; } }
-.nav-txt { white-space: nowrap; }
+.nav-txt { white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.barra-nav.cinco .nav-tab { font-size: 11px; }
 .nav-insignia { position: absolute; top: 2px; right: calc(50% - 30px); min-width: 20px; height: 20px; border-radius: 10px; padding: 0 5px; font-size: 11px; font-weight: 900; display: flex; align-items: center; justify-content: center; font-variant-numeric: tabular-nums; }
 .nav-insignia[hidden] { display: none; }
 .nav-insignia.amarilla { background: var(--sol); color: var(--tinta); }

@@ -8,9 +8,9 @@ Todo es de prueba: los datos son inventados y lo que se hace queda guardado solo
 
 | Perfil | Usuario | Qué puede hacer |
 |---|---|---|
-| Docente de aula | Laura Méndez, 3° A | Publica solo en su grupo, ve quién leyó y confirmó, recuerda a los que faltan |
-| Dirección | Andrés Rivas | Comunica a todo el colegio, a un nivel o a un grupo; seguimiento de lectura por grupo y participación en eventos |
-| Administración | Carla Suárez | Cuotas del mes, registra pagos, emite recibos, recuerda vencimientos |
+| Docente de aula | Laura Méndez, 3° A | Publica solo en su grupo, ve quién leyó y confirmó, recuerda a los que faltan; bandeja con consultas y mensajes a una familia |
+| Dirección | Andrés Rivas | Comunica a todo el colegio, a un nivel o a un grupo; seguimiento de lectura por grupo y participación en eventos; bandeja con consultas |
+| Administración | Carla Suárez | Cuotas del mes, registra pagos, emite recibos, recuerda vencimientos; bandeja con consultas sobre pagos |
 | Familia | Familia Pereira (Sofía en 3° A, Tomás en Sala 5) | Agenda, avisos del aula de cada hijo, bandeja con lo que falta leer/confirmar/autorizar, sus consultas y lo resuelto, legajo con recibos |
 
 En lugar de un ranking hay dos cosas:
