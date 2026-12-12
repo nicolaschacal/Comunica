@@ -203,8 +203,8 @@ export function pagosIniciales(familias) {
   return { pagos, proximoRecibo: nro };
 }
 
-// Consultas y mensajes de ejemplo. Una consulta es una pregunta con asunto y una sola respuesta:
-// al responder queda resuelta. de: 'familia' (pregunta a la docente o a Dirección) | 'personal' (mensaje a una familia).
+// Consultas y mensajes de ejemplo. Una consulta es un ida y vuelta con asunto; queda abierta
+// hasta que alguien del equipo la marca resuelta. de: 'familia' (pregunta a la docente o a Dirección) | 'personal' (mensaje a una familia).
 // destino: 'docente' (la docente del grupo) | 'direccion' | 'administracion'. tema: comunicado | clase | pedido | reclamo | pago | otro.
 export function consultasIniciales(familias) {
   const del = g => familias.filter(f => f.id !== 'f-pereira' && f.alumnos.some(a => a.grupo === g));
@@ -215,30 +215,30 @@ export function consultasIniciales(familias) {
   return [
     { id: 'c1', de: 'personal', familia: 'f-pereira', grupo: '3a', destino: 'docente', avisoId: null, tema: 'clase',
       asunto: 'Sofía dejó la carpeta de Lengua', texto: 'Hola. Sofía se olvidó la carpeta de Lengua en el aula. La tengo guardada; si la necesitan para el fin de semana, pueden pasar a buscarla a la salida.',
-      el: h(3), respuesta: null, enterado: false, vista: false },
+      el: h(3), respuestas: [], enterado: false, cerrada: null, visto: {} },
     { id: 'c2', de: 'familia', familia: 'f-pereira', grupo: '3a', destino: 'docente', avisoId: 'a5', tema: 'comunicado',
       asunto: '¿Sirven envases de yogur?', texto: 'Hola Laura. Para los materiales reciclables, ¿sirven envases de yogur o tienen que ser botellas?',
-      el: h(26), respuesta: { texto: 'Sí, sirven. Que vengan limpios y sin tapa. ¡Gracias!', el: h(5) }, enterado: false, vista: false },
+      el: h(26), respuestas: [{ de: 'personal', texto: 'Sí, sirven. Que vengan limpios y sin tapa. ¡Gracias!', el: h(5) }], enterado: false, cerrada: null, visto: { familia: h(26), personal: h(5) } },
     { id: 'c3', de: 'familia', familia: f3a1.id, grupo: '3a', destino: 'docente', avisoId: 'a2', tema: 'comunicado',
       asunto: 'Salida al museo: ¿hay que pagar la entrada?', texto: 'Buenas. Para la salida al museo, ¿hay que mandar dinero para la entrada o ya está cubierta?',
-      el: h(4), respuesta: null, enterado: false, vista: false },
+      el: h(4), respuestas: [], enterado: false, cerrada: null, visto: {} },
     { id: 'c4', de: 'familia', familia: f3a2.id, grupo: '3a', destino: 'docente', avisoId: null, tema: 'reclamo',
       asunto: 'Tarea del martes sin corregir', texto: 'Hola. Mi hijo entregó la tarea del martes y todavía no la tiene corregida. ¿Puede ser que se haya traspapelado?',
-      el: h(9), respuesta: null, enterado: false, vista: false },
+      el: h(9), respuestas: [], enterado: false, cerrada: null, visto: {} },
     { id: 'c5', de: 'personal', familia: f3a3.id, grupo: '3a', destino: 'docente', avisoId: null, tema: 'pedido',
       asunto: 'Autorización firmada de la salida', texto: 'Hola. Necesito que me manden firmada la autorización de la salida antes del jueves. Gracias.',
-      el: h(30), respuesta: { texto: 'Perfecto, mañana la manda en la mochila.', el: h(22) }, enterado: false, vista: true },
+      el: h(30), respuestas: [{ de: 'familia', texto: 'Perfecto, mañana la manda en la mochila.', el: h(22) }], enterado: false, cerrada: { el: h(21) }, visto: { familia: h(22), personal: h(21) } },
     { id: 'c6', de: 'familia', familia: fsec.id, grupo: '4s', destino: 'direccion', avisoId: 'a1', tema: 'comunicado',
       asunto: 'Paro: ¿hay transporte escolar?', texto: 'Por el paro de mañana, ¿el transporte escolar igual pasa a las 15:00?',
-      el: h(1.5), respuesta: null, enterado: false, vista: false },
+      el: h(1.5), respuestas: [], enterado: false, cerrada: null, visto: {} },
     { id: 'c7', de: 'familia', familia: fs5.id, grupo: 's5', destino: 'direccion', avisoId: 'a10', tema: 'comunicado',
       asunto: 'Cumpleaños: ¿se puede mandar torta?', texto: '¿Podemos mandar una torta casera para el festejo o tiene que ser comprada?',
-      el: h(28), respuesta: { texto: 'Puede ser casera. Pedimos que no tenga frutos secos por alergias del grupo.', el: h(20) }, enterado: false, vista: true },
+      el: h(28), respuestas: [{ de: 'personal', texto: 'Puede ser casera. Pedimos que no tenga frutos secos por alergias del grupo.', el: h(20) }], enterado: false, cerrada: { el: h(20) }, visto: { familia: h(19), personal: h(20) } },
     { id: 'c8', de: 'familia', familia: 'f-pereira', grupo: '3a', destino: 'administracion', avisoId: null, tema: 'pago',
       asunto: 'Cuota de diciembre: ¿puedo pagar en dos veces?', texto: 'Hola. ¿Es posible pagar la cuota de diciembre en dos partes, la mitad ahora y el resto el 20?',
-      el: h(6), respuesta: null, enterado: false, vista: false },
+      el: h(6), respuestas: [], enterado: false, cerrada: null, visto: {} },
     { id: 'c9', de: 'familia', familia: f3a2.id, grupo: '3a', destino: 'administracion', avisoId: null, tema: 'pago',
       asunto: 'Recibo de noviembre', texto: 'No me llegó el recibo de noviembre. Pagué por transferencia el día 8.',
-      el: h(50), respuesta: { texto: 'Ya está registrado. El recibo lo tenés en tu Legajo, en Cuotas y recibos.', el: h(44) }, enterado: false, vista: true }
+      el: h(50), respuestas: [{ de: 'personal', texto: 'Ya está registrado. El recibo lo tenés en tu Legajo, en Cuotas y recibos.', el: h(44) }], enterado: false, cerrada: { el: h(44) }, visto: { familia: h(43), personal: h(44) } }
   ];
 }

@@ -486,9 +486,6 @@ function pantallaAgenda() {
   const resto = (7 - (celdas.length % 7)) % 7;
   for (let i = 0; i < resto; i++) celdas.push('<span class="cal-dia vacio" aria-hidden="true"></span>');
 
-  // Próxima actividad (de hoy en adelante): el ticket dorado
-  const prox = evs.find(a => a.evento.dia >= hoyI);
-  const ticket = off === 0 && prox && prox.evento.dia <= isoDiaRel(7) ? ticketEvento(prox, { cuando: true, acc: 'dia', id: prox.evento.dia }) : '';
   const hoyEvs = porDia[hoyI] || [];
   const linea = off !== 0 ? 'Tocá un día para ver qué hay.'
     : hoyEvs.length ? `Hoy hay ${hoyEvs.length === 1 ? 'una actividad' : hoyEvs.length + ' actividades'}. Tocá el día para verla${hoyEvs.length === 1 ? '' : 's'}.`
@@ -507,7 +504,6 @@ function pantallaAgenda() {
         <div><span class="mundo-etiqueta">${m.getFullYear()}${off === 0 ? ' · ESTE MES' : ''}</span><b>${esc(cap(m.toLocaleDateString(LOC, { month: 'long' })))}</b><span class="mundo-sub">${esc(sub)}</span></div>
         <div class="mundo-acciones"><span class="mundo-avance" aria-label="${delMes.length} actividades este mes">${delMes.length}</span></div>
       </header>
-      ${ticket}
       <div class="cal ${vista.calEntra ? '' : 'entra'}" style="--cols:7">
         ${['LU', 'MA', 'MI', 'JU', 'VI', 'SA', 'DO'].map(d => `<span class="cal-cabeza">${d}</span>`).join('')}
         ${celdas.join('')}
@@ -516,28 +512,6 @@ function pantallaAgenda() {
     </div>`, { clase: 'mapa' });
   vista.calEntra = true;
 }
-// Ticket dorado de un evento (ficha de la cita)
-function ticketEvento(a, { cuando = false, acc = 'aviso', id = a.id, del = 120 } = {}) {
-  const ev = a.evento;
-  const hora = ev.hora ? ev.hora + (ev.fin ? '–' + ev.fin : '') : 'Todo el día';
-  const arriba = cuando ? `${cap(enCuanto(ev.dia))} · ${hora}` : `${hora}${ev.lugar ? ' · ' + ev.lugar : ''}`;
-  const insignia = estadoTicket(a);
-  return `<button class="cal-ticket ${ev.dia < hoyIso() ? 'pasado' : ''}" style="--del:${del}ms" data-acc="${acc}" data-id="${id}">
-    <span class="tk-maia">${a.prioridad === 'urgente' ? ICONO.alerta : ICONO.calendario}</span>
-    <span class="tk-t"><small>${esc(arriba)}</small><b>${esc(a.titulo)}</b><span>${esc(textoAlcance(a.alcance))}</span></span>
-    ${insignia ? `<i class="tk-x2">${insignia}</i>` : ''}<i class="tk-brillo" aria-hidden="true"></i></button>`;
-}
-// Lo que muestra el ticket a la derecha: la respuesta de la familia o el % de lectura
-function estadoTicket(a) {
-  if (U.rol === 'familia') {
-    if (!a.accion) return '';
-    const r = respuestaFamilia(a);
-    return r === 'si' ? `${ICONO.check.replace('<svg', '<svg width="14" height="14" style="vertical-align:-2px"')} ${RESP_TXT[a.accion].si}` : r === 'no' ? esc(RESP_TXT[a.accion].no) : '';
-  }
-  if (U.rol === 'admin') return '';
-  return `${pct(S.seguimiento(a, gruposUsuario()).pLeido)} leyó`;
-}
-
 // ---------- Un día: sus actividades y hasta 3 próximas ----------
 function pantallaDia() {
   const iso = vista.diaAbierto;
@@ -732,18 +706,12 @@ function itemAviso(a) {
   const et = !r ? 'Nuevo' : a.accion ? RESP_TXT[a.accion][r.resp] : 'Leído';
   return { t: a.fecha, punto, urg: false, lejos: false, html: filaBandeja('aviso', a.id, icoAviso(a), a.titulo, sub, et, punto, !punto) };
 }
-// Una consulta se mueve cuando llega o cuando el otro lado la responde
-const movioConsulta = c => (c.de === ladoU() ? cuandoSeResolvio(c) : c.el);
+// Una consulta se mueve cuando alguien escribe o cuando el equipo la cierra
 function itemConsulta(c) {
-  const mia = c.de === ladoU(), resuelta = S.resuelta(c);
-  let et, punto = false, hecha = false;
-  if (mia && !resuelta) et = 'Esperando respuesta';
-  else if (mia && !c.vista) { et = c.respuesta ? 'Respondida' : 'Enterado'; punto = true; }
-  else if (!mia && !resuelta) { et = U.rol === 'familia' ? 'Nuevo' : 'Por responder'; punto = true; }
-  else { et = 'Resuelto'; hecha = true; }
+  const e = estadoC(c);
   const hijo = U.rol === 'familia' && c.destino === 'docente' ? S.familia(c.familia).alumnos.filter(x => x.grupo === c.grupo).map(x => x.nombre).join(' y ') : '';
   const sub = [hijo, motivoConsulta(c)].filter(Boolean).join(' · ');
-  return { t: movioConsulta(c), punto, urg: false, lejos: false, html: filaBandeja('consulta', c.id, ficha('R', 40, ICONO.mensaje), c.asunto, sub, et, punto, hecha) };
+  return { t: S.movida(c), punto: e.punto, urg: false, lejos: false, html: filaBandeja('consulta', c.id, ficha('R', 40, ICONO.mensaje), c.asunto, sub, e.et, e.punto, e.hecha) };
 }
 function filaBandeja(acc, id, ico, titulo, sub, et, punto, hecha, clase = '') {
   return `<button class="rk-fila ${hecha ? 'hecha' : ''} ${vista.recien === id ? 'late-fila' : ''}" data-acc="${acc}" data-id="${id}">${ico}<span class="rk-txt"><b>${esc(titulo)}</b><small>${esc(sub)}</small></span>${punto && !clase ? '<i class="rk-punto" aria-label="Sin leer"></i>' : ''}<span class="rk-estado ${clase || (hecha ? 'bien' : punto ? 'pend' : '')}">${hecha ? ICONO.check : ''}${esc(et)}</span></button>`;
@@ -778,7 +746,7 @@ function pantallaPendientes() {
 
 // ---------- Consultas y mensajes ----------
 // No es un chat: cada consulta tiene asunto, va atada a un aviso o a un tema, llega a una sola persona
-// (la docente del grupo o Dirección), se responde una vez y queda resuelta. Llega como un ítem más de la Bandeja.
+// (la docente del grupo o Dirección) y queda abierta hasta que el equipo la marca resuelta. Llega como un ítem más de la Bandeja.
 const TEMA_TXT = { comunicado: 'Sobre un aviso', clase: 'Algo de la clase', pedido: 'Un pedido', reclamo: 'Un reclamo', pago: 'Un pago', otro: 'Otro tema' };
 const ladoU = () => (U.rol === 'familia' ? 'familia' : 'personal');
 const nombrePersonal = c => (c.destino === 'docente' ? grupoPorId(c.grupo).docente : c.destino === 'administracion' ? 'Administración' : 'Dirección');
@@ -788,24 +756,34 @@ function nombreFamilia(c) {
   return `${f.nombre}${al ? ' · ' + al : ''}`;
 }
 const otroLado = c => (U.rol === 'familia' ? nombrePersonal(c) : nombreFamilia(c));
-// Le toca a este usuario: le escribieron y no respondió, o le respondieron y no lo leyó
-function pendienteConsulta(c) {
-  if (c.de !== ladoU()) return !S.resuelta(c);
-  return S.resuelta(c) && !c.vista;
+// En qué está la consulta para quien mira. Solo el equipo la cierra; la familia responde o marca enterado.
+// punto: le toca a este usuario (algo nuevo sin abrir, un mensaje que pide respuesta, o una consulta para cerrar).
+function estadoC(c) {
+  const lado = ladoU(), u = S.ultimo(c), nuevo = S.sinVer(c, lado);
+  if (S.resuelta(c)) return nuevo ? { et: 'Respondida', punto: true } : { et: 'Resuelta', hecha: true };
+  if (lado === 'familia') {
+    const debeResponder = c.de === 'personal' && !S.hilo(c).some(x => x.de === 'familia');
+    if (debeResponder) return { et: 'Nuevo', punto: true };
+    if (u.de === 'personal') return nuevo ? { et: 'Respondida', punto: true } : { et: 'Respondida' };
+    return { et: 'Esperando respuesta' };
+  }
+  if (u.de === 'familia') return { et: u.enterado ? 'Enterado' : 'Por responder', punto: true };
+  return { et: 'Esperando a la familia' };
 }
-const cuandoSeResolvio = c => (c.respuesta && c.respuesta.el) || c.enterado || c.el;
 function motivoConsulta(c) {
-  const mia = c.de === ladoU();
-  if (mia && c.respuesta) return `Respondida por ${otroLado(c)} · ${hace(c.respuesta.el)}`;
-  if (mia && c.enterado) return `${otroLado(c)} marcó enterado · ${hace(c.enterado)}`;
-  if (mia) return `Para ${otroLado(c)} · ${hace(c.el)}`;
-  return `${c.de === 'familia' ? 'Consulta' : 'Mensaje'} de ${otroLado(c)} · ${hace(c.el)}`;
+  const lado = ladoU(), u = S.ultimo(c), h = S.hilo(c);
+  if (S.resuelta(c) && !S.sinVer(c, lado)) return `Con ${otroLado(c)} · resuelta ${hace(c.cerrada.el)}`;
+  if (u.de !== lado) {
+    if (u.enterado) return `${otroLado(c)} marcó enterado · ${hace(u.el)}`;
+    if (h.length === 1) return `${c.de === 'familia' ? 'Consulta' : 'Mensaje'} de ${otroLado(c)} · ${hace(u.el)}`;
+    return `${c.de === lado ? 'Respondida por' : 'Respuesta de'} ${otroLado(c)} · ${hace(u.el)}`;
+  }
+  return h.length === 1 ? `Para ${otroLado(c)} · ${hace(u.el)}` : `Respondiste · ${hace(u.el)}`;
 }
 function estadoConsulta(c) {
-  const mia = c.de === ladoU();
-  if (pendienteConsulta(c)) return mia ? `<span class="rk-estado pend">${c.respuesta ? 'Respondida' : 'Enterado'}</span>` : `<span class="rk-estado pend">${U.rol === 'familia' ? 'Sin leer' : 'Responder'}</span>`;
-  if (S.resuelta(c)) return `<span class="rk-estado bien">${ICONO.check}${c.enterado && !c.respuesta ? 'Enterado' : 'Resuelta'}</span>`;
-  return '<span class="rk-estado">Esperando</span>';
+  const e = estadoC(c);
+  if (e.hecha) return `<span class="rk-estado bien">${ICONO.check}${esc(e.et)}</span>`;
+  return `<span class="rk-estado ${e.punto ? 'pend' : ''}">${esc(e.et)}</span>`;
 }
 // Fila de historial (Aula, Mi aula, Comunicar)
 function filaConsultaLista(c) {
@@ -826,7 +804,7 @@ function linkConsultar(a) {
 }
 
 // Hoja de una consulta: el asunto una vez arriba y debajo el ida y vuelta, en orden, cada mensaje con
-// quién lo escribió y cuándo. Al pie, lo que corresponde hacer. No es un chat libre: se responde una vez y queda resuelta.
+// quién lo escribió y cuándo. Al pie, lo que corresponde hacer. Queda abierta hasta que el equipo la marca resuelta.
 function mensajeHilo(nombre, cuando, texto, mio) {
   return `<div class="maia-fila" style="align-items:flex-start${mio ? ';flex-direction:row-reverse' : ''}">${avIni(nombre, 36, 'redondo')}
     <div class="of-tarjeta cc-msj" style="flex:1;min-width:0"><small>${esc(mio ? 'Vos' : nombre)} · ${esc(fHora(cuando))}</small><p>${esc(texto)}</p></div></div>`;
@@ -834,48 +812,69 @@ function mensajeHilo(nombre, cuando, texto, mio) {
 function abrirConsulta(id) {
   const c = S.consulta(id);
   if (!c) return;
-  const mia = c.de === ladoU();
-  if (mia && S.verRespuesta(c.id)) insignias();
+  const lado = ladoU();
+  if (S.marcarVisto(c.id, lado)) insignias();
   const a = c.avisoId ? S.aviso(c.avisoId) : null;
-  const autor = c.de === 'familia' ? nombreFamilia(c) : nombrePersonal(c);
-  const responde = c.de === 'familia' ? nombrePersonal(c) : nombreFamilia(c);
-  const hilo = [mensajeHilo(autor, c.el, c.texto, mia)];
-  if (c.respuesta) hilo.push(mensajeHilo(responde, c.respuesta.el, c.respuesta.texto, !mia));
+  const fam = nombreFamilia(c), per = nombrePersonal(c);
+  const nombre = x => (x.de === 'familia' ? fam : per);
+  const hilo = S.hilo(c).map(x => x.enterado
+    ? `<p class="cab-sub" style="margin:0;text-align:center;font-size:13px">${esc(x.de === lado ? 'Marcaste enterado' : `${nombre(x).split(' · ')[0]} marcó enterado`)} · ${esc(fHora(x.el))}</p>`
+    : mensajeHilo(nombre(x), x.el, x.texto, x.de === lado));
+  const u = S.ultimo(c);
+  const nota = t => `<p class="cab-sub" style="margin:0;text-align:center;font-size:13px">${esc(t)}</p>`;
   let pie = '';
-  if (c.respuesta) {
-    pie = `<div class="respuesta-hecha">${ICONO.check}<span>Consulta resuelta</span></div>`;
-  } else if (c.enterado) {
-    pie = `<div class="respuesta-hecha">${ICONO.check}<span>${mia ? `${esc(responde)} lo marcó como enterado · ${esc(fHora(c.enterado))}` : 'Marcaste enterado'}</span></div>`;
-  } else if (mia) {
-    pie = `<p class="cab-sub" style="margin:0;text-align:center;font-size:13px">Le llegó a ${esc(responde)}. Te avisamos cuando responda.</p>`;
-  } else if (U.rol === 'familia') {
-    pie = `<div class="cc-respuesta form" hidden>${campoRespuesta(c)}</div>
-      <div class="dos-botones cc-botones"><button class="boton boton-secundario" data-acc="cc-abrir-respuesta">Responder</button>
-      <button class="boton boton-primario" data-acc="cc-enterado" data-id="${c.id}">${ICONO.check} Enterado</button></div>`;
+  if (S.resuelta(c)) {
+    pie = `<div class="respuesta-hecha">${ICONO.check}<span>${lado === 'personal' ? 'Consulta resuelta' : `${esc(per)} la marcó resuelta`} · ${esc(fHora(c.cerrada.el))}</span></div>`;
+  } else if (lado === 'familia') {
+    const primera = c.de === 'personal' && !S.hilo(c).some(x => x.de === 'familia');
+    if (primera) {
+      pie = `<div class="cc-respuesta form" style="display:none">${campoRespuesta(c)}</div>
+        <div class="dos-botones cc-botones"><button class="boton boton-secundario" data-acc="cc-abrir-respuesta">Responder</button>
+        <button class="boton boton-primario" data-acc="cc-enterado" data-id="${c.id}">${ICONO.check} Enterado</button></div>`;
+    } else if (u.de === 'personal') {
+      pie = `<div class="cc-respuesta form">${campoRespuesta(c)}</div>${nota(`${per} la da por resuelta cuando corresponda.`)}`;
+    } else {
+      pie = nota(u.enterado ? `${per} la da por resuelta cuando corresponda.` : `Le llegó a ${per}. Te avisamos cuando responda.`);
+    }
+  } else if (u.de === 'familia' && !u.enterado) {
+    pie = `<div class="cc-respuesta form">${campoRespuesta(c, true)}</div>`;
   } else {
-    pie = `<div class="cc-respuesta form">${campoRespuesta(c)}</div>`;
+    pie = `${u.de === 'personal' ? nota('Esperando a la familia.') : ''}
+      <div class="cc-respuesta form" style="display:none">${campoRespuesta(c, true)}</div>
+      <div class="dos-botones cc-botones"><button class="boton boton-secundario" data-acc="cc-abrir-respuesta">Escribir</button>
+      <button class="boton boton-primario" data-acc="cc-cerrar" data-id="${c.id}">${ICONO.check} Marcar resuelta</button></div>`;
   }
   abrirHoja(`<div class="det">
     <div class="det-tag">${ficha('R', 44, ICONO.mensaje)}<span class="rk-etiqueta">${c.de === 'familia' ? 'CONSULTA' : 'MENSAJE'} · ${esc(TEMA_TXT[c.tema].toUpperCase())}</span></div>
     <h2>${esc(c.asunto)}</h2>
     ${a ? `<button class="rk-fila" data-acc="aviso" data-id="${a.id}">${icoAviso(a)}<span class="rk-txt"><b>${esc(a.titulo)}</b><small>El aviso de la consulta</small></span><span class="rk-chev">${ICONO.chevron}</span></button>` : ''}
-    <p class="seccion">${esc(autor.split(' · ')[0])} y ${esc(responde.split(' · ')[0])}</p>
+    <p class="seccion">${esc(fam.split(' · ')[0])} y ${esc(per)}</p>
     <div class="lista">${hilo.join('')}</div>
     ${pie}
-    <p class="det-firma">Se responde una vez y queda resuelta. Si surge algo nuevo, va en otra consulta.</p>
+    <p class="det-firma">Solo el equipo la marca como resuelta. Si surge algo nuevo, va en otra consulta.</p>
   </div>`, { alCerrar: () => refrescar() });
 }
-function campoRespuesta(c) {
-  return `<label class="campo"><span>Tu respuesta</span><textarea data-cc="respuesta" maxlength="400" placeholder="Escribí la respuesta"></textarea></label>
-    <button class="boton boton-primario" data-acc="cc-responder" data-id="${c.id}">${ICONO.enviar} Responder</button>`;
+// El equipo puede responder y, en el mismo paso, marcarla resuelta
+function campoRespuesta(c, equipo = false) {
+  const campo = `<label class="campo"><span>Tu respuesta</span><textarea data-cc="respuesta" maxlength="400" placeholder="Escribí la respuesta"></textarea></label>`;
+  if (!equipo) return `${campo}<button class="boton boton-primario" data-acc="cc-responder" data-id="${c.id}">${ICONO.enviar} Responder</button>`;
+  return `${campo}<div class="dos-botones"><button class="boton boton-secundario" data-acc="cc-responder" data-id="${c.id}">Responder</button>
+    <button class="boton boton-primario" data-acc="cc-responder" data-id="${c.id}" data-cerrar="1">${ICONO.check} Responder y cerrar</button></div>
+    <button class="boton boton-fantasma" data-acc="cc-cerrar" data-id="${c.id}">Marcar resuelta sin responder</button>`;
 }
-function responderConsultaUI(id) {
+function responderConsultaUI(id, cerrar = false) {
   const t = capaActual && capaActual.querySelector('[data-cc="respuesta"]');
   const txt = t ? t.value.trim() : '';
   if (!txt) { toast('Falta la respuesta'); if (t) t.focus(); return; }
-  const c = S.responderConsulta(id, txt);
+  const c = S.responderConsulta(id, txt, ladoU(), cerrar);
   insignias(); sonar('sello'); vibrar('exito');
-  toast(`Respuesta enviada a ${c.de === 'familia' ? S.familia(c.familia).nombre : nombrePersonal(c)}`);
+  const para = U.rol === 'familia' ? nombrePersonal(c) : S.familia(c.familia).nombre;
+  toast(cerrar ? `Respuesta enviada y consulta resuelta` : `Respuesta enviada a ${para}`);
+  abrirConsulta(id);
+}
+function cerrarConsultaUI(id) {
+  if (U.rol === 'familia') return;
+  S.cerrarConsulta(id); insignias(); sonar('sello'); vibrar('exito'); toast('Consulta marcada como resuelta');
   abrirConsulta(id);
 }
 
@@ -918,7 +917,7 @@ function dibujarNuevaConsulta() {
       : `<div class="campo"><span>Tema</span><div class="opciones">${temas.map(t => `<button class="opcion ${bc.tema === t ? 'sel' : ''}" data-acc="cc-op" data-k="tema" data-v="${t}">${TEMA_TXT[t]}</button>`).join('')}</div></div>`}
     <label class="campo"><span>Asunto</span><input data-cc="asunto" maxlength="60" placeholder="${fam ? 'Ej.: Horario de salida del jueves' : 'Ej.: Sofía dejó la carpeta'}" value="${esc(bc.asunto)}"></label>
     <label class="campo"><span>Mensaje</span><textarea data-cc="texto" maxlength="400" placeholder="${fam ? 'Lo que querés consultar' : 'Lo que la familia tiene que saber'}">${esc(bc.texto)}</textarea></label>
-    <p class="cab-sub" style="margin:0;font-size:13px">${fam ? `Le llega solo a ${esc(para)}. Responde una vez y la consulta queda resuelta.` : 'Le llega solo a esa familia, en su Bandeja. Puede marcarlo enterado o responder una vez.'}</p>
+    <p class="cab-sub" style="margin:0;font-size:13px">${fam ? `Le llega solo a ${esc(para)}. Pueden ir y venir hasta que la marquen como resuelta.` : 'Le llega solo a esa familia, en su Bandeja. Puede responder o marcarlo enterado; vos la marcás resuelta cuando corresponda.'}</p>
     <button class="boton boton-primario" data-acc="cc-enviar">${ICONO.enviar} Enviar</button>
   </div>`;
   const abierta = capaActual && capaActual.querySelector('.cc-nueva');
@@ -1337,12 +1336,13 @@ const ACC = {
   'escribir-familia': () => abrirNuevaConsulta(),
   'cc-op': d => { bc[d.k] = d.v; dibujarNuevaConsulta(); },
   'cc-enviar': () => enviarConsulta(),
-  'cc-responder': d => responderConsultaUI(d.id),
+  'cc-responder': d => responderConsultaUI(d.id, d.cerrar === '1'),
+  'cc-cerrar': d => cerrarConsultaUI(d.id),
   'cc-enterado': (d, el) => {
     S.enteradoConsulta(d.id); insignias(); sonar('sello'); vibrar('exito'); toast('Listo, quedó como enterado');
     if (capaActual && el.closest('.capa')) abrirConsulta(d.id); else refrescar();
   },
-  'cc-abrir-respuesta': () => { const c = capaActual && capaActual.querySelector('.cc-respuesta'); if (c) { c.hidden = false; const t = c.querySelector('textarea'); if (t) t.focus(); } const b = capaActual && capaActual.querySelector('.cc-botones'); if (b) b.style.display = 'none'; },
+  'cc-abrir-respuesta': () => { const c = capaActual && capaActual.querySelector('.cc-respuesta'); if (c) { c.hidden = false; c.style.display = ''; const t = c.querySelector('textarea'); if (t) t.focus(); } const b = capaActual && capaActual.querySelector('.cc-botones'); if (b) b.style.display = 'none'; },
   cerrar: () => cerrarHoja(),
   dia: d => { sonar('tap'); vibrar('tap'); vista.diaAbierto = d.id; pantallaDia(); },
   'dia-volver': () => { vista.diaAbierto = null; pantallaAgenda(); },

@@ -8,7 +8,7 @@ let E = null;
 export function cargar() {
   try { E = JSON.parse(localStorage.getItem(CLAVE)); } catch (e) { E = null; }
   // La demo usa fechas relativas a hoy: se vuelve a sembrar cada día.
-  if (!E || E.version !== 4 || E.dia !== isoDia(new Date())) sembrar();
+  if (!E || E.version !== 5 || E.dia !== isoDia(new Date())) sembrar();
   if (!E.rachas) { E.rachas = {}; guardar(); }
   return E;
 }
@@ -16,7 +16,7 @@ export function sembrar() {
   const familias = construirFamilias();
   const avisos = avisosIniciales();
   const { pagos, proximoRecibo } = pagosIniciales(familias);
-  E = { version: 4, dia: isoDia(new Date()), familias, avisos, lecturas: lecturasIniciales(avisos, familias), pagos, proximoRecibo, recordatorios: {}, consultas: consultasIniciales(familias), rachas: {} };
+  E = { version: 5, dia: isoDia(new Date()), familias, avisos, lecturas: lecturasIniciales(avisos, familias), pagos, proximoRecibo, recordatorios: {}, consultas: consultasIniciales(familias), rachas: {} };
   guardar();
 }
 export function guardar() { try { localStorage.setItem(CLAVE, JSON.stringify(E)); } catch (e) { /* modo privado */ } }
@@ -131,34 +131,58 @@ export function registrarPago(pagoId, medio) {
 }
 export function recordarPago(mes, n) { E.recordatorios['pago-' + mes] = { el: new Date().toISOString(), n }; guardar(); }
 
-// ---------- Consultas y mensajes (una pregunta, una respuesta, y queda resuelta) ----------
+// ---------- Consultas y mensajes: un ida y vuelta con asunto que solo cierra el personal ----------
 export const consulta = id => E.consultas.find(c => c.id === id);
+// El hilo en orden: el primer mensaje, las respuestas de cada lado y, si lo hubo, el "enterado" de la familia
+export function hilo(c) {
+  const l = [{ de: c.de, texto: c.texto, el: c.el }, ...(c.respuestas || [])];
+  if (c.enterado) l.push({ de: 'familia', enterado: true, el: c.enterado });
+  return l.sort((a, b) => new Date(a.el) - new Date(b.el));
+}
+export const ultimo = c => { const h = hilo(c); return h[h.length - 1]; };
+// Resuelta: solo cuando alguien del equipo la marca así. La familia responde, pero no la cierra.
+export const resuelta = c => !!c.cerrada;
+export const movida = c => (c.cerrada ? c.cerrada.el : ultimo(c).el);
 export function consultasPara(u) {
-  const orden = c => (c.respuesta && c.respuesta.el) || c.el;
   let l;
   if (u.rol === 'familia') l = E.consultas.filter(c => c.familia === u.familia);
   else if (u.rol === 'docente') l = E.consultas.filter(c => c.destino === 'docente' && u.grupos.includes(c.grupo));
   else if (u.rol === 'direccion') l = E.consultas.filter(c => c.destino === 'direccion');
   else if (u.rol === 'admin') l = E.consultas.filter(c => c.destino === 'administracion');
   else l = [];
-  return l.sort((a, b) => new Date(orden(b)) - new Date(orden(a)));
+  return l.sort((a, b) => new Date(movida(b)) - new Date(movida(a)));
 }
-// Resuelta: tiene respuesta, o la familia marcó enterado un mensaje del personal.
-export const resuelta = c => !!(c.respuesta || c.enterado);
 export function nuevaConsulta(datos) {
   const id = 'c' + Date.now().toString(36);
-  E.consultas.push({ id, el: new Date().toISOString(), respuesta: null, enterado: false, vista: false, avisoId: null, ...datos });
+  E.consultas.push({ id, el: new Date().toISOString(), respuestas: [], enterado: false, cerrada: null, visto: { [datos.de]: new Date().toISOString() }, avisoId: null, ...datos });
   guardar();
   return id;
 }
-export function responderConsulta(id, texto) {
+// lado: 'familia' | 'personal'. El personal puede responder y cerrar en el mismo paso.
+export function responderConsulta(id, texto, lado, cerrar = false) {
   const c = consulta(id);
   if (!c || resuelta(c)) return c;
-  c.respuesta = { texto, el: new Date().toISOString() };
-  c.vista = false;
+  const el = new Date().toISOString();
+  (c.respuestas = c.respuestas || []).push({ de: lado, texto, el });
+  (c.visto = c.visto || {})[lado] = el;
+  if (cerrar && lado === 'personal') c.cerrada = { el };
   guardar();
   return c;
 }
-export function enteradoConsulta(id) { const c = consulta(id); if (c && !resuelta(c)) { c.enterado = new Date().toISOString(); guardar(); } return c; }
-// Quien inició la consulta ya leyó la respuesta
-export function verRespuesta(id) { const c = consulta(id); if (c && resuelta(c) && !c.vista) { c.vista = true; guardar(); return true; } return false; }
+export function enteradoConsulta(id) { const c = consulta(id); if (c && !resuelta(c) && !c.enterado) { c.enterado = new Date().toISOString(); (c.visto = c.visto || {}).familia = c.enterado; guardar(); } return c; }
+export function cerrarConsulta(id) { const c = consulta(id); if (c && !resuelta(c)) { c.cerrada = { el: new Date().toISOString() }; (c.visto = c.visto || {}).personal = c.cerrada.el; guardar(); } return c; }
+// Lo último del otro lado que este lado todavía no abrió
+export function sinVer(c, lado) {
+  const u = ultimo(c);
+  if (u.de === lado) return false;
+  const v = c.visto && c.visto[lado];
+  return !v || new Date(v) < new Date(u.el);
+}
+// Abrir la consulta la deja vista por este lado. Devuelve true si había algo nuevo.
+export function marcarVisto(id, lado) {
+  const c = consulta(id);
+  if (!c || !sinVer(c, lado)) return false;
+  (c.visto = c.visto || {})[lado] = new Date().toISOString();
+  guardar();
+  return true;
+}

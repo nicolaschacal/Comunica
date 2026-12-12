@@ -11,7 +11,7 @@ Todo es de prueba: los datos son inventados y lo que se hace queda guardado solo
 | Docente de aula | Laura Méndez, 3° A | Inicio en Mi aula: qué falta leer o responder en sus avisos; publica solo en su grupo, ve quién leyó y confirmó, recuerda a los que faltan; bandeja con consultas y mensajes a una familia |
 | Dirección | Andrés Rivas | Comunica a todo el colegio, a un nivel o a un grupo; seguimiento de lectura por grupo y participación en eventos; bandeja con consultas |
 | Administración | Carla Suárez | Cuotas del mes, registra pagos, emite recibos, recuerda vencimientos; bandeja con consultas sobre pagos |
-| Familia | Familia Pereira (Sofía en 3° A, Tomás en Sala 5) | Agenda, avisos del aula de cada hijo, bandeja en una sola lista (lo urgente fijado arriba, después lo último) donde se responde desde la misma fila; las consultas se ven como un ida y vuelta formal; al quedar al día suma una racha de días; legajo con recibos |
+| Familia | Familia Pereira (Sofía en 3° A, Tomás en Sala 5) | Agenda, avisos del aula de cada hijo, bandeja en una sola lista (lo urgente fijado arriba, después lo último) donde se responde desde la misma fila; las consultas se ven como un ida y vuelta formal y quedan abiertas hasta que alguien del equipo las marca resueltas; al quedar al día suma una racha de días; legajo con recibos |
 
 En lugar de un ranking hay dos cosas:
 
