@@ -1,0 +1,197 @@
+// Datos de prueba: una institución genérica con niveles, grupos, familias, avisos y cuotas.
+// Todo es simulado y vive en el navegador (localStorage). Las fechas se arman alrededor de hoy
+// para que la demo siempre se vea al día.
+
+export const INSTITUCION = { nombre: 'Colegio Demo', corto: 'Demo' };
+
+export const NIVELES = [
+  { id: 'ini', nombre: 'Inicial' },
+  { id: 'pri', nombre: 'Primaria' },
+  { id: 'sec', nombre: 'Secundaria' }
+];
+
+export const GRUPOS = [
+  { id: 's4', nombre: 'Sala 4', nivel: 'ini', docente: 'Valeria Ortiz' },
+  { id: 's5', nombre: 'Sala 5', nivel: 'ini', docente: 'Paula Giménez' },
+  { id: '1a', nombre: '1° A', nivel: 'pri', docente: 'Marcela Díaz' },
+  { id: '3a', nombre: '3° A', nivel: 'pri', docente: 'Laura Méndez' },
+  { id: '6a', nombre: '6° A', nivel: 'pri', docente: 'Jorge Silva' },
+  { id: '1s', nombre: '1° Año', nivel: 'sec', docente: 'Ana Castro' },
+  { id: '4s', nombre: '4° Año', nivel: 'sec', docente: 'Diego Ferreira' }
+];
+
+// Los 4 perfiles de prueba (login simulado)
+export const USUARIOS = [
+  { id: 'docente', rol: 'docente', nombre: 'Laura Méndez', cargo: 'Maestra de 3° A', grupos: ['3a'], color: '#8B6CF6',
+    desc: 'Publica en su aula y ve quién leyó y confirmó.' },
+  { id: 'direccion', rol: 'direccion', nombre: 'Andrés Rivas', cargo: 'Dirección y comunicación', grupos: GRUPOS.map(g => g.id), color: '#1E2140',
+    desc: 'Comunica a toda la institución, a un nivel o a un grupo, y sigue la lectura de todos.' },
+  { id: 'admin', rol: 'admin', nombre: 'Carla Suárez', cargo: 'Administración', grupos: [], color: '#FF8A5B',
+    desc: 'Registra pagos de cuotas, emite recibos y recuerda vencimientos.' },
+  { id: 'familia', rol: 'familia', nombre: 'Familia Pereira', cargo: 'Mariana y Pablo Pereira', grupos: ['3a', 's5'], color: '#1FB59A', familia: 'f-pereira',
+    desc: 'Ve el calendario y los avisos de sus hijos, y confirma o autoriza.' }
+];
+
+const APELLIDOS = ['Acosta', 'Benítez', 'Cabrera', 'Domínguez', 'Espinosa', 'Fernández', 'García', 'Herrera', 'Ibarra', 'Juárez',
+  'Lemos', 'Morales', 'Núñez', 'Olivera', 'Paz', 'Quiroga', 'Ramos', 'Sosa', 'Torres', 'Umpiérrez', 'Vega', 'Zubía', 'Aguirre', 'Bentancor',
+  'Correa', 'Duarte', 'Estévez', 'Fagúndez', 'Godoy', 'Hernández', 'Iglesias', 'Larrosa', 'Machado', 'Navarro', 'Ortega', 'Pintos',
+  'Rodríguez', 'Suárez', 'Techera', 'Viera', 'Alonso', 'Bruno', 'Cardozo', 'Delgado', 'Escobar', 'Falero', 'Gómez', 'Luna', 'Medina',
+  'Nieves', 'Pereyra', 'Rocha', 'Salinas', 'Vidal', 'Arias', 'Barrios'];
+const NOMBRES = ['Martina', 'Lucas', 'Emma', 'Mateo', 'Valentina', 'Benjamín', 'Catalina', 'Joaquín', 'Isabella', 'Thiago', 'Mía', 'Santino',
+  'Julieta', 'Bautista', 'Olivia', 'Felipe', 'Renata', 'Lorenzo', 'Agustina', 'Facundo', 'Lola', 'Tomás', 'Victoria', 'Bruno', 'Clara',
+  'Ignacio', 'Juana', 'Francisco', 'Zoe', 'Santiago', 'Alma', 'Nicolás', 'Paulina', 'Gael', 'Abril', 'Simón', 'Emilia', 'Luca', 'Malena',
+  'Dante', 'Pilar', 'León', 'Sara', 'Ramiro', 'Ema', 'Valentín', 'Lucía', 'Máximo', 'Elena', 'Julián', 'Inés', 'Manuel', 'Josefina', 'Pedro'];
+
+// Pseudoaleatorio con semilla: la demo es igual en todos los navegadores.
+function azarSemilla(semilla) {
+  let s = semilla >>> 0;
+  return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
+}
+
+const FAMILIAS_POR_GRUPO = 8;
+
+export function construirFamilias() {
+  const r = azarSemilla(7);
+  const familias = [{ id: 'f-pereira', nombre: 'Familia Pereira', alumnos: [
+    { nombre: 'Sofía', grupo: '3a' }, { nombre: 'Tomás', grupo: 's5' }
+  ] }];
+  let k = 0;
+  for (const g of GRUPOS) {
+    const ya = familias.filter(f => f.alumnos.some(a => a.grupo === g.id)).length;
+    for (let i = ya; i < FAMILIAS_POR_GRUPO; i++) {
+      const ap = APELLIDOS[k % APELLIDOS.length];
+      const nom = NOMBRES[Math.floor(r() * NOMBRES.length)];
+      familias.push({ id: 'f' + (++k), nombre: 'Familia ' + ap, alumnos: [{ nombre: nom, grupo: g.id }] });
+    }
+  }
+  return familias;
+}
+
+// Fechas relativas a hoy (yyyy-mm-dd en hora local)
+export function isoDia(d) {
+  const z = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`;
+}
+export function diaRel(n, base = new Date()) {
+  const d = new Date(base.getFullYear(), base.getMonth(), base.getDate() + n);
+  return isoDia(d);
+}
+function haceHoras(h) { return new Date(Date.now() - h * 3600e3).toISOString(); }
+
+// Avisos de ejemplo. alcance: {tipo:'todos'} | {tipo:'nivel', id} | {tipo:'grupo', id}
+// accion: null | 'confirmar' (asistencia: Asisto / No asisto) | 'autorizar' (Autorizo / No autorizo) | 'enterado'
+export function avisosIniciales() {
+  return [
+    { id: 'a1', titulo: 'Paro de transporte: horario de salida', texto: 'Por el paro de transporte de mañana, la salida se adelanta a las 15:00 en todos los niveles. Si alguien no puede retirar a su hijo a esa hora, avisen a la secretaría.',
+      autor: 'direccion', fecha: haceHoras(2), alcance: { tipo: 'todos' }, prioridad: 'urgente', accion: 'enterado', evento: null },
+    { id: 'a2', titulo: 'Salida didáctica al Museo de Ciencias', texto: 'El jueves vamos con 3° A al Museo de Ciencias. Salimos 9:00 y volvemos 12:30. Traer merienda y gorro. Necesitamos la autorización de cada familia.',
+      autor: 'docente', fecha: haceHoras(20), alcance: { tipo: 'grupo', id: '3a' }, prioridad: 'info', accion: 'autorizar',
+      evento: { dia: diaRel(3), hora: '09:00', fin: '12:30', lugar: 'Museo de Ciencias' } },
+    { id: 'a3', titulo: 'Reunión de padres de Primaria', texto: 'Los esperamos para conversar sobre el cierre del año y las propuestas del próximo. Confirmen asistencia para organizar el salón.',
+      autor: 'direccion', fecha: haceHoras(30), alcance: { tipo: 'nivel', id: 'pri' }, prioridad: 'info', accion: 'confirmar',
+      evento: { dia: diaRel(5), hora: '18:30', fin: '19:30', lugar: 'Salón de actos' } },
+    { id: 'a4', titulo: 'Muestra de fin de año de Inicial', texto: 'Cada sala presenta lo que trabajó durante el año. Pueden venir hasta dos familiares por niño.',
+      autor: 'direccion', fecha: haceHoras(52), alcance: { tipo: 'nivel', id: 'ini' }, prioridad: 'info', accion: 'confirmar',
+      evento: { dia: diaRel(8), hora: '10:00', fin: '11:30', lugar: 'Patio central' } },
+    { id: 'a5', titulo: 'Traer materiales reciclables', texto: 'Para el proyecto de arte del viernes, cada niño trae dos envases limpios (botellas, cajas o rollos de cartón).',
+      autor: 'docente', fecha: haceHoras(70), alcance: { tipo: 'grupo', id: '3a' }, prioridad: 'info', accion: null,
+      evento: { dia: diaRel(1), hora: '08:00', fin: null, lugar: 'Aula de 3° A' } },
+    { id: 'a6', titulo: 'Vacunación antigripal en el colegio', texto: 'El servicio de salud vacuna en el colegio a quienes tengan la autorización firmada. Es voluntaria.',
+      autor: 'direccion', fecha: haceHoras(96), alcance: { tipo: 'todos' }, prioridad: 'info', accion: 'autorizar',
+      evento: { dia: diaRel(10), hora: '09:00', fin: '13:00', lugar: 'Enfermería' } },
+    { id: 'a7', titulo: 'Cambio de horario de Educación Física', texto: 'Desde la semana que viene, Educación Física de 3° A pasa a los martes de 10:00 a 11:00.',
+      autor: 'docente', fecha: haceHoras(140), alcance: { tipo: 'grupo', id: '3a' }, prioridad: 'info', accion: 'enterado', evento: null },
+    { id: 'a8', titulo: 'Acto de clausura', texto: 'Cerramos el año todos juntos. Los esperamos con las familias.',
+      autor: 'direccion', fecha: haceHoras(170), alcance: { tipo: 'todos' }, prioridad: 'info', accion: 'confirmar',
+      evento: { dia: diaRel(14), hora: '19:00', fin: '20:30', lugar: 'Gimnasio' } },
+    { id: 'a9', titulo: 'Día sin clases: jornada docente', texto: 'Ese día no hay clases en ningún nivel por la jornada de planificación docente.',
+      autor: 'direccion', fecha: haceHoras(200), alcance: { tipo: 'todos' }, prioridad: 'info', accion: null,
+      evento: { dia: diaRel(7), hora: null, fin: null, lugar: 'Todo el colegio' } },
+    { id: 'a10', titulo: 'Fiesta de cumpleaños del mes en Sala 5', texto: 'Festejamos a los cumpleañeros del mes. Pueden mandar algo para compartir.',
+      autor: 'direccion', fecha: haceHoras(36), alcance: { tipo: 'grupo', id: 's5' }, prioridad: 'info', accion: 'confirmar',
+      evento: { dia: diaRel(2), hora: '10:30', fin: '11:30', lugar: 'Sala 5' } },
+    { id: 'a11', titulo: 'Prueba escrita de 4° Año', texto: 'Matemática, temas de las unidades 4 y 5.',
+      autor: 'direccion', fecha: haceHoras(60), alcance: { tipo: 'grupo', id: '4s' }, prioridad: 'info', accion: null,
+      evento: { dia: diaRel(4), hora: '08:00', fin: '09:30', lugar: 'Aula de 4° Año' } },
+    { id: 'a12', titulo: 'Olvido de abrigos', texto: 'Quedaron varios abrigos sin nombre en Secundaria. Están en la portería hasta el viernes.',
+      autor: 'direccion', fecha: haceHoras(12), alcance: { tipo: 'nivel', id: 'sec' }, prioridad: 'info', accion: null, evento: null }
+  ];
+}
+
+// Lecturas y respuestas simuladas de las otras familias: más viejo el aviso, más gente lo leyó.
+export function lecturasIniciales(avisos, familias) {
+  const r = azarSemilla(11);
+  const lect = {};
+  for (const a of avisos) {
+    const edadH = (Date.now() - new Date(a.fecha)) / 3600e3;
+    const pLeer = Math.min(.96, .45 + edadH / 220);
+    const pResp = .82;
+    lect[a.id] = {};
+    for (const f of familias) {
+      if (f.id === 'f-pereira') continue; // la familia de prueba arranca sin leer: la interacción es tuya
+      if (!alcanzaFamilia(a, f)) continue;
+      if (r() < pLeer) {
+        const reg = { leido: new Date(Date.now() - r() * edadH * 3600e3).toISOString() };
+        if (a.accion && r() < pResp) reg.resp = (a.accion === 'enterado') ? 'si' : (r() < .86 ? 'si' : 'no');
+        lect[a.id][f.id] = reg;
+      }
+    }
+  }
+  // La familia de prueba ya leyó los avisos más viejos (para que no todo esté pendiente)
+  for (const id of ['a7', 'a8', 'a9']) lect[id]['f-pereira'] = { leido: haceHoras(100), ...(id === 'a7' ? { resp: 'si' } : {}) };
+  return lect;
+}
+
+export function grupoPorId(id) { return GRUPOS.find(g => g.id === id); }
+export function nivelPorId(id) { return NIVELES.find(n => n.id === id); }
+
+export function gruposDeAlcance(alc) {
+  if (alc.tipo === 'todos') return GRUPOS.map(g => g.id);
+  if (alc.tipo === 'nivel') return GRUPOS.filter(g => g.nivel === alc.id).map(g => g.id);
+  return [alc.id];
+}
+export function alcanzaFamilia(aviso, fam) {
+  const gs = gruposDeAlcance(aviso.alcance);
+  return fam.alumnos.some(a => gs.includes(a.grupo));
+}
+export function textoAlcance(alc) {
+  if (alc.tipo === 'todos') return 'Todo el colegio';
+  if (alc.tipo === 'nivel') return nivelPorId(alc.id).nombre;
+  return grupoPorId(alc.id).nombre;
+}
+
+// ---------- Cuotas ----------
+export const CUOTA = 14500;
+export function mesesCuota() {
+  const h = new Date();
+  const out = [];
+  for (let i = 3; i >= 0; i--) {
+    const d = new Date(h.getFullYear(), h.getMonth() - i, 1);
+    out.push({ id: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`, fecha: d, vence: new Date(d.getFullYear(), d.getMonth(), 10) });
+  }
+  return out;
+}
+export function pagosIniciales(familias) {
+  const r = azarSemilla(23);
+  const meses = mesesCuota();
+  const pagos = [];
+  let nro = 1041;
+  for (const f of familias) {
+    const montoFam = CUOTA * f.alumnos.length;
+    meses.forEach((m, i) => {
+      const ultimo = i === meses.length - 1;
+      let pagado;
+      if (f.id === 'f-pereira') pagado = !ultimo;
+      else pagado = ultimo ? r() < .55 : r() < .93;
+      const p = { id: `${f.id}-${m.id}`, familia: f.id, mes: m.id, monto: montoFam, estado: pagado ? 'pagado' : 'pendiente' };
+      if (pagado) {
+        const dia = Math.min(28, 1 + Math.floor(r() * 12));
+        p.pagadoEl = isoDia(new Date(m.fecha.getFullYear(), m.fecha.getMonth(), dia));
+        p.medio = ['Transferencia', 'Efectivo', 'Débito'][Math.floor(r() * 3)];
+        p.recibo = nro++;
+      }
+      pagos.push(p);
+    });
+  }
+  return { pagos, proximoRecibo: nro };
+}
