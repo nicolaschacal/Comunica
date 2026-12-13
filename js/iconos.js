@@ -36,5 +36,7 @@ export const ICONO = {
   documento: svg('<path d="M6 3h8l5 5v13H6z"/><path d="M14 3v5h5M9 13h7M9 17h5"/>', 'stroke-width="2.2"'),
   imagen: svg('<rect x="3.5" y="4.5" width="17" height="15" rx="3"/><circle cx="9" cy="10" r="1.8"/><path d="M4 17l5-4.5 4 3.5 3-2.5 4 3.5"/>', 'stroke-width="2.2"'),
   tarea: svg('<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8.5 12.2l2.6 2.6 4.6-5.2"/>', 'stroke-width="2.4"'),
+  estrella: svg('<path d="M12 3.8l2.5 5.1 5.6.8-4 3.9.9 5.6-5-2.6-5 2.6.9-5.6-4-3.9 5.6-.8z"/>', 'stroke-width="2.2" stroke-linejoin="round"'),
+  casa: svg('<path d="M4 10.5L12 4l8 6.5V19a1.5 1.5 0 0 1-1.5 1.5h-3.5v-6h-6v6H5.5A1.5 1.5 0 0 1 4 19z"/>', 'stroke-width="2.2"'),
   puerta: svg('<path d="M5 21V4.5A1.5 1.5 0 0 1 6.5 3h8A1.5 1.5 0 0 1 16 4.5V21M3 21h18M16 6h2.5A1.5 1.5 0 0 1 20 7.5V21"/><path d="M12.5 12.5v.01"/>', 'stroke-width="2.2"')
 };

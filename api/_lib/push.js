@@ -1,4 +1,4 @@
-// Notificaciones push de avisos (Web Push con claves VAPID). Mismo criterio que la app de referencia:
+// Notificaciones push (Web Push con claves VAPID): avisos, tareas, mensajes y retiros. Mismo criterio que la app de referencia:
 // una suscripción por teléfono en push_suscripciones, la que el servicio da por muerta se borra,
 // y, como promete el formulario de publicar, el informativo llega sin sonido y el urgente suena siempre.
 // Variables de Vercel (sin ellas no se envía nada y el resto sigue igual): VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT.
@@ -39,28 +39,79 @@ export async function avisarPerfiles(perfiles, m) {
   } catch (e) { console.error('push', e.message); return 0; }
 }
 
-// Quiénes reciben un aviso: las familias con algún hijo en los grupos alcanzados y la docente de esos grupos.
-// Nunca quien lo publicó.
+// Quiénes reciben un aviso: las familias con algún hijo en los grupos alcanzados (o solo las elegidas, si se eligieron)
+// y los docentes de esos grupos. Nunca quien lo publicó.
 export async function perfilesDeAviso(a) {
   const alc = a.alcance || {};
   const gs = alc.tipo === 'nivel' ? await sql()`SELECT id FROM grupos WHERE nivel_id = ${String(alc.id)}`
     : alc.tipo === 'grupo' ? [{ id: String(alc.id) }]
+    : alc.tipo === 'grupos' ? (Array.isArray(alc.ids) ? alc.ids : []).map(id => ({ id: String(id) }))
     : await sql()`SELECT id FROM grupos`;
   const ids = gs.map(g => g.id);
   if (!ids.length) return [];
+  const fams = Array.isArray(alc.familias) ? alc.familias.map(String) : null;
+  const autor = String((a.extra && a.extra.autorId) || a.autorId || a.autor);
   const filas = await sql()`
     SELECT p.id FROM perfiles p
-    WHERE p.id <> ${String(a.autor)}
-      AND ((p.rol = 'familia' AND p.familia_id IN (SELECT familia_id FROM alumnos WHERE grupo_id = ANY(${ids})))
+    WHERE p.id <> ${autor}
+      AND ((p.rol = 'familia' AND p.familia_id IN (SELECT familia_id FROM alumnos WHERE grupo_id = ANY(${ids}))
+            AND (${fams === null} OR p.familia_id = ANY(${fams || []})))
         OR (p.rol = 'docente' AND p.grupos && ${ids}::text[]))`;
   return filas.map(f => f.id);
 }
 
+const corto = t => { const c = String(t || '').replace(/\s+/g, ' ').trim(); return c.length > 140 ? c.slice(0, 137).trimEnd() + '…' : c; };
+const urgente = x => (x.prioridad || (x.extra && x.extra.prioridad)) === 'urgente';
+
 export function mensajeDeAviso(a) {
-  const cuerpo = String(a.texto || '').replace(/\s+/g, ' ').trim();
   return {
     titulo: (a.prioridad === 'urgente' ? 'Urgente: ' : '') + a.titulo,
-    cuerpo: cuerpo.length > 140 ? cuerpo.slice(0, 137).trimEnd() + '…' : cuerpo,
+    cuerpo: corto(a.texto),
     tag: 'aviso-' + a.id, url: '/?aviso=' + encodeURIComponent(a.id), urgente: a.prioridad === 'urgente'
   };
+}
+
+// Tarea: a cada familia ('f:<familia>') o persona del equipo ('u:<perfil>') que la tiene que hacer. Nunca a quien la pidió.
+export async function perfilesDeTarea(t) {
+  const para = Array.isArray(t.para) ? t.para : [];
+  const fams = para.filter(k => k.startsWith('f:')).map(k => k.slice(2));
+  const us = para.filter(k => k.startsWith('u:')).map(k => k.slice(2));
+  const filas = await sql()`SELECT id FROM perfiles WHERE id <> ${String(t.autor)} AND (id = ANY(${us}) OR (rol = 'familia' AND familia_id = ANY(${fams})))`;
+  return filas.map(f => f.id);
+}
+export function mensajeDeTarea(t) {
+  const u = urgente(t);
+  return { titulo: (u ? 'Urgente: ' : '') + 'Tarea: ' + t.titulo, cuerpo: corto(t.texto) || 'Tenés una tarea nueva.', tag: 'tarea-' + t.id, url: '/?tarea=' + encodeURIComponent(t.id), urgente: u };
+}
+
+// Mensaje: le llega al otro lado de la conversación. Si lo escribió el equipo, a la familia;
+// si lo escribió la familia, a quien la atiende (su docente, Dirección o Administración), como lo muestra la Bandeja.
+export async function perfilesDeConsulta(c, de) {
+  const ex = c.extra || {};
+  if (de === 'personal') {
+    const autor = String(ex.autorId || '');
+    const filas = await sql()`SELECT id FROM perfiles WHERE rol = 'familia' AND familia_id = ${String(c.familia)} AND id <> ${autor}`;
+    return filas.map(f => f.id);
+  }
+  if (c.destino === 'docente') {
+    const filas = await sql()`SELECT id FROM perfiles WHERE rol = 'docente' AND id = ${String(ex.docenteId || 'docente')} AND ${String(c.grupo || '')} = ANY(grupos)`;
+    return filas.map(f => f.id);
+  }
+  if (c.destino === 'direccion') return ['direccion'];
+  if (c.destino === 'administracion') return ['admin'];
+  return [];
+}
+export function mensajeDeConsulta(c, texto) {
+  const u = urgente(c);
+  return { titulo: (u ? 'Urgente: ' : '') + c.asunto, cuerpo: corto(texto), tag: 'mensaje-' + c.id, url: '/?mensaje=' + encodeURIComponent(c.id), urgente: u };
+}
+
+// Retiro: a la docente a cargo del grupo y a Dirección
+export async function perfilesDeRetiro(r) {
+  const filas = await sql()`SELECT p.id FROM perfiles p JOIN grupos g ON g.id = ${String(r.grupo)}
+    WHERE p.id = 'direccion' OR (p.rol = 'docente' AND p.nombre = g.docente AND g.id = ANY(p.grupos))`;
+  return filas.map(f => f.id);
+}
+export function mensajeDeRetiro(r) {
+  return { titulo: `Retiro: ${r.alumno}`, cuerpo: `${r.quien}${r.hora ? ', a las ' + r.hora : ''}.`, tag: 'retiro-' + r.id, url: '/?retiro=' + encodeURIComponent(r.id), urgente: false };
 }

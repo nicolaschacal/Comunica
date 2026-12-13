@@ -3,7 +3,7 @@
 // DELETE { endpoint } → la borra (se apagaron las notificaciones)
 import { endpoint, sql, ErrorHttp, texto } from './_lib/db.js';
 
-const PERFILES = ['docente', 'direccion', 'admin', 'familia'];
+const PERFILES = ['docente', 'ciencias', 'direccion', 'comunicacion', 'admin', 'familia'];
 
 export default endpoint(['GET', 'POST', 'DELETE'], async (req, c) => {
   if (req.method === 'GET') return { clave: process.env.VAPID_PUBLIC_KEY || null };

@@ -3,7 +3,7 @@
 // Si no hay conexión, se muestra la última copia guardada en el navegador.
 import { isoDia, construirFamilias, avisosIniciales, lecturasIniciales, pagosIniciales, consultasIniciales, tareasIniciales, retirosIniciales, USUARIOS, NIVELES, GRUPOS, alcanzaFamilia, gruposDeAlcance } from './datos.js';
 
-const CLAVE = 'enterado.cache.v1';
+const CLAVE = 'enterado.cache.v2';
 const CLAVE_SESION = 'enterado.sesion';
 const TOPE_ENVIO = 4e6; // el servidor acepta hasta ~4,5 MB por pedido
 let E = null;
@@ -66,6 +66,7 @@ export async function sincronizar() {
     sinConexion = false;
     if (enVuelo || cambios !== antes) return false;
     if (d.vacio) { sembrar(); return true; } // base nueva: se cargan los datos de ejemplo
+    if (d.completar && !completando) { completando = true; completar(d.estado).then(() => sincronizar()).then(c => { if (c) avisar('enterado:datos'); }); }
     if (E && igual(E, d.estado)) return false;
     E = d.estado;
     if (!E.rachas) E.rachas = {};
@@ -76,6 +77,31 @@ export async function sincronizar() {
     if (!E) { sembrarLocal(); return true; } // sin servidor ni copia: datos de ejemplo solo en este navegador
     return false;
   }
+}
+// Base con datos de antes de la versión 2: se suman los perfiles, familias y ejemplos nuevos, sin borrar ni pisar nada.
+// El mensaje de ejemplo de la cuota apunta a una cuota que esté pendiente en la base.
+let completando = false;
+function completar(base) {
+  const familias = construirFamilias();
+  const avisos = avisosIniciales();
+  const { pagos } = pagosIniciales(familias);
+  const consultas = consultasIniciales(familias);
+  const c12 = consultas.find(c => c.id === 'c12');
+  if (c12 && base && base.pagos) {
+    const pend = base.pagos.filter(p => p.familia === c12.familia && p.estado !== 'pagado').sort((a, b) => a.mes.localeCompare(b.mes));
+    const ya = base.pagos.find(p => p.familia === c12.familia && p.mes === c12.cobro);
+    if (ya && ya.estado === 'pagado') {
+      if (!pend.length) consultas.splice(consultas.indexOf(c12), 1);
+      else {
+        const p = pend[0], [y, m] = p.mes.split('-').map(Number);
+        const mes = new Date(y, m - 1, 1).toLocaleDateString('es-UY', { month: 'long' }).toLowerCase();
+        c12.cobro = p.mes; c12.asunto = `Cuota de ${mes}`;
+        c12.texto = `Hola. La cuota de ${mes} ($ ${p.monto.toLocaleString('es-UY')}) figura pendiente. Cuando la pagues, mandanos el comprobante por acá, como cualquier mensaje. Si tenés una duda, escribinos acá mismo.`;
+      }
+    }
+  }
+  const perfiles = USUARIOS.map(u => ({ id: u.id, rol: u.rol, nombre: u.nombre, cargo: u.cargo, grupos: u.grupos, familia: u.familia || null }));
+  return enviar('completar', { perfiles, estado: { familias, avisos, lecturas: lecturasIniciales(avisos, familias), pagos, consultas, tareas: tareasIniciales(familias), retiros: retirosIniciales(familias) } });
 }
 // Al abrir: si hay copia guardada se muestra ya y se actualiza por detrás (aviso 'enterado:datos' si cambió).
 export async function cargar() {
@@ -97,7 +123,7 @@ export function sembrar() {
   const perfiles = USUARIOS.map(u => ({ id: u.id, rol: u.rol, nombre: u.nombre, cargo: u.cargo, grupos: u.grupos, familia: u.familia || null }));
   return enviar('sembrar', { dia: isoDia(new Date()), niveles: NIVELES, grupos: GRUPOS, perfiles, estado: E });
 }
-export function reiniciar() { localStorage.removeItem(CLAVE_BIENVENIDA); return sembrar(); }
+export function reiniciar() { try { localStorage.removeItem(CLAVE_BIENVENIDA); } catch (e) { /* nada */ } return sembrar(); }
 
 // ---------- Racha: días seguidos con la Bandeja al día (la demo arranca con 3 días hasta ayer) ----------
 function rachaInicial() { const d = new Date(); d.setDate(d.getDate() - 1); return { n: 3, ultimo: isoDia(d) }; }
@@ -160,10 +186,31 @@ export function responder(avisoId, famId, resp) {
   enviar('responder', { aviso: avisoId, familia: famId, resp: resp || null, el: r.respEl || new Date().toISOString() });
 }
 
+// Agenda: la familia toma un turno libre (o cambia el suyo). Un turno tomado no se puede tomar dos veces
+export function turnosTomados(avisoId) {
+  const t = {};
+  for (const [f, r] of Object.entries(E.lecturas[avisoId] || {})) if (r.turno) t[r.turno] = f;
+  return t;
+}
+export function elegirTurno(avisoId, famId, hora) {
+  const t = turnosTomados(avisoId);
+  if (t[hora] && t[hora] !== famId) return false;
+  E.lecturas[avisoId] = E.lecturas[avisoId] || {};
+  const r = E.lecturas[avisoId][famId] || { leido: new Date().toISOString() };
+  r.resp = 'si'; r.turno = hora; r.respEl = new Date().toISOString();
+  E.lecturas[avisoId][famId] = r;
+  guardar();
+  enviar('responder', { aviso: avisoId, familia: famId, resp: 'si', turno: hora, el: r.respEl }).then(x => {
+    // Otra familia lo tomó un instante antes: se trae lo último para que se vea ocupado
+    if (x && x.ocupado) { delete r.turno; delete r.resp; guardar(); avisar('enterado:turno-ocupado'); sincronizar().then(c => { if (c) avisar('enterado:datos'); }); }
+  });
+  return true;
+}
+
 // Familias destinatarias de un aviso, opcionalmente limitado a ciertos grupos
 export function destinatarios(a, grupos = null) {
   const gs = gruposDeAlcance(a.alcance).filter(g => !grupos || grupos.includes(g));
-  return E.familias.filter(f => f.alumnos.some(al => gs.includes(al.grupo)));
+  return E.familias.filter(f => f.alumnos.some(al => gs.includes(al.grupo)) && (!a.alcance.familias || a.alcance.familias.includes(f.id)));
 }
 
 // Seguimiento de un aviso: cuántos leyeron y respondieron
@@ -181,8 +228,9 @@ export function seguimiento(a, grupos = null) {
   return { total: dest.length, leyeron, respondieron, si, no, faltan, pLeido: leyeron / total, pResp: respondieron / total };
 }
 
+let SEQ = 0; // ids únicos aunque se creen varios en el mismo milisegundo
 export function publicar(datos) {
-  const id = 'a' + Date.now().toString(36);
+  const id = 'a' + Date.now().toString(36) + (SEQ++).toString(36);
   const a = { id, fecha: new Date().toISOString(), ...datos };
   if (!cabe(a)) return null;
   E.avisos.push(a);
@@ -219,7 +267,7 @@ export function recordarPago(mes, n) { const el = new Date().toISOString(); E.re
 export const consulta = id => E.consultas.find(c => c.id === id);
 // El hilo en orden: el primer mensaje, las respuestas de cada lado y, si lo hubo, el "enterado" de la familia
 export function hilo(c) {
-  const l = [{ de: c.de, texto: c.texto, el: c.el, adjunto: c.adjunto || null }, ...(c.respuestas || [])];
+  const l = [{ de: c.de, texto: c.texto, el: c.el, adjunto: c.adjunto || null, adjuntos: c.adjuntos || null }, ...(c.respuestas || [])];
   if (c.enterado) l.push({ de: 'familia', enterado: true, el: c.enterado });
   return l.sort((a, b) => new Date(a.el) - new Date(b.el));
 }
@@ -230,14 +278,14 @@ export const movida = c => (c.cerrada ? c.cerrada.el : ultimo(c).el);
 export function consultasPara(u) {
   let l;
   if (u.rol === 'familia') l = E.consultas.filter(c => c.familia === u.familia);
-  else if (u.rol === 'docente') l = E.consultas.filter(c => c.destino === 'docente' && u.grupos.includes(c.grupo));
-  else if (u.rol === 'direccion') l = E.consultas.filter(c => c.destino === 'direccion');
+  else if (u.rol === 'docente') l = E.consultas.filter(c => c.destino === 'docente' && u.grupos.includes(c.grupo) && (c.docenteId || 'docente') === u.id);
+  else if (u.rol === 'direccion' && u.id === 'direccion') l = E.consultas.filter(c => c.destino === 'direccion');
   else if (u.rol === 'admin') l = E.consultas.filter(c => c.destino === 'administracion');
   else l = [];
   return l.sort((a, b) => new Date(movida(b)) - new Date(movida(a)));
 }
 export function nuevaConsulta(datos) {
-  const id = 'c' + Date.now().toString(36);
+  const id = 'c' + Date.now().toString(36) + (SEQ++).toString(36);
   const c = { id, el: new Date().toISOString(), respuestas: [], enterado: false, cerrada: null, visto: { [datos.de]: new Date().toISOString() }, avisoId: null, ...datos };
   if (!cabe(c)) return null;
   E.consultas.push(c);
@@ -259,6 +307,14 @@ export function responderConsulta(id, texto, lado, cerrar = false, adjunto = nul
   guardar();
   enviar('consultaResponder', { id, de: lado, texto, adjunto, el, cerrar: !!(cerrar && lado === 'personal') });
   return c;
+}
+// Recordar un mensaje que mandaste a varias familias (mismo lote): queda la fecha en cada conversación
+export function recordarMensaje(lote) {
+  const el = new Date().toISOString();
+  const cs = E.consultas.filter(c => (c.lote || c.id) === lote);
+  cs.forEach(c => { c.recordada = el; });
+  guardar();
+  enviar('consultaRecordar', { ids: cs.map(c => c.id), el });
 }
 export function enteradoConsulta(id) { const c = consulta(id); if (c && !resuelta(c) && !c.enterado) { c.enterado = new Date().toISOString(); (c.visto = c.visto || {}).familia = c.enterado; guardar(); enviar('consultaEnterado', { id, el: c.enterado }); } return c; }
 export function cerrarConsulta(id) { const c = consulta(id); if (c && !resuelta(c)) { c.cerrada = { el: new Date().toISOString() }; (c.visto = c.visto || {}).personal = c.cerrada.el; guardar(); enviar('consultaCerrar', { id, el: c.cerrada.el }); } return c; }
@@ -288,7 +344,7 @@ export function tareasPara(u) {
   return E.tareas.filter(t => t.para.includes(k) || t.autor === u.id);
 }
 export function nuevaTarea(datos) {
-  const id = 't' + Date.now().toString(36);
+  const id = 't' + Date.now().toString(36) + (SEQ++).toString(36);
   const t = { id, creada: new Date().toISOString(), hechas: {}, avisoId: null, vence: null, texto: '', ...datos };
   E.tareas.push(t);
   guardar();
@@ -309,13 +365,14 @@ export function retirosPara(u) {
   const hoy = isoDia(new Date());
   let l = E.retiros.filter(r => r.dia >= hoy);
   if (u.rol === 'familia') l = l.filter(r => r.familia === u.familia);
-  else if (u.rol === 'docente') l = l.filter(r => u.grupos.includes(r.grupo));
-  else if (u.rol !== 'direccion') l = [];
+  // El retiro le llega al docente a cargo del grupo (no a los de materias) y a Dirección
+  else if (u.rol === 'docente') l = l.filter(r => u.grupos.includes(r.grupo) && GRUPOS.find(g => g.id === r.grupo).docente === u.nombre);
+  else if (u.id !== 'direccion') l = []; // a Comunicación no le llegan retiros
   return l;
 }
 export const retiro = id => E.retiros.find(r => r.id === id);
 export function nuevoRetiro(datos) {
-  const id = 'r' + Date.now().toString(36);
+  const id = 'r' + Date.now().toString(36) + (SEQ++).toString(36);
   const r = { id, creada: new Date().toISOString(), visto: null, ...datos };
   E.retiros.push(r);
   guardar();

@@ -26,8 +26,12 @@ export const GRUPOS = [
 export const USUARIOS = [
   { id: 'docente', rol: 'docente', nombre: 'Laura Méndez', cargo: 'Maestra de 3° A', grupos: ['3a'], color: '#8B6CF6',
     desc: 'Publica en su aula y ve quién leyó y confirmó.' },
-  { id: 'direccion', rol: 'direccion', nombre: 'Andrés Rivas', cargo: 'Dirección y comunicación', grupos: GRUPOS.map(g => g.id), color: '#1E2140',
+  { id: 'ciencias', rol: 'docente', nombre: 'Martín Lagos', cargo: 'Ciencias en 3° A y 6° A', grupos: ['3a', '6a'], color: '#1FB59A',
+    desc: 'Da Ciencias en dos grupos y elige de cuál ver lo que mandó.' },
+  { id: 'direccion', rol: 'direccion', nombre: 'Andrés Rivas', cargo: 'Dirección', grupos: GRUPOS.map(g => g.id), color: '#1E2140',
     desc: 'Comunica a toda la institución, a un nivel o a un grupo, y sigue la lectura de todos.' },
+  { id: 'comunicacion', rol: 'direccion', etiqueta: 'Comunicación', nombre: 'Valeria Costa', cargo: 'Comunicación', grupos: GRUPOS.map(g => g.id), color: '#5B8DEF',
+    desc: 'Publica los avisos del colegio y recibe los pedidos del equipo.' },
   { id: 'admin', rol: 'admin', nombre: 'Carla Suárez', cargo: 'Administración', grupos: [], color: '#FF8A5B',
     desc: 'Registra pagos de cuotas, emite recibos y recuerda vencimientos.' },
   { id: 'familia', rol: 'familia', nombre: 'Familia Pereira', cargo: 'Mariana y Pablo Pereira', grupos: ['3a', 's5'], color: '#1FB59A', familia: 'f-pereira',
@@ -65,6 +69,11 @@ export function construirFamilias() {
       const nom = NOMBRES[Math.floor(r() * NOMBRES.length)];
       familias.push({ id: 'f' + (++k), nombre: 'Familia ' + ap, alumnos: [{ nombre: nom, grupo: g.id }] });
     }
+  }
+  // 3° A con un grupo real de 30 familias, para ver cómo se elige a quién escribir
+  const r2 = azarSemilla(11);
+  for (let i = 0; familias.filter(f => f.alumnos.some(a => a.grupo === '3a')).length < 30; i++) {
+    familias.push({ id: 'f3a-' + (i + 1), nombre: 'Familia ' + APELLIDOS[30 + i], alumnos: [{ nombre: NOMBRES[Math.floor(r2() * NOMBRES.length)], grupo: '3a' }] });
   }
   return familias;
 }
@@ -111,7 +120,7 @@ export function avisosIniciales() {
       autor: 'direccion', fecha: haceHoras(52), alcance: { tipo: 'nivel', id: 'ini' }, prioridad: 'info', accion: 'confirmar',
       evento: { dia: diaHabil(6), hora: '10:00', fin: '11:30', lugar: 'Patio central' } },
     { id: 'a5', titulo: 'Traer materiales reciclables', texto: 'Para el proyecto de arte, cada niño trae dos envases limpios (botellas, cajas o rollos de cartón).',
-      autor: 'docente', fecha: haceHoras(70), alcance: { tipo: 'grupo', id: '3a' }, prioridad: 'info', accion: null,
+      autor: 'docente', fecha: haceHoras(70), alcance: { tipo: 'grupo', id: '3a' }, prioridad: 'info', accion: 'enterado',
       evento: { dia: diaHabil(1), hora: '08:00', fin: null, lugar: 'Aula de 3° A' },
       adjuntos: [{ tipo: 'imagen', nombre: 'Qué traer.svg', url: IMG_RECICLABLES }] },
     { id: 'a6', titulo: 'Vacunación antigripal en el colegio', texto: 'El servicio de salud vacuna en el colegio a quienes tengan la autorización firmada. Es voluntaria.',
@@ -120,23 +129,55 @@ export function avisosIniciales() {
     { id: 'a7', titulo: 'Cambio de horario de Educación Física', texto: 'Desde la semana que viene, Educación Física de 3° A pasa a los martes de 10:00 a 11:00.',
       autor: 'docente', fecha: haceHoras(140), alcance: { tipo: 'grupo', id: '3a' }, prioridad: 'info', accion: 'enterado', evento: null },
     { id: 'a8', titulo: 'Acto de clausura', texto: 'Cerramos el año todos juntos. Los esperamos con las familias.',
-      autor: 'direccion', fecha: haceHoras(170), alcance: { tipo: 'todos' }, prioridad: 'info', accion: 'confirmar',
+      autor: 'direccion', fecha: haceHoras(170), alcance: { tipo: 'todos' }, prioridad: 'info', accion: 'confirmar', destacado: true,
       evento: { dia: diaHabil(9), hora: '19:00', fin: '20:30', lugar: 'Gimnasio' } },
     { id: 'a9', titulo: 'Día sin clases: jornada docente', texto: 'Ese día no hay clases en ningún nivel por la jornada de planificación docente.',
-      autor: 'direccion', fecha: haceHoras(200), alcance: { tipo: 'todos' }, prioridad: 'info', accion: null,
+      autor: 'direccion', fecha: haceHoras(200), alcance: { tipo: 'todos' }, prioridad: 'info', accion: 'enterado',
       evento: { dia: diaHabil(5), hora: null, fin: null, lugar: 'Todo el colegio' } },
     { id: 'a10', titulo: 'Fiesta de cumpleaños del mes en Sala 5', texto: 'Festejamos a los cumpleañeros del mes. Pueden mandar algo para compartir.',
       autor: 'direccion', fecha: haceHoras(36), alcance: { tipo: 'grupo', id: 's5' }, prioridad: 'info', accion: 'confirmar',
       evento: { dia: diaHabil(3), hora: '10:30', fin: '11:30', lugar: 'Sala 5' } },
     { id: 'a11', titulo: 'Prueba escrita de 4° Año', texto: 'Matemática, temas de las unidades 4 y 5.',
-      autor: 'direccion', fecha: haceHoras(60), alcance: { tipo: 'grupo', id: '4s' }, prioridad: 'info', accion: null,
+      autor: 'direccion', fecha: haceHoras(60), alcance: { tipo: 'grupo', id: '4s' }, prioridad: 'info', accion: 'enterado',
       evento: { dia: diaHabil(3), hora: '08:00', fin: '09:30', lugar: 'Aula de 4° Año' } },
+    { id: 'a13', titulo: 'Feria de ciencias: elegir el proyecto', texto: 'Cada equipo elige su proyecto para la feria. Lo vemos en clase el jueves.',
+      autor: 'docente', autorId: 'ciencias', fecha: haceHoras(28), alcance: { tipo: 'grupo', id: '6a' }, prioridad: 'info', accion: 'enterado', evento: null },
+    { id: 'a14', titulo: 'Traer una lupa para Ciencias', texto: 'El martes observamos hojas e insectos en el patio. Si tienen una lupa en casa, que la traigan con nombre.',
+      autor: 'docente', autorId: 'ciencias', fecha: haceHoras(50), alcance: { tipo: 'grupo', id: '3a' }, prioridad: 'info', accion: 'enterado',
+      evento: { dia: diaHabil(2), hora: '10:00', fin: null, lugar: 'Patio' } },
+    { id: 'a15', titulo: 'Visita al laboratorio de la UTU', texto: 'Visitamos el laboratorio de química. Salimos 13:30 y volvemos 16:00. Necesitamos la autorización de cada familia.',
+      autor: 'docente', autorId: 'ciencias', fecha: haceHoras(220), alcance: { tipo: 'grupo', id: '6a' }, prioridad: 'info', accion: 'autorizar',
+      evento: { dia: diaHabil(8), hora: '13:30', fin: '16:00', lugar: 'UTU' } },
     { id: 'a12', titulo: 'Olvido de abrigos', texto: 'Quedaron varios abrigos sin nombre en Secundaria. Están en la portería hasta el fin de semana.',
-      autor: 'direccion', fecha: haceHoras(12), alcance: { tipo: 'nivel', id: 'sec' }, prioridad: 'info', accion: null, evento: null }
+      autor: 'direccion', fecha: haceHoras(12), alcance: { tipo: 'nivel', id: 'sec' }, prioridad: 'info', accion: 'enterado', evento: null },
+    { id: 'a-acomp', titulo: 'Reunión de acompañamiento', texto: 'Cada familia tiene 15 minutos con la maestra para conversar sobre cómo va el año. Elijan su horario. Si ninguno les sirve, escríbanme.',
+      autor: 'docente', fecha: haceHoras(4), alcance: { tipo: 'grupo', id: '3a' }, prioridad: 'info', accion: 'agendar', destacado: true,
+      agenda: { min: 15, dias: [{ dia: diaHabil(3), desde: '17:00', hasta: '19:00' }, { dia: diaHabil(4), desde: '17:00', hasta: '19:00' }, { dia: diaHabil(5), desde: '08:00', hasta: '10:00' }] },
+      evento: { dia: diaHabil(3), hora: '17:00', fin: '19:00', lugar: 'Aula de 3° A' } },
+    { id: 'a-acomp5', titulo: 'Reunión de acompañamiento', texto: 'Cada familia tiene 10 minutos con la maestra de Sala 5. Elijan su horario.',
+      autor: 'direccion', fecha: haceHoras(3), alcance: { tipo: 'grupo', id: 's5' }, prioridad: 'info', accion: 'agendar', destacado: true,
+      agenda: { min: 10, dias: [{ dia: diaHabil(4), desde: '08:00', hasta: '09:30' }, { dia: diaHabil(6), desde: '13:00', hasta: '14:00' }] },
+      evento: { dia: diaHabil(4), hora: '08:00', fin: '09:30', lugar: 'Salón de Inicial' } },
   ];
 }
 
 // Lecturas y respuestas simuladas de las otras familias: más viejo el aviso, más gente lo leyó.
+// Agenda: los turnos salen solos de cada día (desde, hasta) y la duración, la misma para todos los días.
+// Cada turno es "AAAA-MM-DD HH:MM" (ej. 17:00 a 19:00 cada 15 min = 8 turnos por día)
+export function diasAgenda(a) {
+  if (!a || !a.agenda) return [];
+  if (a.agenda.dias && a.agenda.dias.length) return a.agenda.dias;
+  return a.evento && a.evento.hora && a.evento.fin ? [{ dia: a.evento.dia, desde: a.evento.hora, hasta: a.evento.fin }] : [];
+}
+export function turnosDe(a) {
+  const aMin = h => { const [x, y] = (h || '0:0').split(':').map(Number); return x * 60 + y; };
+  const l = [], paso = +(a && a.agenda && a.agenda.min) || 15;
+  for (const d of diasAgenda(a)) {
+    if (!d.dia || !d.desde || !d.hasta) continue;
+    for (let t = aMin(d.desde); t + paso <= aMin(d.hasta); t += paso) l.push(d.dia + ' ' + String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0'));
+  }
+  return l;
+}
 export function lecturasIniciales(avisos, familias) {
   const r = azarSemilla(11);
   const lect = {};
@@ -145,12 +186,14 @@ export function lecturasIniciales(avisos, familias) {
     const pLeer = Math.min(.96, .45 + edadH / 220);
     const pResp = .82;
     lect[a.id] = {};
+    const libres = turnosDe(a);
     for (const f of familias) {
       if (f.id === 'f-pereira') continue; // la familia de prueba arranca sin leer: la interacción es tuya
       if (!alcanzaFamilia(a, f)) continue;
       if (r() < pLeer) {
         const reg = { leido: new Date(Date.now() - r() * edadH * 3600e3).toISOString() };
-        if (a.accion && r() < pResp) reg.resp = (a.accion === 'enterado') ? 'si' : (r() < .86 ? 'si' : 'no');
+        if (a.accion === 'agendar') { if (r() < pResp && libres.length > 3) { reg.resp = 'si'; reg.turno = libres.shift(); } }
+        else if (a.accion && r() < pResp) reg.resp = (a.accion === 'enterado') ? 'si' : (r() < .86 ? 'si' : 'no');
         lect[a.id][f.id] = reg;
       }
     }
@@ -166,15 +209,19 @@ export function nivelPorId(id) { return NIVELES.find(n => n.id === id); }
 export function gruposDeAlcance(alc) {
   if (alc.tipo === 'todos') return GRUPOS.map(g => g.id);
   if (alc.tipo === 'nivel') return GRUPOS.filter(g => g.nivel === alc.id).map(g => g.id);
+  if (alc.tipo === 'grupos') return alc.ids.slice();
   return [alc.id];
 }
 export function alcanzaFamilia(aviso, fam) {
   const gs = gruposDeAlcance(aviso.alcance);
+  if (aviso.alcance.familias && !aviso.alcance.familias.includes(fam.id)) return false;
   return fam.alumnos.some(a => gs.includes(a.grupo));
 }
 export function textoAlcance(alc) {
+  if (alc.familias && alc.tipo !== 'grupo') return `${alc.familias.length} ${alc.familias.length === 1 ? 'familia' : 'familias'}`;
   if (alc.tipo === 'todos') return 'Todo el colegio';
   if (alc.tipo === 'nivel') return nivelPorId(alc.id).nombre;
+  if (alc.familias) return `${alc.familias.length} ${alc.familias.length === 1 ? 'familia' : 'familias'} de ${grupoPorId(alc.id).nombre}`;
   return grupoPorId(alc.id).nombre;
 }
 
@@ -199,7 +246,7 @@ export function pagosIniciales(familias) {
     meses.forEach((m, i) => {
       const ultimo = i === meses.length - 1;
       let pagado;
-      if (f.id === 'f-pereira') pagado = !ultimo;
+      if (f.id === 'f-pereira') pagado = i < meses.length - 2; // noviembre y diciembre pendientes: el ejemplo del trámite de la cuota
       else pagado = ultimo ? r() < .55 : r() < .93;
       const p = { id: `${f.id}-${m.id}`, familia: f.id, mes: m.id, monto: montoFam, estado: pagado ? 'pagado' : 'pendiente' };
       if (pagado) {
@@ -223,7 +270,14 @@ export function consultasIniciales(familias) {
   const [f3a1, f3a2, f3a3] = del('3a');
   const [fs5] = del('s5');
   const fsec = del('4s')[0];
+  const nov = mesesCuota().slice(-2)[0];
+  const novTxt = nov.fecha.toLocaleDateString('es-UY', { month: 'long' }).toLowerCase();
+  const novMonto = '$ ' + (CUOTA * familias.find(f => f.id === 'f-pereira').alumnos.length).toLocaleString('es-UY');
   return [
+    // Trámite: Administración le pide a la familia la cuota de noviembre. Se cierra solo cuando el pago queda confirmado.
+    { id: 'c12', de: 'personal', familia: 'f-pereira', grupo: '3a', destino: 'administracion', avisoId: null, tema: 'pago', cobro: nov.id,
+      asunto: `Cuota de ${novTxt}`, texto: `Hola. La cuota de ${novTxt} (${novMonto}) figura pendiente. Cuando la pagues, mandanos el comprobante por acá, como cualquier mensaje. Si tenés una duda, escribinos acá mismo.`,
+      el: h(1), respuestas: [], enterado: false, cerrada: null, visto: {} },
     { id: 'c1', de: 'personal', familia: 'f-pereira', grupo: '3a', destino: 'docente', avisoId: null, tema: 'clase',
       asunto: 'Sofía dejó la carpeta de Lengua', texto: 'Hola. Sofía se olvidó la carpeta de Lengua en el aula. La tengo guardada; si la necesitan para el fin de semana, pueden pasar a buscarla a la salida.',
       el: h(3), respuestas: [], enterado: false, cerrada: null, visto: {} },
@@ -278,16 +332,19 @@ export function constancia(tipo, alumno, grupo, fecha = new Date()) {
 export function tareasIniciales(familias) {
   const h = n => new Date(Date.now() - n * 3600e3).toISOString();
   const del3a = familias.filter(f => f.alumnos.some(a => a.grupo === '3a'));
+  const fs6 = familias.filter(f => f.alumnos.some(a => a.grupo === '6a'));
   const cuatro = ['f-pereira', ...del3a.filter(f => f.id !== 'f-pereira').slice(0, 3).map(f => f.id)];
   return [
-    { id: 't1', autor: 'docente', titulo: 'Traer la merienda compartida', texto: 'Para la salida al museo: jugo y galletitas para compartir entre todos.', avisoId: 'a2', vence: diaHabil(2),
+    { id: 't1', autor: 'docente', titulo: 'Entregar la autorización firmada e impresa', texto: 'Para la salida al museo: además de autorizar en la app, mandá la autorización impresa y firmada con tu hijo o hija.', avisoId: 'a2', vence: diaHabil(2),
       para: cuatro.map(id => 'f:' + id), hechas: { ['f:' + cuatro[2]]: h(10) }, creada: h(18) },
     { id: 't2', autor: 'direccion', titulo: 'Mandar la lista de autorizaciones de la salida', texto: 'Con las familias que ya autorizaron y las que faltan, así coordinamos el ómnibus.', avisoId: 'a2', vence: diaHabil(1),
       para: ['u:docente'], hechas: {}, creada: h(8) },
     { id: 't3', autor: 'direccion', titulo: 'Tener los recibos al día para la reunión de padres', texto: '', avisoId: 'a3', vence: diaHabil(3),
       para: ['u:admin'], hechas: {}, creada: h(26) },
     { id: 't4', autor: 'docente', titulo: 'Reservar el ómnibus para la salida al museo', texto: 'Somos 26 con las dos acompañantes.', avisoId: 'a2', vence: diaHabil(1),
-      para: ['u:direccion'], hechas: { 'u:direccion': h(15) }, creada: h(19) }
+      para: ['u:direccion'], hechas: { 'u:direccion': h(15) }, creada: h(19) },
+    { id: 't5', autor: 'ciencias', titulo: 'Traer el cuaderno de laboratorio firmado', texto: 'Con la firma de un adulto en la primera hoja.', avisoId: null, vence: diaHabil(3),
+      para: fs6.map(f => 'f:' + f.id), hechas: Object.fromEntries(fs6.slice(0, 3).map(f => ['f:' + f.id, h(20)])), creada: h(30) }
   ];
 }
 

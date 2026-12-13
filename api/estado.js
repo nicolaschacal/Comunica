@@ -6,34 +6,38 @@ export async function leerEstado() {
   const q = sql();
   const [meta] = await q`SELECT valor FROM meta WHERE clave = 'sembrado'`;
   if (!meta) return null;
-  const [familias, avisos, lecturas, pagos, recordatorios, consultas, mensajes, tareas, hechas, retiros, rachas] = await q.transaction([
+  const [familias, avisos, lecturas, pagos, recordatorios, consultas, mensajes, tareas, hechas, retiros, rachas, v2] = await q.transaction([
     q`SELECT f.id, f.nombre, COALESCE(json_agg(json_build_object('nombre', a.nombre, 'grupo', a.grupo_id) ORDER BY a.orden, a.id)
         FILTER (WHERE a.id IS NOT NULL), '[]') AS alumnos
       FROM familias f LEFT JOIN alumnos a ON a.familia_id = f.id GROUP BY f.id ORDER BY f.orden`,
-    q`SELECT id, fecha, autor, titulo, texto, alcance, prioridad, accion, evento, adjuntos FROM avisos ORDER BY fecha`,
-    q`SELECT aviso_id, familia_id, leido, resp, resp_el FROM lecturas`,
+    q`SELECT id, fecha, autor, titulo, texto, alcance, prioridad, accion, evento, adjuntos, extra FROM avisos ORDER BY fecha`,
+    q`SELECT aviso_id, familia_id, leido, resp, resp_el, extra FROM lecturas`,
     q`SELECT id, familia_id, mes, monto, estado, pagado_el::text AS pagado_el, medio, recibo FROM pagos ORDER BY familia_id, mes`,
     q`SELECT clave, el, n FROM recordatorios`,
-    q`SELECT id, de, familia_id, grupo_id, destino, aviso_id, tema, doc, asunto, texto, adjunto, el, enterado, cerrada, visto FROM consultas ORDER BY el`,
+    q`SELECT id, de, familia_id, grupo_id, destino, aviso_id, tema, doc, asunto, texto, adjunto, el, enterado, cerrada, visto, extra FROM consultas ORDER BY el`,
     q`SELECT consulta_id, de, texto, adjunto, el FROM consulta_mensajes ORDER BY el, id`,
-    q`SELECT id, autor, titulo, texto, aviso_id, vence::text AS vence, para, creada, recordada FROM tareas ORDER BY creada`,
+    q`SELECT id, autor, titulo, texto, aviso_id, vence::text AS vence, para, creada, recordada, extra FROM tareas ORDER BY creada`,
     q`SELECT tarea_id, clave, el FROM tarea_hechas`,
-    q`SELECT id, familia_id, alumno, grupo_id, dia::text AS dia, hora, quien, nota, creada, visto_el, visto_quien FROM retiros ORDER BY creada`,
-    q`SELECT perfil_id, n, ultimo::text AS ultimo FROM rachas`
+    q`SELECT id, familia_id, alumno, grupo_id, dia::text AS dia, hora, quien, nota, creada, visto_el, visto_quien, extra FROM retiros ORDER BY creada`,
+    q`SELECT perfil_id, n, ultimo::text AS ultimo FROM rachas`,
+    q`SELECT 1 FROM meta WHERE clave = 'datos-v2'`
   ], { readOnly: true });
   const iso = d => (d ? new Date(d).toISOString() : null);
+  // Los campos nuevos viven en 'extra': se suman al objeto sin pisar las columnas
+  const con = (o, x) => (x && Object.keys(x).length ? { ...x, ...o } : o);
 
   const E = { version: 7, familias: familias.map(f => ({ id: f.id, nombre: f.nombre, alumnos: f.alumnos })) };
   E.avisos = avisos.map(a => {
     const o = { id: a.id, titulo: a.titulo, texto: a.texto, autor: a.autor, fecha: iso(a.fecha), alcance: a.alcance, prioridad: a.prioridad, accion: a.accion, evento: a.evento };
     if (a.adjuntos && a.adjuntos.length) o.adjuntos = a.adjuntos;
-    return o;
+    return con(o, a.extra);
   });
   E.lecturas = {};
   for (const a of avisos) E.lecturas[a.id] = {};
   for (const l of lecturas) {
     const r = { leido: iso(l.leido) };
     if (l.resp) { r.resp = l.resp; if (l.resp_el) r.respEl = iso(l.resp_el); }
+    if (l.extra && l.extra.turno) r.turno = l.extra.turno;
     (E.lecturas[l.aviso_id] ||= {})[l.familia_id] = r;
   }
   E.pagos = pagos.map(p => {
@@ -56,23 +60,27 @@ export async function leerEstado() {
       cerrada: c.cerrada ? { el: iso(c.cerrada) } : null, visto: c.visto || {} };
     if (c.doc) o.doc = c.doc;
     if (c.adjunto) o.adjunto = c.adjunto;
-    return o;
+    return con(o, c.extra);
   });
   const porTarea = {};
   for (const h of hechas) (porTarea[h.tarea_id] ||= {})[h.clave] = iso(h.el);
   E.tareas = tareas.map(t => {
     const o = { id: t.id, autor: t.autor, titulo: t.titulo, texto: t.texto, avisoId: t.aviso_id, vence: t.vence, para: t.para, hechas: porTarea[t.id] || {}, creada: iso(t.creada) };
     if (t.recordada) o.recordada = iso(t.recordada);
-    return o;
+    return con(o, t.extra);
   });
-  E.retiros = retiros.map(r => ({ id: r.id, familia: r.familia_id, alumno: r.alumno, grupo: r.grupo_id, dia: r.dia, hora: r.hora, quien: r.quien,
-    nota: r.nota, creada: iso(r.creada), visto: r.visto_el ? { el: iso(r.visto_el), quien: r.visto_quien } : null }));
+  E.retiros = retiros.map(r => con({ id: r.id, familia: r.familia_id, alumno: r.alumno, grupo: r.grupo_id, dia: r.dia, hora: r.hora, quien: r.quien,
+    nota: r.nota, creada: iso(r.creada), visto: r.visto_el ? { el: iso(r.visto_el), quien: r.visto_quien } : null }, r.extra));
   E.rachas = {};
   for (const r of rachas) E.rachas[r.perfil_id] = { n: r.n, ultimo: r.ultimo };
+  // Base con datos de antes de la versión 2: la app suma lo que falta (perfiles, familias y ejemplos nuevos) sin borrar nada
+  if (!v2.length) E.completar = true;
   return E;
 }
 
 export default endpoint(['GET'], async () => {
   const E = await leerEstado();
-  return E ? { estado: E } : { vacio: true };
+  if (!E) return { vacio: true };
+  const { completar, ...estado } = E;
+  return completar ? { estado, completar: true } : { estado };
 });

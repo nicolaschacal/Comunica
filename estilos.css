@@ -334,6 +334,11 @@ button:focus-visible { outline: 3px solid var(--R); outline-offset: 2px; }
 .campo input:focus, .campo textarea:focus, .campo select:focus { box-shadow: inset 0 0 0 2px var(--R); }
 .campo textarea { min-height: 96px; resize: vertical; line-height: 1.4; }
 .fila-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+/* iOS le da a los campos de fecha y hora un ancho mínimo propio y los saca del margen: que respeten el ancho del campo */
+.campo { min-width: 0; }
+.fila-2 > * { min-width: 0; }
+.campo input[type="date"], .campo input[type="time"] { -webkit-appearance: none; appearance: none; display: block; min-width: 0; max-width: 100%; min-height: 46px; text-align: left; }
+.campo input::-webkit-date-and-time-value { text-align: left; }
 .opciones { display: flex; flex-wrap: wrap; gap: 6px; }
 .opcion { border: 0; height: 38px; padding: 0 12px; border-radius: 12px; background: var(--niebla); font-weight: 800; font-size: 14px; color: var(--gris); display: inline-flex; align-items: center; gap: 6px; transition: transform .38s var(--resorte); }
 .opcion svg { width: 16px; height: 16px; }
@@ -350,6 +355,12 @@ button:focus-visible { outline: 3px solid var(--R); outline-offset: 2px; }
 .boton-publicar { position: absolute; right: 18px; bottom: calc(var(--nav-h) + 14px); z-index: 15; height: 54px; border: 0; border-radius: 18px; padding: 0 20px 0 16px; display: flex; align-items: center; gap: 8px; background: var(--cta); color: var(--tinta); box-shadow: inset 0 -4px 0 var(--cta-labio); font-size: 16px; font-weight: 900; transition: transform .38s var(--resorte); animation: pop .45s var(--resorte) both; }
 .boton-publicar svg { width: 22px; height: 22px; }
 .boton-publicar:active { transform: translate3d(0,3px,0) scale(.96); transition-duration: .06s; }
+.boton-publicar.ancho { position: static; flex-shrink: 0; width: 100%; justify-content: center; padding: 0 20px; } /* pie fijo de la pantalla: la lista termina antes, nada pasa por detrás */
+/* Barras fijas de las hojas: blancas y pegadas al borde real, sin hueco por donde se vea la lista */
+.modal:has(.barra-arriba) { padding-top: 0; } .modal:has(.barra-arriba) .hoja-asa { margin-top: 10px; }
+.modal:has(.barra-abajo) { padding-bottom: 0; }
+.barra-arriba { position: sticky; top: 0; z-index: 2; background: var(--papel); margin: -14px -22px 0; padding: 14px 22px 10px; display: flex; flex-direction: column; gap: 12px; }
+.barra-abajo { position: sticky; bottom: 0; z-index: 2; background: var(--papel); margin: 0 -22px; padding: 12px 22px calc(var(--seguro-aba) + 18px); }
 
 /* ---------- Pagos y recibos ---------- */
 .pago-fila { display: flex; align-items: center; gap: 12px; width: 100%; border: 0; text-align: left; font: inherit; color: inherit; background: var(--niebla); border-radius: 18px; padding: 10px 12px; transition: transform .38s var(--resorte); }
@@ -543,6 +554,10 @@ input, textarea, select { -webkit-user-select: text; user-select: text; font-fam
 .tk-brillo { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(110deg, transparent 35%, rgba(255,255,255,.55) 50%, transparent 65%); transform: translateX(-100%); animation: eval-brillo 3.6s ease-in-out infinite 1s; }
 @keyframes eval-brillo { 0%, 55% { transform: translateX(-100%); } 80%, 100% { transform: translateX(100%); } }
 @media (prefers-reduced-motion: reduce) { .tk-brillo { display: none; } .cal-ticket { animation: none; } }
+/* Aviso destacado en el Inicio: la misma tarjeta, más formal (sin muescas, sin brillo, sin inclinar) */
+.cal-ticket.destacado { margin: 6px 0 0; cursor: pointer; }
+.cal-ticket.destacado::before, .cal-ticket.destacado::after { display: none; }
+.cal-ticket.destacado .tk-x2 { transform: none; border: 0; font-family: inherit; position: relative; z-index: 1; }
 
 /* ---------- Pantalla de un día ---------- */
 .dia-pantalla .desplaza { gap: 8px; }
@@ -589,3 +604,52 @@ input, textarea, select { -webkit-user-select: text; user-select: text; font-fam
 .cc-msj p { margin: 0; font-size: 15px; font-weight: 700; line-height: 1.4; color: var(--tinta); }
 .cc-respuesta[hidden] { display: none; }
 .rk-fila .mini-boton.sec { background: var(--papel); }
+/* ---------- Inicio (maqueta) ---------- */
+.inicio .desplaza { gap: 10px; padding-top: 2px; }
+.inicio .seccion { margin-top: 10px; }
+.inicio .seccion .ver-todos { padding: 0; text-transform: none; letter-spacing: .02em; }
+.cal.semana { padding: 2px 0 0; gap: 6px; }
+.inicio-hoy { margin: 0 2px; font-size: 13px; }
+
+/* ---------- Conversación de una consulta o trámite (maqueta) ---------- */
+.cc-det { gap: 14px; }
+.cc-hilo { display: flex; flex-direction: column; gap: 6px; }
+.cc-dia { margin: 6px 0 0; text-align: center; font-size: 12px; font-weight: 900; letter-spacing: .1em; text-transform: uppercase; color: var(--gris); }
+.cc-nota { margin: 2px 0; text-align: center; font-size: 13px; font-weight: 800; color: var(--gris); }
+.cc-b { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; max-width: 86%; }
+.cc-b.mio { align-self: flex-end; align-items: flex-end; }
+.cc-quien { margin-top: 4px; padding: 0 6px; font-size: 12px; font-weight: 900; color: var(--gris); }
+.cc-globo { background: var(--niebla); border-radius: 18px; padding: 10px 14px; display: flex; flex-direction: column; gap: 8px; }
+.cc-b.mio .cc-globo { background: #EFEBFE; }
+.cc-globo p { margin: 0; font-size: 15px; font-weight: 700; line-height: 1.4; color: var(--tinta); white-space: pre-line; }
+.cc-globo time { align-self: flex-end; margin-top: -4px; font-size: 11px; font-weight: 800; color: var(--gris); }
+.cc-escribir { display: flex; align-items: flex-end; gap: 6px; }
+.cc-escribir textarea { flex: 1; min-width: 0; min-height: 44px; max-height: 120px; resize: none; font: inherit; font-size: 16px; font-weight: 700; line-height: 1.35; color: var(--tinta); border: 0; border-radius: 14px; padding: 11px 14px; background: var(--niebla); outline: none; }
+.cc-escribir textarea:focus { box-shadow: inset 0 0 0 2px var(--R); }
+.cc-clip { cursor: pointer; }
+.cc-enviar { width: 44px; height: 44px; border: 0; border-radius: 14px; background: var(--tinta); color: #FFF; display: flex; align-items: center; justify-content: center; flex-shrink: 0; transition: transform .38s var(--resorte); }
+.cc-enviar:active { transform: scale(.9); transition-duration: .06s; }
+.cc-enviar svg { width: 20px; height: 20px; }
+.cc-acciones { display: flex; justify-content: center; }
+
+/* Buscador tipo Gmail: la barra sola; al tocarla, los filtros en una sola fila que entra en el ancho */
+.busca { display: flex; flex-direction: column; gap: 8px; flex-shrink: 0; }
+.filtros-fila { display: flex; gap: 6px; }
+.filtros-fila[hidden] { display: none; }
+.filtros-fila .pildora { flex: 1 1 0; min-width: 0; padding: 0 4px; overflow: hidden; text-overflow: ellipsis; }
+/* Adjuntar en Mensaje: una fila del mismo ancho y estilo que los campos (Asunto, cuerpo) */
+.campo-adj { font: inherit; font-size: 16px; font-weight: 700; color: var(--gris-2); border: 0; border-radius: 14px; padding: 12px 14px; background: var(--niebla); width: 100%; display: flex; align-items: center; gap: 8px; text-align: left; cursor: pointer; }
+.campo-adj svg { width: 20px; height: 20px; flex-shrink: 0; }
+.campo-adj[aria-expanded="true"] { box-shadow: inset 0 0 0 2px var(--R); color: var(--tinta); }
+
+/* Quitar (un día de la Agenda, un adjunto, lo vinculado): el botón de ícono de siempre, chico y gris, al final de la fila */
+.boton-icono.quitar { width: 28px; height: 28px; margin: -4px -6px -4px 0; }
+.boton-icono.quitar svg { width: 14px; height: 14px; }
+
+/* Varios destacados: pasan de a uno (deslizar o solos cada 6 s), con los puntitos de HUMAIA debajo */
+.dest-carrusel { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; margin: 6px 0 -14px; padding: 0 0 14px; gap: 12px; flex-shrink: 0; }
+.dest-carrusel::-webkit-scrollbar { display: none; }
+.dest-carrusel .cal-ticket.destacado { flex: 0 0 100%; margin: 0; scroll-snap-align: start; scroll-snap-stop: always; }
+.dest-puntos { display: flex; justify-content: center; margin-top: -4px; flex-shrink: 0; }
+.dest-puntos .mapa-punto { height: 20px; }
+.dest-puntos .mapa-gusano { top: 6px; }

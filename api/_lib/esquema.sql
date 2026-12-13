@@ -138,3 +138,13 @@ CREATE INDEX IF NOT EXISTS push_suscripciones_perfil ON push_suscripciones (perf
 
 -- Datos generales (versión de los datos, cuándo se sembró)
 CREATE TABLE IF NOT EXISTS meta (clave text PRIMARY KEY, valor jsonb);
+
+-- Campos nuevos (Agenda, destacados, autor real, prioridad, adjuntos de mensajes y tareas, lotes, turnos):
+-- van en 'extra' para no tocar lo que ya hay. Se suman sin borrar nada.
+ALTER TABLE avisos ADD COLUMN IF NOT EXISTS extra jsonb NOT NULL DEFAULT '{}';
+ALTER TABLE lecturas ADD COLUMN IF NOT EXISTS extra jsonb NOT NULL DEFAULT '{}';
+ALTER TABLE consultas ADD COLUMN IF NOT EXISTS extra jsonb NOT NULL DEFAULT '{}';
+ALTER TABLE tareas ADD COLUMN IF NOT EXISTS extra jsonb NOT NULL DEFAULT '{}';
+ALTER TABLE retiros ADD COLUMN IF NOT EXISTS extra jsonb NOT NULL DEFAULT '{}';
+-- Un turno de Agenda no se puede tomar dos veces
+CREATE UNIQUE INDEX IF NOT EXISTS lecturas_turno ON lecturas (aviso_id, (extra ->> 'turno')) WHERE extra ? 'turno';
