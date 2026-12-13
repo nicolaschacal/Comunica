@@ -31,10 +31,12 @@ export async function activarPush(perfil) {
     await navigator.serviceWorker.ready;
     let sub = await reg.pushManager.getSubscription();
     if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64aBytes(await clavePublica()) });
-    const firma = sub.endpoint + '|' + perfil;
+    // Qué quiere recibir este teléfono (lo elige en la campanita); si cambia, se vuelve a mandar
+    const prefs = { avisos: ajuste('rAvisos'), tareas: ajuste('rTareas'), mensajes: ajuste('rMensajes'), urgSonido: ajuste('urgSonido') };
+    const firma = sub.endpoint + '|' + perfil + '|' + JSON.stringify(prefs);
     if (localStorage.getItem(CLAVE) === firma) return true;
     const zona = Intl.DateTimeFormat().resolvedOptions().timeZone || null;
-    const r = await fetch('/api/push', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ suscripcion: sub.toJSON(), perfil, zona }) });
+    const r = await fetch('/api/push', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ suscripcion: sub.toJSON(), perfil, zona, prefs }) });
     if (r.ok) localStorage.setItem(CLAVE, firma);
     return r.ok;
   } catch (e) { console.warn('push', e); return false; }

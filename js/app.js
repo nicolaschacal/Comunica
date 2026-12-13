@@ -104,14 +104,24 @@ function cerrarHoja(inmediato = false) {
 document.addEventListener('keydown', ev => { if (ev.key === 'Escape') cerrarHoja(); });
 
 // ---------- Pantallas ----------
-function montar(html, { conNav = true, clase = '' } = {}) {
+function montar(html, { conNav = true, clase = '', barra = false } = {}) {
   const vieja = raiz.querySelector('.pantalla:not(.saliendo)');
   const p = document.createElement('main');
   p.className = `pantalla ${conNav ? 'con-nav' : ''} ${clase} entra`;
-  p.innerHTML = html;
+  p.innerHTML = (barra ? barraSuperior() : '') + html;
   if (vieja) { vieja.classList.add('saliendo'); setTimeout(() => vieja.remove(), 260); }
   raiz.insertBefore(p, nav && nav.parentNode === raiz ? nav : null);
   return p;
+}
+
+// Barra de arriba, solo en el Inicio: el logo redondo y el nombre del colegio a la izquierda, la campanita a la derecha.
+// En el Legajo, la campanita va arriba a la derecha junto al engranaje. El resto de las pestañas no lleva barra.
+// Si este teléfono no tiene las notificaciones activadas, la campanita lleva el puntito para invitar a activarlas.
+const pushActivo = () => ajuste('avisos') && P.permiso() === 'granted';
+const botonCampana = () => `<button class="boton-ajustes campana" data-acc="notificaciones" aria-label="Notificaciones${pushActivo() ? '' : ', sin activar'}">${ICONO.campana}${pushActivo() ? '' : '<i class="punto-rojo"></i>'}</button>`;
+function barraSuperior() {
+  return `<div class="barra-sup"><span class="barra-sup-col">${avIni(INSTITUCION.nombre, 32)}<b>${esc(INSTITUCION.nombre)}</b></span>
+    ${botonCampana()}</div>`;
 }
 
 // Pestañas por rol
@@ -508,7 +518,9 @@ function pantallaInicio() {
   if (vista.diaAbierto) { pantallaDia(); return; }
   if (vista.verMes) { pantallaAgenda(); return; }
   const cuotas = itemCuotas();
-  const pide = [...(cuotas ? [cuotas] : []), ...itemsBandeja().filter(x => x.punto)];
+  const arriba = new Set(avisosDestacados().map(a => a.id));
+  const todos = [...(cuotas ? [cuotas] : []), ...itemsBandeja().filter(x => x.punto)];
+  const pide = todos.filter(x => !arriba.has(x.avisoId));
   const n = pide.length;
   const sem = semanaHtml();
   const sub = sem.hoy.length ? `Hoy: ${sem.hoy.map(a => a.titulo + (a.evento.hora ? ' · ' + a.evento.hora : '')).join(', ')}` : 'Hoy no hay nada en la agenda';
@@ -523,11 +535,11 @@ function pantallaInicio() {
       ${ticketDestacado()}
       <div class="seccion">Próximos 7 días <button class="ver-todos" data-acc="ver-mes">Ver el mes</button></div>
       ${sem.html}
-      <p class="seccion">Para vos${n ? ` <b>${n}</b>` : ''}</p>
-      ${n ? `<div class="lista">${pide.slice(0, 3).map(x => x.html).join('')}</div>${n > 3 ? `<div class="centro-chico"><button class="ver-todos" data-acc="ir-bandeja">Ver las ${n} en la Bandeja</button></div>` : ''}`
+      ${!n && arriba.size ? '' : `<p class="seccion">Para vos${n ? ` <b>${n}</b>` : ''}</p>`}
+      ${!n && arriba.size ? '' : n ? `<div class="lista">${pide.slice(0, 3).map(x => x.html).join('')}</div>${n > 3 ? `<div class="centro-chico"><button class="ver-todos" data-acc="ir-bandeja">Ver las ${todos.length} en la Bandeja</button></div>` : ''}`
         : `<div class="todo-listo"><span class="sello-ok">${ICONO.check}</span><b>Estás al día</b><p>${dias > 1 ? `Van ${dias} días seguidos sin nada pendiente.` : 'No queda nada por responder ni por leer.'}</p></div>`}
       <div style="height:12px"></div>
-    </div>`, { clase: 'inicio' });
+    </div>`, { clase: 'inicio', barra: true });
   iniciarCarrusel();
   vista.semEntra = true;
   vista.recien = null;
@@ -920,7 +932,7 @@ function itemsBandeja() {
   if (U.rol === 'familia') {
     S.avisosPara(U).forEach(a => {
       if (a.evento && (a.evento.dia < hoyIso() || (a.accion !== 'confirmar' && a.accion !== 'autorizar' && a.accion !== 'agendar'))) return;
-      items.push({ ...itemAviso(a), tipo: 'aviso', txt: a.titulo });
+      items.push({ ...itemAviso(a), tipo: 'aviso', txt: a.titulo, avisoId: a.id });
     });
   }
   S.consultasPara(U).forEach(c => items.push({ ...itemConsulta(c), tipo: tipoConsulta(c), txt: c.asunto }));
@@ -1574,13 +1586,37 @@ function documentosFamilia() {
   }).join('');
 }
 
+// Hoja de notificaciones (campanita de la barra de arriba): activar en este teléfono, urgentes con sonido y qué recibir
+function abrirNotificaciones() {
+  const fila = (acc, ico, txt, on, mb = true) => `<button class="interruptor-fila"${mb ? ' style="margin-bottom:8px"' : ''} role="switch" aria-checked="${on}" data-acc="${acc}" data-sin-sonido>${ico.replace('<svg', '<svg width="20" height="20"')} ${txt}<span class="interruptor"><i></i></span></button>`;
+  const on = pushActivo();
+  const html = `<div class="form notif-hoja"><h2 style="margin:0;font-size:22px;font-weight:900">Notificaciones</h2>
+    ${fila('ajuste-avisos', ICONO.campana, 'En este teléfono', on)}
+    ${fila('ajuste-urg', ICONO.alerta, 'Urgentes con sonido', ajuste('urgSonido'))}
+    <p class="seccion" style="margin:4px 0 0">Qué recibir</p>
+    ${fila('ajuste-r', ICONO.megafono, 'Avisos', ajuste('rAvisos')).replace('data-acc="ajuste-r"', 'data-acc="ajuste-r" data-id="rAvisos"')}
+    ${fila('ajuste-r', ICONO.check, 'Tareas', ajuste('rTareas')).replace('data-acc="ajuste-r"', 'data-acc="ajuste-r" data-id="rTareas"')}
+    ${fila('ajuste-r', ICONO.mensaje, 'Mensajes', ajuste('rMensajes'), false).replace('data-acc="ajuste-r"', 'data-acc="ajuste-r" data-id="rMensajes"')}
+    <button class="boton boton-fantasma" data-acc="cerrar">Listo</button></div>`;
+  const abierta = capaActual && capaActual.querySelector('.notif-hoja');
+  if (abierta) capaActual.querySelector('.modal').innerHTML = '<div class="hoja-asa"></div>' + html;
+  else abrirHoja(html);
+}
+// El puntito de la campanita se va apenas se activan
+function campanaAlDia() {
+  const b = raiz.querySelector('.pantalla:not(.saliendo) .boton-ajustes.campana');
+  if (!b) return;
+  const pt = b.querySelector('.punto-rojo');
+  if (pushActivo() && pt) pt.remove();
+  if (!pushActivo() && !pt) b.insertAdjacentHTML('beforeend', '<i class="punto-rojo"></i>');
+}
+
 // Hoja de ajustes (engranaje del Legajo)
 function abrirAjustes() {
   const fila = (acc, ico, txt, on) => `<button class="interruptor-fila" role="switch" aria-checked="${on}" data-acc="${acc}" data-sin-sonido>${ico.replace('<svg', '<svg width="20" height="20"')} ${txt}<span class="interruptor"><i></i></span></button>`;
   const html = `<div class="form ajustes-hoja"><h2 style="margin:0;font-size:22px;font-weight:900">Ajustes</h2>
     ${fila('ajuste-sonidos', ICONO.campana, 'Sonidos', ajuste('sonidos'))}
     ${fila('ajuste-vibracion', ICONO.mano, 'Vibración', ajuste('vibracion'))}
-    ${fila('ajuste-avisos', ICONO.megafono, 'Notificaciones', ajuste('avisos') && P.permiso() === 'granted')}
     <button class="boton boton-fantasma" data-acc="cerrar">Listo</button></div>`;
   const abierta = capaActual && capaActual.querySelector('.ajustes-hoja');
   if (abierta) capaActual.querySelector('.modal').innerHTML = '<div class="hoja-asa"></div>' + html;
@@ -1950,8 +1986,8 @@ function dibujarNuevo() {
   const tar = b.tipo === 'tramite';
   // Pensado para el celular: arriba urgente y tipo, después a quién y lo que escribís.
   // Lo opcional vive en una fila de fichas que se abre solo si la usás; Enviar queda siempre a la vista.
-  // La familia, por ahora, solo manda mensajes: sin selector de tipo ni Urgente
-  const tipos = fam ? [['tramite', 'Tarea'], ['consulta', 'Mensaje']] : [['aviso', 'Aviso'], ['tramite', 'Tarea'], ['consulta', 'Mensaje']];
+  // La familia manda Mensaje o Retiro (que por dentro es una Tarea pre armada): sin Urgente
+  const tipos = fam ? [['consulta', 'Mensaje'], ['tramite', 'Retiro']] : [['aviso', 'Aviso'], ['tramite', 'Tarea'], ['consulta', 'Mensaje']];
   const fRet = fam ? S.familia(U.familia) : null;
   const alR = fam ? (fRet.alumnos.find(x => x.grupo === b.rGrupo) || fRet.alumnos[0]) : null;
   const para = ret
@@ -2476,11 +2512,7 @@ function pantallaLegajo() {
       <p class="seccion">Documentos</p>
       ${documentosFamilia() || '<p class="dia-vacio">Constancias y certificados que pidas llegan acá, en PDF.</p>'}
       <div class="centro-chico"><button class="ver-todos" data-acc="doc-pedir">${icoChico(ICONO.documento)}Pedir un documento</button></div>
-      <p class="seccion">Cómo te avisamos</p>
-      <div class="ajustes-filas">
-        <button class="interruptor-fila" style="margin-bottom:8px" role="switch" aria-checked="true" data-acc="pref-urgente">${ICONO.alerta.replace('<svg', '<svg width="20" height="20"')} Urgentes con sonido<span class="interruptor"><i></i></span></button>
-        <button class="interruptor-fila" role="switch" aria-checked="${!!vista.resumen}" data-acc="pref-resumen">${ICONO.campana.replace('<svg', '<svg width="20" height="20"')} Informativos en un resumen a las 18:00<span class="interruptor"><i></i></span></button>
-      </div>`;
+`;
   } else if (U.rol === 'docente' || U.rol === 'direccion') {
     const gs = U.grupos.map(grupoPorId);
     extra = `<p class="seccion">${U.rol === 'docente' ? 'Tu grupo' : 'Grupos a cargo'} <b>${gs.length}</b></p>
@@ -2493,8 +2525,8 @@ function pantallaLegajo() {
     extra = `<p class="seccion">Resumen</p><div class="stats" style="--n:2"><div class="stat"><span>Familias</span><b>${S.estado().familias.length}</b></div><div class="stat"><span>Recibos</span><b>${cobrados}</b></div></div>`;
   }
   montar(`
-    <header class="cab"><div><p class="etiqueta">${esc(INSTITUCION.nombre.toUpperCase())}</p><h1>Legajo</h1></div>
-      <button class="boton-ajustes" data-acc="ajustes" aria-label="Ajustes">${ICONO.engranaje}</button></header>
+    <header class="cab"><div><p class="etiqueta">TU PERFIL</p><h1>Legajo</h1></div>
+      <div class="cab-botones">${botonCampana()}<button class="boton-ajustes" data-acc="ajustes" aria-label="Ajustes">${ICONO.engranaje}</button></div></header>
     <div class="desplaza" style="padding-top:18px">
       <div class="credencial">
         <span class="cred-clip"><i></i></span>
@@ -2542,13 +2574,16 @@ const ACC = {
   'reiniciar-si': () => { S.reiniciar(); cerrarHoja(true); toast('Demo reiniciada'); refrescar(); },
   ajustes: () => abrirAjustes(),
   'ajuste-sonidos': () => { cambiarAjuste('sonidos', !ajuste('sonidos')); sonar('interruptor', ajuste('sonidos')); abrirAjustes(); },
+  notificaciones: () => { vibrar('tap'); abrirNotificaciones(); },
+  'ajuste-urg': () => { cambiarAjuste('urgSonido', !ajuste('urgSonido')); sonar('interruptor', ajuste('urgSonido')); abrirNotificaciones(); if (U) P.activarPush(U.id); },
+  'ajuste-r': d => { cambiarAjuste(d.id, !ajuste(d.id)); sonar('interruptor', ajuste(d.id)); abrirNotificaciones(); if (U) P.activarPush(U.id); },
   'ajuste-avisos': () => {
     const on = ajuste('avisos') && P.permiso() === 'granted';
-    if (on) { cambiarAjuste('avisos', false); P.desactivarPush(); sonar('interruptor', false); abrirAjustes(); return; }
+    if (on) { cambiarAjuste('avisos', false); P.desactivarPush(); sonar('interruptor', false); abrirNotificaciones(); campanaAlDia(); return; }
     if (!P.soportado()) { toast(P.esIOS() && !P.instalada() ? 'En iPhone, agregá Enterado a la pantalla de inicio (Compartir → Agregar a inicio) y abrila desde ahí.' : 'Este navegador no recibe notificaciones.', 4200); return; }
     if (P.permiso() === 'denied') { toast('Las notificaciones están bloqueadas. Activalas en los ajustes del navegador.', 3800); return; }
     cambiarAjuste('avisos', true);
-    P.pedirPermiso(U.id).then(p => { if (p === 'granted') { P.activarPush(U.id); sonar('interruptor', true); } else { cambiarAjuste('avisos', false); if (p === 'denied') toast('Las notificaciones están bloqueadas. Activalas en los ajustes del navegador.', 3800); } if (capaActual && capaActual.querySelector('.ajustes-hoja')) abrirAjustes(); });
+    P.pedirPermiso(U.id).then(p => { if (p === 'granted') { P.activarPush(U.id); sonar('interruptor', true); } else { cambiarAjuste('avisos', false); if (p === 'denied') toast('Las notificaciones están bloqueadas. Activalas en los ajustes del navegador.', 3800); } if (capaActual && capaActual.querySelector('.notif-hoja')) abrirNotificaciones(); campanaAlDia(); });
   },
   'ajuste-vibracion': () => { cambiarAjuste('vibracion', !ajuste('vibracion')); vibrar('medio'); sonar('interruptor', ajuste('vibracion')); abrirAjustes(); },
   consulta: d => abrirConsulta(d.id),
@@ -2711,8 +2746,6 @@ const ACC = {
   'compartir-recibo': () => { cerrarHoja(); toast('Recibo enviado al Legajo de la familia'); },
   'recordar-pago': () => { const n = S.pagosDelMes(vista.mesPago).filter(p => p.estado !== 'pagado').length; S.recordarPago(vista.mesPago, n); toast(`Recordatorio de pago enviado a ${n} familias`); refrescar(); },
   'rec-mes': d => { vista.recMes = d.id; refrescar(); },
-  'pref-urgente': () => toast('Los urgentes siempre suenan'),
-  'pref-resumen': () => { vista.resumen = !vista.resumen; sonar('interruptor', vista.resumen); refrescar(); }
 };
 raiz.addEventListener('click', ev => {
   const el = ev.target.closest('[data-acc]');

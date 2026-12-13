@@ -15,13 +15,18 @@ function configurar() {
 }
 
 // Manda un aviso a todos los teléfonos de esos perfiles. m = { titulo, cuerpo, tag, url, urgente }.
+// Cada teléfono elige en la campanita qué recibir (avisos, tareas, mensajes; el retiro cuenta como tarea)
+// y si los urgentes suenan. El tipo sale del tag ('aviso-…', 'tarea-…', 'mensaje-…', 'retiro-…').
 // Nunca tira: si algo falla, lo publicado ya quedó guardado igual.
 export async function avisarPerfiles(perfiles, m) {
   if (!perfiles.length || !configurar()) return 0;
   try {
-    const filas = await sql()`SELECT endpoint, p256dh, auth FROM push_suscripciones WHERE perfil_id = ANY(${perfiles})`;
+    const tipo = { aviso: 'avisos', tarea: 'tareas', retiro: 'tareas', mensaje: 'mensajes' }[String(m.tag || '').split('-')[0]];
+    const todas = await sql()`SELECT endpoint, p256dh, auth, prefs FROM push_suscripciones WHERE perfil_id = ANY(${perfiles})`;
+    const filas = todas.filter(f => !tipo || (f.prefs || {})[tipo] !== false);
     const resultados = await Promise.all(filas.map(async f => {
-      const cuerpo = JSON.stringify({ titulo: m.titulo, cuerpo: m.cuerpo, tag: m.tag, url: m.url, silencio: !m.urgente });
+      const suena = m.urgente && (f.prefs || {}).urgSonido !== false;
+      const cuerpo = JSON.stringify({ titulo: m.titulo, cuerpo: m.cuerpo, tag: m.tag, url: m.url, silencio: !suena });
       try {
         await webpush.sendNotification({ endpoint: f.endpoint, keys: { p256dh: f.p256dh, auth: f.auth } }, cuerpo,
           { TTL: 2 * 24 * 3600, urgency: m.urgente ? 'high' : 'normal' });

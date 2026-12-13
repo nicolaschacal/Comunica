@@ -148,3 +148,6 @@ ALTER TABLE tareas ADD COLUMN IF NOT EXISTS extra jsonb NOT NULL DEFAULT '{}';
 ALTER TABLE retiros ADD COLUMN IF NOT EXISTS extra jsonb NOT NULL DEFAULT '{}';
 -- Un turno de Agenda no se puede tomar dos veces
 CREATE UNIQUE INDEX IF NOT EXISTS lecturas_turno ON lecturas (aviso_id, (extra ->> 'turno')) WHERE extra ? 'turno';
+
+-- Qué quiere recibir cada teléfono (campanita): { avisos, tareas, mensajes, urgSonido }. Vacío = todo.
+ALTER TABLE push_suscripciones ADD COLUMN IF NOT EXISTS prefs jsonb NOT NULL DEFAULT '{}';
