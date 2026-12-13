@@ -1,27 +1,103 @@
-// Estado de la demo: se siembra una vez y se guarda en el navegador (localStorage).
-import { isoDia, construirFamilias, avisosIniciales, lecturasIniciales, pagosIniciales, consultasIniciales, tareasIniciales, retirosIniciales, USUARIOS, alcanzaFamilia, gruposDeAlcance } from './datos.js';
+// Estado de la app: vive en la base (Neon) y se lee con /api/estado. Acá queda una copia para mostrar todo
+// sin esperar: cada cambio se aplica en pantalla y se manda al servidor (/api/accion) en orden.
+// Si no hay conexión, se muestra la última copia guardada en el navegador.
+import { isoDia, construirFamilias, avisosIniciales, lecturasIniciales, pagosIniciales, consultasIniciales, tareasIniciales, retirosIniciales, USUARIOS, NIVELES, GRUPOS, alcanzaFamilia, gruposDeAlcance } from './datos.js';
 
-const CLAVE = 'enterado.demo.v1';
+const CLAVE = 'enterado.cache.v1';
 const CLAVE_SESION = 'enterado.sesion';
+const TOPE_ENVIO = 4e6; // el servidor acepta hasta ~4,5 MB por pedido
 let E = null;
+try { localStorage.removeItem('enterado.demo.v1'); } catch (e) { /* datos viejos de la demo local */ }
 
-export function cargar() {
-  try { E = JSON.parse(localStorage.getItem(CLAVE)); } catch (e) { E = null; }
-  // La demo usa fechas relativas a hoy: se vuelve a sembrar cada día.
-  if (!E || E.version !== 6 || E.dia !== isoDia(new Date())) sembrar();
-  if (!E.rachas) { E.rachas = {}; guardar(); }
+// ---------- Servidor ----------
+let cola = Promise.resolve();
+let enVuelo = 0;
+let cambios = 0; // cuenta los cambios propios, para no pisarlos con datos traídos antes de hacerlos
+const avisar = (nombre, detalle) => { try { window.dispatchEvent(new CustomEvent(nombre, { detail: detalle })); } catch (e) { /* nada */ } };
+async function pedir(datos, intentos = 2) {
+  for (let i = 0; ; i++) {
+    try {
+      const r = await fetch('/api/accion', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(datos) });
+      if (r.ok) return await r.json();
+      if (r.status < 500 || i >= intentos - 1) throw new Error('http ' + r.status);
+    } catch (e) { if (i >= intentos - 1) throw e; }
+    await new Promise(ok => setTimeout(ok, 1500));
+  }
+}
+// Manda un cambio al servidor (en el orden en que se hicieron). Devuelve la respuesta, o null si no se pudo.
+function enviar(tipo, datos = {}) {
+  enVuelo++; cambios++;
+  const p = cola.then(() => pedir({ tipo, ...datos })).catch(e => { console.warn('No se guardó', tipo, e); avisar('enterado:sin-guardar', tipo); return null; })
+    .finally(() => { enVuelo--; });
+  cola = p;
+  return p;
+}
+const cabe = obj => { try { return JSON.stringify(obj).length < TOPE_ENVIO; } catch (e) { return false; } };
+
+// Forma comparable de los datos (sin campos vacíos y con las claves ordenadas)
+function canon(v) {
+  if (Array.isArray(v)) return v.map(canon);
+  if (v && typeof v === 'object') {
+    const o = {};
+    for (const k of Object.keys(v).sort()) {
+      const x = canon(v[k]);
+      if (x == null || x === false || (Array.isArray(x) && !x.length) || (typeof x === 'object' && !Array.isArray(x) && !Object.keys(x).length)) continue;
+      o[k] = x;
+    }
+    return o;
+  }
+  return v;
+}
+const igual = (a, b) => JSON.stringify(canon(a)) === JSON.stringify(canon(b));
+
+function leerCache() { try { const c = JSON.parse(localStorage.getItem(CLAVE)); return c && c.familias ? c : null; } catch (e) { return null; } }
+export function guardar() { try { localStorage.setItem(CLAVE, JSON.stringify(E)); } catch (e) { /* sin lugar: igual quedó en el servidor */ } return true; }
+
+let sinConexion = false;
+export const conectado = () => !sinConexion;
+// Trae los datos del servidor. Devuelve true si cambiaron respecto de lo que se ve.
+export async function sincronizar() {
+  if (enVuelo) return false; // hay cambios propios en camino: se espera a la próxima
+  const antes = cambios;
+  try {
+    const r = await fetch('/api/estado', { cache: 'no-store' });
+    if (!r.ok) throw new Error('http ' + r.status);
+    const d = await r.json();
+    sinConexion = false;
+    if (enVuelo || cambios !== antes) return false;
+    if (d.vacio) { sembrar(); return true; } // base nueva: se cargan los datos de ejemplo
+    if (E && igual(E, d.estado)) return false;
+    E = d.estado;
+    if (!E.rachas) E.rachas = {};
+    guardar();
+    return true;
+  } catch (e) {
+    sinConexion = true;
+    if (!E) { sembrarLocal(); return true; } // sin servidor ni copia: datos de ejemplo solo en este navegador
+    return false;
+  }
+}
+// Al abrir: si hay copia guardada se muestra ya y se actualiza por detrás (aviso 'enterado:datos' si cambió).
+export async function cargar() {
+  const c = leerCache();
+  if (c) { E = c; if (!E.rachas) E.rachas = {}; sincronizar().then(cambio => { if (cambio) avisar('enterado:datos'); }); return E; }
+  await sincronizar();
   return E;
 }
-export function sembrar() {
+function sembrarLocal() {
   const familias = construirFamilias();
   const avisos = avisosIniciales();
   const { pagos, proximoRecibo } = pagosIniciales(familias);
-  E = { version: 6, dia: isoDia(new Date()), familias, avisos, lecturas: lecturasIniciales(avisos, familias), pagos, proximoRecibo, recordatorios: {}, consultas: consultasIniciales(familias), tareas: tareasIniciales(familias), retiros: retirosIniciales(familias), rachas: {} };
+  E = { version: 7, familias, avisos, lecturas: lecturasIniciales(avisos, familias), pagos, proximoRecibo, recordatorios: {}, consultas: consultasIniciales(familias), tareas: tareasIniciales(familias), retiros: retirosIniciales(familias), rachas: {} };
   guardar();
 }
-// Devuelve false si el navegador no tiene lugar (por ejemplo, un adjunto muy pesado)
-export function guardar() { try { localStorage.setItem(CLAVE, JSON.stringify(E)); return true; } catch (e) { return false; } }
-export function reiniciar() { localStorage.removeItem(CLAVE); localStorage.removeItem(CLAVE_BIENVENIDA); sembrar(); }
+// Datos de ejemplo con fechas de hoy, para todos: se arman acá (fechas locales) y se suben a la base.
+export function sembrar() {
+  sembrarLocal();
+  const perfiles = USUARIOS.map(u => ({ id: u.id, rol: u.rol, nombre: u.nombre, cargo: u.cargo, grupos: u.grupos, familia: u.familia || null }));
+  return enviar('sembrar', { dia: isoDia(new Date()), niveles: NIVELES, grupos: GRUPOS, perfiles, estado: E });
+}
+export function reiniciar() { localStorage.removeItem(CLAVE_BIENVENIDA); return sembrar(); }
 
 // ---------- Racha: días seguidos con la Bandeja al día (la demo arranca con 3 días hasta ayer) ----------
 function rachaInicial() { const d = new Date(); d.setDate(d.getDate() - 1); return { n: 3, ultimo: isoDia(d) }; }
@@ -35,6 +111,7 @@ export function sumarRacha(id) {
     r.ultimo = hoy;
   }
   E.rachas[id] = r; guardar();
+  enviar('racha', { perfil: id, n: r.n, ultimo: r.ultimo });
   return r.n;
 }
 export const rachaHoy = id => (E.rachas[id] && E.rachas[id].ultimo === isoDia(new Date()) ? E.rachas[id].n : 0);
@@ -71,7 +148,7 @@ export function lectura(avisoId, famId) { return (E.lecturas[avisoId] || {})[fam
 export function marcarLeido(avisoId, famId) {
   E.lecturas[avisoId] = E.lecturas[avisoId] || {};
   const r = E.lecturas[avisoId][famId];
-  if (!r) { E.lecturas[avisoId][famId] = { leido: new Date().toISOString() }; guardar(); return true; }
+  if (!r) { const el = new Date().toISOString(); E.lecturas[avisoId][famId] = { leido: el }; guardar(); enviar('leido', { aviso: avisoId, familia: famId, el }); return true; }
   return false;
 }
 export function responder(avisoId, famId, resp) {
@@ -80,6 +157,7 @@ export function responder(avisoId, famId, resp) {
   if (resp == null) delete r.resp; else { r.resp = resp; r.respEl = new Date().toISOString(); }
   E.lecturas[avisoId][famId] = r;
   guardar();
+  enviar('responder', { aviso: avisoId, familia: famId, resp: resp || null, el: r.respEl || new Date().toISOString() });
 }
 
 // Familias destinatarias de un aviso, opcionalmente limitado a ciertos grupos
@@ -105,15 +183,19 @@ export function seguimiento(a, grupos = null) {
 
 export function publicar(datos) {
   const id = 'a' + Date.now().toString(36);
-  E.avisos.push({ id, fecha: new Date().toISOString(), ...datos });
+  const a = { id, fecha: new Date().toISOString(), ...datos };
+  if (!cabe(a)) return null;
+  E.avisos.push(a);
   E.lecturas[id] = {};
-  if (!guardar()) { E.avisos.pop(); delete E.lecturas[id]; return null; }
+  guardar();
+  enviar('publicar', { aviso: a });
   return id;
 }
 
 export function recordar(avisoId, n) {
   E.recordatorios[avisoId] = { el: new Date().toISOString(), n };
   guardar();
+  enviar('recordar', { clave: avisoId, el: E.recordatorios[avisoId].el, n });
 }
 
 // ---------- Pagos ----------
@@ -128,9 +210,10 @@ export function registrarPago(pagoId, medio) {
   p.medio = medio;
   p.recibo = E.proximoRecibo++;
   guardar();
+  enviar('pago', { id: p.id, medio, pagadoEl: p.pagadoEl }).then(r => { if (r && r.recibo && r.recibo !== p.recibo) { p.recibo = r.recibo; guardar(); } });
   return p;
 }
-export function recordarPago(mes, n) { E.recordatorios['pago-' + mes] = { el: new Date().toISOString(), n }; guardar(); }
+export function recordarPago(mes, n) { const el = new Date().toISOString(); E.recordatorios['pago-' + mes] = { el, n }; guardar(); enviar('recordar', { clave: 'pago-' + mes, el, n }); }
 
 // ---------- Consultas y mensajes: un ida y vuelta con asunto que solo cierra el personal ----------
 export const consulta = id => E.consultas.find(c => c.id === id);
@@ -155,8 +238,11 @@ export function consultasPara(u) {
 }
 export function nuevaConsulta(datos) {
   const id = 'c' + Date.now().toString(36);
-  E.consultas.push({ id, el: new Date().toISOString(), respuestas: [], enterado: false, cerrada: null, visto: { [datos.de]: new Date().toISOString() }, avisoId: null, ...datos });
+  const c = { id, el: new Date().toISOString(), respuestas: [], enterado: false, cerrada: null, visto: { [datos.de]: new Date().toISOString() }, avisoId: null, ...datos };
+  if (!cabe(c)) return null;
+  E.consultas.push(c);
   guardar();
+  enviar('consulta', { consulta: c });
   return id;
 }
 // lado: 'familia' | 'personal'. El personal puede responder y cerrar en el mismo paso.
@@ -168,12 +254,14 @@ export function responderConsulta(id, texto, lado, cerrar = false, adjunto = nul
   if (adjunto) r.adjunto = adjunto;
   (c.respuestas = c.respuestas || []).push(r);
   (c.visto = c.visto || {})[lado] = el;
+  if (!cabe(r)) { c.respuestas.pop(); return null; }
   if (cerrar && lado === 'personal') c.cerrada = { el };
-  if (!guardar()) { c.respuestas.pop(); if (cerrar) c.cerrada = null; return null; }
+  guardar();
+  enviar('consultaResponder', { id, de: lado, texto, adjunto, el, cerrar: !!(cerrar && lado === 'personal') });
   return c;
 }
-export function enteradoConsulta(id) { const c = consulta(id); if (c && !resuelta(c) && !c.enterado) { c.enterado = new Date().toISOString(); (c.visto = c.visto || {}).familia = c.enterado; guardar(); } return c; }
-export function cerrarConsulta(id) { const c = consulta(id); if (c && !resuelta(c)) { c.cerrada = { el: new Date().toISOString() }; (c.visto = c.visto || {}).personal = c.cerrada.el; guardar(); } return c; }
+export function enteradoConsulta(id) { const c = consulta(id); if (c && !resuelta(c) && !c.enterado) { c.enterado = new Date().toISOString(); (c.visto = c.visto || {}).familia = c.enterado; guardar(); enviar('consultaEnterado', { id, el: c.enterado }); } return c; }
+export function cerrarConsulta(id) { const c = consulta(id); if (c && !resuelta(c)) { c.cerrada = { el: new Date().toISOString() }; (c.visto = c.visto || {}).personal = c.cerrada.el; guardar(); enviar('consultaCerrar', { id, el: c.cerrada.el }); } return c; }
 // Lo último del otro lado que este lado todavía no abrió
 export function sinVer(c, lado) {
   const u = ultimo(c);
@@ -187,6 +275,7 @@ export function marcarVisto(id, lado) {
   if (!c || !sinVer(c, lado)) return false;
   (c.visto = c.visto || {})[lado] = new Date().toISOString();
   guardar();
+  enviar('consultaVisto', { id, lado, el: c.visto[lado] });
   return true;
 }
 
@@ -200,17 +289,20 @@ export function tareasPara(u) {
 }
 export function nuevaTarea(datos) {
   const id = 't' + Date.now().toString(36);
-  E.tareas.push({ id, creada: new Date().toISOString(), hechas: {}, avisoId: null, vence: null, texto: '', ...datos });
+  const t = { id, creada: new Date().toISOString(), hechas: {}, avisoId: null, vence: null, texto: '', ...datos };
+  E.tareas.push(t);
   guardar();
+  enviar('tarea', { tarea: t });
   return id;
 }
 export function marcarTarea(id, clave, hecha) {
   const t = tarea(id); if (!t) return t;
   if (hecha) t.hechas[clave] = new Date().toISOString(); else delete t.hechas[clave];
   guardar();
+  enviar('tareaMarcar', { id, clave, hecha: !!hecha, el: t.hechas[clave] || null });
   return t;
 }
-export function recordarTarea(id) { const t = tarea(id); if (t) { t.recordada = new Date().toISOString(); guardar(); } return t; }
+export function recordarTarea(id) { const t = tarea(id); if (t) { t.recordada = new Date().toISOString(); guardar(); enviar('tareaRecordar', { id, el: t.recordada }); } return t; }
 
 // ---------- Retiros: la familia avisa quién retira a su hijo y a qué hora ----------
 export function retirosPara(u) {
@@ -224,8 +316,10 @@ export function retirosPara(u) {
 export const retiro = id => E.retiros.find(r => r.id === id);
 export function nuevoRetiro(datos) {
   const id = 'r' + Date.now().toString(36);
-  E.retiros.push({ id, creada: new Date().toISOString(), visto: null, ...datos });
+  const r = { id, creada: new Date().toISOString(), visto: null, ...datos };
+  E.retiros.push(r);
   guardar();
+  enviar('retiro', { retiro: r });
   return id;
 }
-export function verRetiro(id, quien) { const r = retiro(id); if (r && !r.visto) { r.visto = { el: new Date().toISOString(), quien }; guardar(); } return r; }
+export function verRetiro(id, quien) { const r = retiro(id); if (r && !r.visto) { r.visto = { el: new Date().toISOString(), quien }; guardar(); enviar('retiroVisto', { id, el: r.visto.el, quien }); } return r; }

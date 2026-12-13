@@ -6,6 +6,7 @@ import * as S from './estado.js';
 import { iniciarSonido, sonar } from './sonido.js';
 import { vibrar } from './haptica.js';
 import { ajuste, cambiarAjuste } from './ajustes.js';
+import * as P from './push.js';
 
 const raiz = document.getElementById('app');
 let U = null;          // usuario en sesión
@@ -87,6 +88,7 @@ function cerrarHoja(inmediato = false) {
   if (!capa) return;
   capaActual = null;
   if (capa._alCerrar) capa._alCerrar();
+  if (datosPendientes) setTimeout(datosNuevos, 0); // llegó algo nuevo mientras estaba abierta
   if (inmediato) { capa.remove(); return; }
   sonar('hojaCierra');
   capa.classList.remove('visible');
@@ -421,6 +423,7 @@ function pantallaInduccion(u) {
   });
   btn.addEventListener('click', () => {
     if (i < N - 1) { i++; pintar(1); return; }
+    P.pedirPermiso(u.id); // momento natural, como en HUMAIA: al terminar de entrar
     sonar('ascenso'); S.marcarBienvenida(u.id); S.entrar(u.id); bienvenidaU = null; iniciarSesion();
   });
   el.querySelector('.volver').addEventListener('click', () => { if (i > 0) { i--; pintar(-1); } });
@@ -1304,6 +1307,7 @@ function abrirAjustes() {
   const html = `<div class="form ajustes-hoja"><h2 style="margin:0;font-size:22px;font-weight:900">Ajustes</h2>
     ${fila('ajuste-sonidos', ICONO.campana, 'Sonidos', ajuste('sonidos'))}
     ${fila('ajuste-vibracion', ICONO.mano, 'Vibración', ajuste('vibracion'))}
+    ${fila('ajuste-avisos', ICONO.megafono, 'Notificaciones', ajuste('avisos') && P.permiso() === 'granted')}
     <button class="boton boton-fantasma" data-acc="cerrar">Listo</button></div>`;
   const abierta = capaActual && capaActual.querySelector('.ajustes-hoja');
   if (abierta) capaActual.querySelector('.modal').innerHTML = '<div class="hoja-asa"></div>' + html;
@@ -1694,6 +1698,7 @@ const ACC = {
   'cuenta-ok': (d, el) => {
     const u = bienvenidaU; if (!u) return;
     el.closest('.guardar-hoja').querySelectorAll('button').forEach(b => { b.disabled = true; });
+    if (modoCuenta !== 'crear') P.pedirPermiso(u.id); // quien ya tiene cuenta entra directo: se pide acá, en el toque
     setTimeout(() => {
       cerrarHoja(true);
       if (modoCuenta === 'crear') { pantallaInduccion(u); return; }
@@ -1702,14 +1707,22 @@ const ACC = {
       toast(`Hola de nuevo, ${u.rol === 'familia' ? u.cargo.split(' ')[0] : u.nombre.split(' ')[0]}`);
     }, 450);
   },
-  salir: () => { S.salir(); U = null; Object.keys(vista).forEach(k => delete vista[k]); cerrarHoja(true); pantallaEntrada(); },
+  salir: () => { P.soltarPush(); S.salir(); U = null; Object.keys(vista).forEach(k => delete vista[k]); cerrarHoja(true); pantallaEntrada(); },
   reiniciar: () => {
-    abrirHoja(`<div class="hoja-centro"><h2>¿Reiniciar la demo?</h2><p class="texto">Se borran los avisos que publicaste, las respuestas y los pagos registrados en este navegador.</p>
+    abrirHoja(`<div class="hoja-centro"><h2>¿Reiniciar la demo?</h2><p class="texto">Vuelven los datos de ejemplo para todos los perfiles: se borran los avisos publicados, las respuestas, las consultas y los pagos registrados.</p>
       <div class="botones"><button class="boton boton-primario" data-acc="reiniciar-si">Reiniciar</button><button class="boton boton-fantasma" data-acc="cerrar">Cancelar</button></div></div>`);
   },
   'reiniciar-si': () => { S.reiniciar(); cerrarHoja(true); toast('Demo reiniciada'); refrescar(); },
   ajustes: () => abrirAjustes(),
   'ajuste-sonidos': () => { cambiarAjuste('sonidos', !ajuste('sonidos')); sonar('interruptor', ajuste('sonidos')); abrirAjustes(); },
+  'ajuste-avisos': () => {
+    const on = ajuste('avisos') && P.permiso() === 'granted';
+    if (on) { cambiarAjuste('avisos', false); P.desactivarPush(); sonar('interruptor', false); abrirAjustes(); return; }
+    if (!P.soportado()) { toast(P.esIOS() && !P.instalada() ? 'En iPhone, agregá Enterado a la pantalla de inicio (Compartir → Agregar a inicio) y abrila desde ahí.' : 'Este navegador no recibe notificaciones.', 4200); return; }
+    if (P.permiso() === 'denied') { toast('Las notificaciones están bloqueadas. Activalas en los ajustes del navegador.', 3800); return; }
+    cambiarAjuste('avisos', true);
+    P.pedirPermiso(U.id).then(p => { if (p === 'granted') { P.activarPush(U.id); sonar('interruptor', true); } else cambiarAjuste('avisos', false); if (capaActual && capaActual.querySelector('.ajustes-hoja')) abrirAjustes(); });
+  },
   'ajuste-vibracion': () => { cambiarAjuste('vibracion', !ajuste('vibracion')); vibrar('medio'); sonar('interruptor', ajuste('vibracion')); abrirAjustes(); },
   consulta: d => abrirConsulta(d.id),
   consultar: d => abrirNuevaConsulta({ aviso: d.aviso || null, grupo: d.grupo || null, destino: d.destino || null }),
@@ -1815,9 +1828,35 @@ iniciarSonido();
 function iniciarSesion() {
   U = S.sesion();
   if (!U) { pantallaEntrada(); return; }
+  P.activarPush(U.id);
   ultN = null;
   crearNav();
   irA(PESTANAS[U.rol][0].id);
 }
-S.cargar();
+// Datos compartidos: se traen del servidor al abrir, al volver a la app, cada tanto y cuando llega un push.
+let datosPendientes = false;
+function datosNuevos() {
+  if (!U) return;
+  if (capaActual) { datosPendientes = true; return; } // no se cambia lo que está abierto: se actualiza al cerrar
+  datosPendientes = false;
+  refrescar();
+}
+async function traer() { if (await S.sincronizar()) datosNuevos(); }
+window.addEventListener('enterado:datos', datosNuevos);
+window.addEventListener('enterado:sin-guardar', () => toast('No se pudo guardar. Revisá la conexión.', 3200));
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') traer(); });
+setInterval(() => { if (document.visibilityState === 'visible') traer(); }, 20000);
+function abrirDesdeUrl(url) {
+  try { const id = new URL(url, location.href).searchParams.get('aviso'); if (id && U && S.aviso(id)) abrirAviso(id); } catch (e) { /* nada */ }
+}
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.addEventListener('message', ev => {
+    const m = ev.data || {};
+    if (m.tipo === 'datos') traer();
+    if (m.tipo === 'abrir') traer().then(() => abrirDesdeUrl(m.url));
+  });
+}
+P.registrar();
+await S.cargar();
 iniciarSesion();
+if (location.search.includes('aviso=')) { abrirDesdeUrl(location.href); history.replaceState(null, '', '/'); }

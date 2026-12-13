@@ -1,0 +1,24 @@
+// Suscripciones push de este navegador.
+// GET → { clave } (clave pública VAPID) · POST { suscripcion, perfil, zona } → la guarda o la pasa a ese perfil
+// DELETE { endpoint } → la borra (se apagaron las notificaciones)
+import { endpoint, sql, ErrorHttp, texto } from './_lib/db.js';
+
+const PERFILES = ['docente', 'direccion', 'admin', 'familia'];
+
+export default endpoint(['GET', 'POST', 'DELETE'], async (req, c) => {
+  if (req.method === 'GET') return { clave: process.env.VAPID_PUBLIC_KEY || null };
+  if (req.method === 'DELETE') {
+    if (!c.endpoint) throw new ErrorHttp(400, 'falta-endpoint');
+    await sql()`DELETE FROM push_suscripciones WHERE endpoint = ${String(c.endpoint)}`;
+    return { ok: true };
+  }
+  const s = c.suscripcion || {};
+  const k = s.keys || {};
+  if (!/^https:\/\//.test(s.endpoint || '') || !k.p256dh || !k.auth) throw new ErrorHttp(400, 'suscripcion-invalida');
+  if (!PERFILES.includes(c.perfil)) throw new ErrorHttp(400, 'perfil-invalido');
+  await sql()`INSERT INTO push_suscripciones (endpoint, perfil_id, p256dh, auth, zona)
+    VALUES (${s.endpoint}, ${c.perfil}, ${texto(k.p256dh, 200)}, ${texto(k.auth, 100)}, ${texto(c.zona, 60)})
+    ON CONFLICT (endpoint) DO UPDATE SET perfil_id = EXCLUDED.perfil_id, p256dh = EXCLUDED.p256dh, auth = EXCLUDED.auth,
+      zona = EXCLUDED.zona, actualizado = now()`;
+  return { ok: true };
+});

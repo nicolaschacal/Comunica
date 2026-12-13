@@ -1,0 +1,9 @@
+{
+  "name": "comunica",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@neondatabase/serverless": "^1.0.2",
+    "web-push": "^3.6.7"
+  }
+}

@@ -1,0 +1,78 @@
+// GET /api/estado → todo lo que la app necesita, con la misma forma que usa en el navegador.
+// { vacio: true } si la base todavía no tiene datos (la app siembra los de ejemplo y los sube con /api/accion).
+import { endpoint, sql } from './_lib/db.js';
+
+export async function leerEstado() {
+  const q = sql();
+  const [meta] = await q`SELECT valor FROM meta WHERE clave = 'sembrado'`;
+  if (!meta) return null;
+  const [familias, avisos, lecturas, pagos, recordatorios, consultas, mensajes, tareas, hechas, retiros, rachas] = await q.transaction([
+    q`SELECT f.id, f.nombre, COALESCE(json_agg(json_build_object('nombre', a.nombre, 'grupo', a.grupo_id) ORDER BY a.orden, a.id)
+        FILTER (WHERE a.id IS NOT NULL), '[]') AS alumnos
+      FROM familias f LEFT JOIN alumnos a ON a.familia_id = f.id GROUP BY f.id ORDER BY f.orden`,
+    q`SELECT id, fecha, autor, titulo, texto, alcance, prioridad, accion, evento, adjuntos FROM avisos ORDER BY fecha`,
+    q`SELECT aviso_id, familia_id, leido, resp, resp_el FROM lecturas`,
+    q`SELECT id, familia_id, mes, monto, estado, pagado_el::text AS pagado_el, medio, recibo FROM pagos ORDER BY familia_id, mes`,
+    q`SELECT clave, el, n FROM recordatorios`,
+    q`SELECT id, de, familia_id, grupo_id, destino, aviso_id, tema, doc, asunto, texto, adjunto, el, enterado, cerrada, visto FROM consultas ORDER BY el`,
+    q`SELECT consulta_id, de, texto, adjunto, el FROM consulta_mensajes ORDER BY el, id`,
+    q`SELECT id, autor, titulo, texto, aviso_id, vence::text AS vence, para, creada, recordada FROM tareas ORDER BY creada`,
+    q`SELECT tarea_id, clave, el FROM tarea_hechas`,
+    q`SELECT id, familia_id, alumno, grupo_id, dia::text AS dia, hora, quien, nota, creada, visto_el, visto_quien FROM retiros ORDER BY creada`,
+    q`SELECT perfil_id, n, ultimo::text AS ultimo FROM rachas`
+  ], { readOnly: true });
+  const iso = d => (d ? new Date(d).toISOString() : null);
+
+  const E = { version: 7, familias: familias.map(f => ({ id: f.id, nombre: f.nombre, alumnos: f.alumnos })) };
+  E.avisos = avisos.map(a => {
+    const o = { id: a.id, titulo: a.titulo, texto: a.texto, autor: a.autor, fecha: iso(a.fecha), alcance: a.alcance, prioridad: a.prioridad, accion: a.accion, evento: a.evento };
+    if (a.adjuntos && a.adjuntos.length) o.adjuntos = a.adjuntos;
+    return o;
+  });
+  E.lecturas = {};
+  for (const a of avisos) E.lecturas[a.id] = {};
+  for (const l of lecturas) {
+    const r = { leido: iso(l.leido) };
+    if (l.resp) { r.resp = l.resp; if (l.resp_el) r.respEl = iso(l.resp_el); }
+    (E.lecturas[l.aviso_id] ||= {})[l.familia_id] = r;
+  }
+  E.pagos = pagos.map(p => {
+    const o = { id: p.id, familia: p.familia_id, mes: p.mes, monto: p.monto, estado: p.estado };
+    if (p.estado === 'pagado') { o.pagadoEl = p.pagado_el; o.medio = p.medio; o.recibo = p.recibo; }
+    return o;
+  });
+  E.proximoRecibo = Math.max(1040, ...pagos.map(p => p.recibo || 0)) + 1;
+  E.recordatorios = {};
+  for (const r of recordatorios) E.recordatorios[r.clave] = { el: iso(r.el), n: r.n };
+  const porConsulta = {};
+  for (const m of mensajes) {
+    const r = { de: m.de, texto: m.texto, el: iso(m.el) };
+    if (m.adjunto) r.adjunto = m.adjunto;
+    (porConsulta[m.consulta_id] ||= []).push(r);
+  }
+  E.consultas = consultas.map(c => {
+    const o = { id: c.id, de: c.de, familia: c.familia_id, grupo: c.grupo_id, destino: c.destino, avisoId: c.aviso_id, tema: c.tema,
+      asunto: c.asunto, texto: c.texto, el: iso(c.el), respuestas: porConsulta[c.id] || [], enterado: c.enterado ? iso(c.enterado) : false,
+      cerrada: c.cerrada ? { el: iso(c.cerrada) } : null, visto: c.visto || {} };
+    if (c.doc) o.doc = c.doc;
+    if (c.adjunto) o.adjunto = c.adjunto;
+    return o;
+  });
+  const porTarea = {};
+  for (const h of hechas) (porTarea[h.tarea_id] ||= {})[h.clave] = iso(h.el);
+  E.tareas = tareas.map(t => {
+    const o = { id: t.id, autor: t.autor, titulo: t.titulo, texto: t.texto, avisoId: t.aviso_id, vence: t.vence, para: t.para, hechas: porTarea[t.id] || {}, creada: iso(t.creada) };
+    if (t.recordada) o.recordada = iso(t.recordada);
+    return o;
+  });
+  E.retiros = retiros.map(r => ({ id: r.id, familia: r.familia_id, alumno: r.alumno, grupo: r.grupo_id, dia: r.dia, hora: r.hora, quien: r.quien,
+    nota: r.nota, creada: iso(r.creada), visto: r.visto_el ? { el: iso(r.visto_el), quien: r.visto_quien } : null }));
+  E.rachas = {};
+  for (const r of rachas) E.rachas[r.perfil_id] = { n: r.n, ultimo: r.ultimo };
+  return E;
+}
+
+export default endpoint(['GET'], async () => {
+  const E = await leerEstado();
+  return E ? { estado: E } : { vacio: true };
+});

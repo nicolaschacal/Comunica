@@ -1,6 +1,6 @@
-// Ajustes del usuario (hoja del engranaje): sonidos y vibración. Se guardan en el navegador.
+// Ajustes del usuario (hoja del engranaje): sonidos, vibración y notificaciones. Se guardan en el navegador.
 const CLAVE = 'enterado.ajustes';
-const PREDETERMINADOS = { sonidos: true, vibracion: true };
+const PREDETERMINADOS = { sonidos: true, vibracion: true, avisos: true };
 let estado = { ...PREDETERMINADOS };
 try { const c = localStorage.getItem(CLAVE); if (c) estado = Object.assign({ ...PREDETERMINADOS }, JSON.parse(c)); } catch (e) { /* sin almacenamiento */ }
 

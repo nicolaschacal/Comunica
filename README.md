@@ -2,7 +2,14 @@
 
 MVP de una app de comunicación institucional: avisos con prioridad, agenda de los próximos días, comunicación por grupo, confirmación de lectura y pagos con recibo. Pensada para colegios, pero sirve para cualquier organización que hoy avisa por WhatsApp.
 
-Todo es de prueba: los datos son inventados y lo que se hace queda guardado solo en el navegador (localStorage). No hay servidor ni base de datos.
+Todo es de prueba: los datos son inventados y los cuatro perfiles entran sin contraseña. Lo que se hace queda en una base de datos propia (Neon, Postgres) y lo ven todos los que usan la demo; el navegador guarda una copia para abrir rápido.
+
+## Servidor y notificaciones
+
+- `api/estado` devuelve todos los datos; `api/accion` guarda cada cambio (publicar, leer, responder, pagos, consultas, tareas, retiros). Si la base está vacía, la primera visita la carga con los datos de ejemplo. El esquema está en `api/_lib/esquema.sql`.
+- Al publicar un aviso se manda una notificación push (Web Push) a quienes alcanza: familias con hijos en esos grupos y docentes de esos grupos. Los urgentes suenan siempre; los demás llegan en silencio de 22 a 9. El permiso se pide al terminar de entrar y se apaga en Ajustes.
+- En iPhone las notificaciones llegan solo si la app se agrega a la pantalla de inicio (Compartir → Agregar a inicio), con iOS 16.4 o más nuevo.
+- Variables en Vercel: `DATABASE_URL`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`.
 
 ## Perfiles de prueba
 
