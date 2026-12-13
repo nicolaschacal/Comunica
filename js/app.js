@@ -1,4 +1,4 @@
-// Enterado: MVP de comunicación institucional (datos simulados, sin servidor).
+// Enterado: MVP de comunicación institucional (datos de prueba en la base de Neon, compartidos por los 4 perfiles).
 // Navegación: barra inferior de 4 pestañas, hojas que suben, toasts arriba.
 import { ICONO } from './iconos.js';
 import { INSTITUCION, NIVELES, GRUPOS, USUARIOS, grupoPorId, nivelPorId, textoAlcance, gruposDeAlcance, isoDia, mesesCuota, constancia } from './datos.js';
@@ -449,7 +449,7 @@ function pantallaEntrada() {
           <span class="ajuste-chev">${ICONO.chevron}</span>
         </button>`).join('')}
     </div>
-    <p class="entrada-pie">Es una demo con datos inventados. Lo que hagas queda guardado solo en este navegador.</p>
+    <p class="entrada-pie">Es una demo con datos inventados. Lo que hagas lo ven todos los que entran a la demo.</p>
   `, { conNav: false, clase: 'entrada' });
 }
 function logotipo(clase = '') {
@@ -576,7 +576,7 @@ const gruposUsuario = () => (U.rol === 'docente' ? U.grupos : null);
 function respuestaFamilia(a) { const r = S.lectura(a.id, U.familia); return r ? r.resp || null : null; }
 
 // ---------- Adjuntos: imagen, PDF o link (en avisos y en las respuestas de una consulta) ----------
-// En la demo se guardan en el navegador: las imágenes se achican y los PDF tienen un tope.
+// En la demo se guardan en la base: las imágenes se achican y los PDF tienen un tope.
 const ADJ = new Map(); let adjN = 0;
 const regAdj = x => { const k = 'adj' + (++adjN); ADJ.set(k, x); return k; };
 const icoAdj = t => (t === 'pdf' ? ICONO.documento : t === 'imagen' ? ICONO.imagen : ICONO.link);
@@ -1721,7 +1721,7 @@ const ACC = {
     if (!P.soportado()) { toast(P.esIOS() && !P.instalada() ? 'En iPhone, agregá Enterado a la pantalla de inicio (Compartir → Agregar a inicio) y abrila desde ahí.' : 'Este navegador no recibe notificaciones.', 4200); return; }
     if (P.permiso() === 'denied') { toast('Las notificaciones están bloqueadas. Activalas en los ajustes del navegador.', 3800); return; }
     cambiarAjuste('avisos', true);
-    P.pedirPermiso(U.id).then(p => { if (p === 'granted') { P.activarPush(U.id); sonar('interruptor', true); } else cambiarAjuste('avisos', false); if (capaActual && capaActual.querySelector('.ajustes-hoja')) abrirAjustes(); });
+    P.pedirPermiso(U.id).then(p => { if (p === 'granted') { P.activarPush(U.id); sonar('interruptor', true); } else { cambiarAjuste('avisos', false); if (p === 'denied') toast('Las notificaciones están bloqueadas. Activalas en los ajustes del navegador.', 3800); } if (capaActual && capaActual.querySelector('.ajustes-hoja')) abrirAjustes(); });
   },
   'ajuste-vibracion': () => { cambiarAjuste('vibracion', !ajuste('vibracion')); vibrar('medio'); sonar('interruptor', ajuste('vibracion')); abrirAjustes(); },
   consulta: d => abrirConsulta(d.id),

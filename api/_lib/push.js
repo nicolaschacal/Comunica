@@ -1,6 +1,6 @@
 // Notificaciones push de avisos (Web Push con claves VAPID). Mismo criterio que la app de referencia:
 // una suscripción por teléfono en push_suscripciones, la que el servicio da por muerta se borra,
-// y de noche (22 a 9 en la zona del teléfono) llegan sin sonido. Lo urgente suena siempre.
+// y, como promete el formulario de publicar, el informativo llega sin sonido y el urgente suena siempre.
 // Variables de Vercel (sin ellas no se envía nada y el resto sigue igual): VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT.
 import webpush from 'web-push';
 import { sql } from './db.js';
@@ -14,20 +14,14 @@ function configurar() {
   return (listo = true);
 }
 
-export function horaLocal(zona, ahora = new Date()) {
-  try { return Number(new Intl.DateTimeFormat('en-US', { timeZone: zona || 'America/Montevideo', hour: 'numeric', hourCycle: 'h23' }).format(ahora)); } catch (e) { return 12; }
-}
-export const deNoche = h => h >= 22 || h < 9;
-
 // Manda un aviso a todos los teléfonos de esos perfiles. m = { titulo, cuerpo, tag, url, urgente }.
 // Nunca tira: si algo falla, lo publicado ya quedó guardado igual.
-export async function avisarPerfiles(perfiles, m, ahora = new Date()) {
+export async function avisarPerfiles(perfiles, m) {
   if (!perfiles.length || !configurar()) return 0;
   try {
-    const filas = await sql()`SELECT endpoint, p256dh, auth, zona FROM push_suscripciones WHERE perfil_id = ANY(${perfiles})`;
+    const filas = await sql()`SELECT endpoint, p256dh, auth FROM push_suscripciones WHERE perfil_id = ANY(${perfiles})`;
     const resultados = await Promise.all(filas.map(async f => {
-      const silencio = !m.urgente && deNoche(horaLocal(f.zona, ahora));
-      const cuerpo = JSON.stringify({ titulo: m.titulo, cuerpo: m.cuerpo, tag: m.tag, url: m.url, silencio });
+      const cuerpo = JSON.stringify({ titulo: m.titulo, cuerpo: m.cuerpo, tag: m.tag, url: m.url, silencio: !m.urgente });
       try {
         await webpush.sendNotification({ endpoint: f.endpoint, keys: { p256dh: f.p256dh, auth: f.auth } }, cuerpo,
           { TTL: 2 * 24 * 3600, urgency: m.urgente ? 'high' : 'normal' });
