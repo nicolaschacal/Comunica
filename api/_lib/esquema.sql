@@ -151,3 +151,30 @@ CREATE UNIQUE INDEX IF NOT EXISTS lecturas_turno ON lecturas (aviso_id, (extra -
 
 -- Qué quiere recibir cada teléfono (campanita): { avisos, tareas, mensajes, urgSonido }. Vacío = todo.
 ALTER TABLE push_suscripciones ADD COLUMN IF NOT EXISTS prefs jsonb NOT NULL DEFAULT '{}';
+
+-- Versión 3 (secciones, boletines, año escolar). Todo se suma: nada se borra.
+-- Sección de cada perfil del equipo (direccion | secretaria | comunicacion | administracion | gestion | docente)
+ALTER TABLE perfiles ADD COLUMN IF NOT EXISTS area text;
+-- Baja de un alumno durante el año: no se borra la fila, se marca la fecha
+ALTER TABLE alumnos ADD COLUMN IF NOT EXISTS baja timestamptz;
+-- La ausencia de alguien del equipo no tiene familia ni grupo
+ALTER TABLE retiros ALTER COLUMN familia_id DROP NOT NULL;
+ALTER TABLE retiros ALTER COLUMN grupo_id DROP NOT NULL;
+-- Contactos de cada familia: con ese mail (y solo con ese) se entra. Quitar uno solo marca 'quitado'.
+CREATE TABLE IF NOT EXISTS contactos (
+  id text PRIMARY KEY,
+  familia_id text NOT NULL REFERENCES familias(id) ON DELETE CASCADE,
+  nombre text NOT NULL,
+  vinculo text,
+  mail text NOT NULL,
+  tel text,
+  estado text NOT NULL DEFAULT 'invitada', -- invitada (todavía no entró) | activa
+  invitada_el timestamptz,
+  n serial,
+  quitado timestamptz
+);
+CREATE INDEX IF NOT EXISTS contactos_familia ON contactos (familia_id);
+-- Boletines: { titulo, autorId, limite, grupos, notas, hechos, recordados, entregados, okGrupo }. Cada acción cambia solo su parte.
+CREATE TABLE IF NOT EXISTS boletines (id text PRIMARY KEY, datos jsonb NOT NULL, creada timestamptz NOT NULL DEFAULT now());
+-- A qué sección llega cada pedido (meta 'ruteo'), la sección que Gestión le puso a cada perfil (meta 'areas')
+-- y las personas del equipo sin perfil (meta 'personas') viven en la tabla meta.

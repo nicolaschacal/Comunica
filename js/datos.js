@@ -16,24 +16,44 @@ export const GRUPOS = [
   { id: 's4', nombre: 'Sala 4', nivel: 'ini', docente: 'Valeria Ortiz' },
   { id: 's5', nombre: 'Sala 5', nivel: 'ini', docente: 'Paula Giménez' },
   { id: '1a', nombre: '1° A', nivel: 'pri', docente: 'Marcela Díaz' },
+  { id: '2a', nombre: '2° A', nivel: 'pri', docente: 'Florencia Rey' },
   { id: '3a', nombre: '3° A', nivel: 'pri', docente: 'Laura Méndez' },
+  { id: '4a', nombre: '4° A', nivel: 'pri', docente: 'Natalia Cuello' },
+  { id: '5a', nombre: '5° A', nivel: 'pri', docente: 'Ricardo Mena' },
   { id: '6a', nombre: '6° A', nivel: 'pri', docente: 'Jorge Silva' },
   { id: '1s', nombre: '1° Año', nivel: 'sec', docente: 'Ana Castro' },
+  { id: '2s', nombre: '2° Año', nivel: 'sec', docente: 'Hernán Olivera' },
+  { id: '3s', nombre: '3° Año', nivel: 'sec', docente: 'Silvia Rocha' },
   { id: '4s', nombre: '4° Año', nivel: 'sec', docente: 'Diego Ferreira' }
 ];
 
-// Los 4 perfiles de prueba (login simulado)
+// Las secciones del personal. Cada tipo de pedido llega solo a la sección que Gestión eligió; nadie elige a quién va.
+export const SECCIONES = { direccion: 'Dirección', secretaria: 'Secretaría', comunicacion: 'Comunicación', administracion: 'Administración', gestion: 'Gestión' };
+export const RUTEO_TIPOS = [
+  { k: 'retiro', txt: 'Retiros y permisos' },
+  { k: 'ausFam', txt: 'Ausencias de alumnos' },
+  { k: 'ausPer', txt: 'Ausencias del personal' },
+  { k: 'consulta', txt: 'Consultas generales' },
+  { k: 'pago', txt: 'Pagos y cuotas' }
+];
+export const RUTEO_INICIAL = { retiro: ['secretaria'], ausFam: ['secretaria'], ausPer: ['secretaria', 'administracion'], consulta: ['comunicacion'], pago: ['administracion'] };
+
+// Los perfiles de prueba (login simulado)
 export const USUARIOS = [
-  { id: 'docente', rol: 'docente', nombre: 'Laura Méndez', cargo: 'Maestra de 3° A', grupos: ['3a'], color: '#8B6CF6',
+  { id: 'docente', rol: 'docente', area: 'docente', nombre: 'Laura Méndez', cargo: 'Maestra de 3° A', grupos: ['3a'], color: '#8B6CF6',
     desc: 'Publica en su aula y ve quién leyó y confirmó.' },
-  { id: 'ciencias', rol: 'docente', nombre: 'Martín Lagos', cargo: 'Ciencias en 3° A y 6° A', grupos: ['3a', '6a'], color: '#1FB59A',
+  { id: 'ciencias', rol: 'docente', area: 'docente', nombre: 'Martín Lagos', cargo: 'Ciencias en 3° A y 6° A', grupos: ['3a', '6a'], color: '#1FB59A',
     desc: 'Da Ciencias en dos grupos y elige de cuál ver lo que mandó.' },
-  { id: 'direccion', rol: 'direccion', nombre: 'Andrés Rivas', cargo: 'Dirección', grupos: GRUPOS.map(g => g.id), color: '#1E2140',
-    desc: 'Comunica a toda la institución, a un nivel o a un grupo, y sigue la lectura de todos.' },
-  { id: 'comunicacion', rol: 'direccion', etiqueta: 'Comunicación', nombre: 'Valeria Costa', cargo: 'Comunicación', grupos: GRUPOS.map(g => g.id), color: '#5B8DEF',
-    desc: 'Publica los avisos del colegio y recibe los pedidos del equipo.' },
-  { id: 'admin', rol: 'admin', nombre: 'Carla Suárez', cargo: 'Administración', grupos: [], color: '#FF8A5B',
+  { id: 'direccion', rol: 'direccion', area: 'direccion', nombre: 'Andrés Rivas', cargo: 'Dirección', grupos: GRUPOS.map(g => g.id), color: '#1E2140',
+    desc: 'Decide lo que hay que aprobar, como los boletines, y sigue todo.' },
+  { id: 'comunicacion', rol: 'direccion', area: 'comunicacion', etiqueta: 'Comunicación', nombre: 'Valeria Costa', cargo: 'Comunicación', grupos: GRUPOS.map(g => g.id), color: '#5B8DEF',
+    desc: 'Publica los avisos del colegio y responde las consultas generales.' },
+  { id: 'secretaria', rol: 'direccion', area: 'secretaria', etiqueta: 'Secretaría', nombre: 'Lucía Ferrer', cargo: 'Secretaría', grupos: GRUPOS.map(g => g.id), color: '#1FB59A',
+    desc: 'Recibe retiros, permisos y ausencias de alumnos y del personal.' },
+  { id: 'admin', rol: 'admin', area: 'administracion', nombre: 'Carla Suárez', cargo: 'Administración', grupos: [], color: '#FF8A5B',
     desc: 'Registra pagos de cuotas, emite recibos y recuerda vencimientos.' },
+  { id: 'gestion', rol: 'direccion', area: 'gestion', etiqueta: 'Gestión', nombre: 'Sergio Vidal', cargo: 'Gestión', grupos: GRUPOS.map(g => g.id), color: '#8B6CF6',
+    desc: 'Gestiona los perfiles y decide a qué sección llega cada tipo.' },
   { id: 'familia', rol: 'familia', nombre: 'Familia Pereira', cargo: 'Mariana y Pablo Pereira', grupos: ['3a', 's5'], color: '#1FB59A', familia: 'f-pereira',
     desc: 'Ve el calendario y los avisos de sus hijos, y confirma o autoriza.' }
 ];
@@ -62,7 +82,7 @@ export function construirFamilias() {
     { nombre: 'Sofía', grupo: '3a' }, { nombre: 'Tomás', grupo: 's5' }
   ] }];
   let k = 0;
-  for (const g of GRUPOS) {
+  for (const g of GRUPOS.filter(x => !GRUPOS_NUEVOS.includes(x.id))) {
     const ya = familias.filter(f => f.alumnos.some(a => a.grupo === g.id)).length;
     for (let i = ya; i < FAMILIAS_POR_GRUPO; i++) {
       const ap = APELLIDOS[k % APELLIDOS.length];
@@ -75,7 +95,15 @@ export function construirFamilias() {
   for (let i = 0; familias.filter(f => f.alumnos.some(a => a.grupo === '3a')).length < 30; i++) {
     familias.push({ id: 'f3a-' + (i + 1), nombre: 'Familia ' + APELLIDOS[30 + i], alumnos: [{ nombre: NOMBRES[Math.floor(r2() * NOMBRES.length)], grupo: '3a' }] });
   }
+  familias.push(...familiasNuevas());
   return familias;
+}
+// Los grupos que se sumaron después (2°, 4° y 5°): sus familias tienen ids propios para no pisar a las que ya había
+const GRUPOS_NUEVOS = ['2a', '4a', '5a', '2s', '3s'];
+export function familiasNuevas() {
+  const r = azarSemilla(31);
+  return GRUPOS_NUEVOS.flatMap((g, j) => Array.from({ length: FAMILIAS_POR_GRUPO }, (_, i) => ({ id: `fn-${g}-${i + 1}`,
+    nombre: 'Familia ' + APELLIDOS[(j * FAMILIAS_POR_GRUPO + i + 17) % APELLIDOS.length], alumnos: [{ nombre: NOMBRES[Math.floor(r() * NOMBRES.length)], grupo: g }] })));
 }
 
 // Fechas relativas a hoy (yyyy-mm-dd en hora local)
@@ -263,7 +291,7 @@ export function pagosIniciales(familias) {
 
 // Consultas y mensajes de ejemplo. Una consulta es un ida y vuelta con asunto; queda abierta
 // hasta que alguien del equipo la marca resuelta. de: 'familia' (pregunta a la docente o a Dirección) | 'personal' (mensaje a una familia).
-// destino: 'docente' (la docente del grupo) | 'direccion' | 'administracion'. tema: comunicado | clase | pedido | reclamo | pago | otro.
+// destino: 'docente' (la docente del grupo) o la sección que recibe (comunicacion, secretaria, administracion…). tema: comunicado | clase | pedido | reclamo | pago | otro.
 export function consultasIniciales(familias) {
   const del = g => familias.filter(f => f.id !== 'f-pereira' && f.alumnos.some(a => a.grupo === g));
   const h = n => new Date(Date.now() - n * 3600e3).toISOString();
@@ -293,10 +321,10 @@ export function consultasIniciales(familias) {
     { id: 'c5', de: 'personal', familia: f3a3.id, grupo: '3a', destino: 'docente', avisoId: null, tema: 'pedido',
       asunto: 'Autorización firmada de la salida', texto: 'Hola. Necesito que me manden firmada la autorización de la salida antes del jueves. Gracias.',
       el: h(30), respuestas: [{ de: 'familia', texto: 'Perfecto, mañana la manda en la mochila.', el: h(22) }], enterado: false, cerrada: { el: h(21) }, visto: { familia: h(22), personal: h(21) } },
-    { id: 'c6', de: 'familia', familia: fsec.id, grupo: '4s', destino: 'direccion', avisoId: 'a1', tema: 'comunicado',
+    { id: 'c6', de: 'familia', familia: fsec.id, grupo: '4s', destino: 'comunicacion', avisoId: 'a1', tema: 'comunicado',
       asunto: 'Paro: ¿hay transporte escolar?', texto: 'Por el paro de mañana, ¿el transporte escolar igual pasa a las 15:00?',
       el: h(1.5), respuestas: [], enterado: false, cerrada: null, visto: {} },
-    { id: 'c7', de: 'familia', familia: fs5.id, grupo: 's5', destino: 'direccion', avisoId: 'a10', tema: 'comunicado',
+    { id: 'c7', de: 'familia', familia: fs5.id, grupo: 's5', destino: 'comunicacion', avisoId: 'a10', tema: 'comunicado',
       asunto: 'Cumpleaños: ¿se puede mandar torta?', texto: '¿Podemos mandar una torta casera para el festejo o tiene que ser comprada?',
       el: h(28), respuestas: [{ de: 'personal', texto: 'Puede ser casera. Pedimos que no tenga frutos secos por alergias del grupo.', el: h(20) }], enterado: false, cerrada: { el: h(20) }, visto: { familia: h(19), personal: h(20) } },
     { id: 'c8', de: 'familia', familia: 'f-pereira', grupo: '3a', destino: 'administracion', avisoId: null, tema: 'pago',
@@ -349,10 +377,93 @@ export function tareasIniciales(familias) {
 }
 
 // Retiros de ejemplo: avisos de las familias sobre quién retira a un alumno
+// Ausencias de ejemplo: de alumnos (las avisa la familia) y del personal (las avisa cada uno)
+export function ausenciasIniciales(familias) {
+  const h = n => new Date(Date.now() - n * 3600e3).toISOString();
+  const doc = g => GRUPOS.find(x => x.id === g).docente;
+  const fp = familias.find(x => x.id === 'f-pereira');
+  const f3 = familias.filter(x => x.id !== 'f-pereira' && x.alumnos.some(a => a.grupo === '3a'));
+  const al = (f, g) => f.alumnos.filter(a => a.grupo === g).map(a => ({ nombre: a.nombre, grupo: a.grupo }));
+  // n días hábiles para atrás (sin sábados ni domingos), para que las ausencias de ejemplo caigan en días de clase
+  const atras = n => { const d = new Date(); let k = 0; if (!n) return diaRel(0); while (k < n) { d.setDate(d.getDate() - 1); if (d.getDay() % 6) k++; } return isoDia(d); };
+  const fam = (id, f, g, n, texto, visto) => ({ id, clase: 'ausencia', familia: f.id, alumnos: al(f, g), alumno: al(f, g).map(a => a.nombre).join(' y '), grupo: g, dia: atras(n), hora: '', quien: '', texto,
+    dests: [{ tipo: 'docente', grupo: g }, { tipo: 'seccion', s: 'secretaria' }], creada: h(n * 24 + 14), visto: visto ? { el: h(n * 24 + 12), quien: visto } : null });
+  return [
+    fam('au1', fp, 's5', 4, 'Con fiebre, se queda en casa.', doc('s5')),
+    fam('au2', f3[1], '3a', 1, 'Turno con el dentista.', doc('3a')),
+    { ...fam('au3', f3[2], '3a', 0, 'Está resfriado.', null), creada: h(1) },
+    { id: 'au4', clase: 'ausencia', familia: null, autorId: 'ciencias', autor: 'Martín Lagos', alumnos: [], alumno: '', grupo: null, dia: atras(6), hora: '', quien: '', texto: 'Trámite personal.',
+      dests: [{ tipo: 'seccion', s: 'secretaria' }, { tipo: 'seccion', s: 'administracion' }], creada: h(9 * 24), visto: { el: h(9 * 24 - 2), quien: 'Lucía Ferrer' } }
+  ];
+}
 export function retirosIniciales(familias) {
   const h = n => new Date(Date.now() - n * 3600e3).toISOString();
   const f = familias.find(x => x.id !== 'f-pereira' && x.alumnos.some(a => a.grupo === '3a'));
   return [
     { id: 'r1', familia: f.id, alumno: f.alumnos[0].nombre, grupo: '3a', dia: diaRel(0), hora: '15:30', quien: 'Rosa, la abuela', nota: 'Tiene la cédula para mostrar en la puerta.', creada: h(2), visto: null }
   ];
+}
+
+// ---------- Boletines ----------
+// Cada curso tiene sus áreas y quién carga cada una. Se definen una sola vez, así no se olvida ninguna parte.
+export const AREAS = { aula: 'Aula', ingles: 'Inglés', steam: 'STEAM', ciencias: 'Ciencias', ef: 'Educación física', musica: 'Música',
+  matematica: 'Matemática', lengua: 'Lengua', historia: 'Historia', biologia: 'Biología' };
+// Para la grilla, donde entra poco
+export const AREAS_CORTO = { aula: 'Aula', ingles: 'Inglés', steam: 'STEAM', ciencias: 'Cienc.', ef: 'E. F.', musica: 'Música', matematica: 'Mate', lengua: 'Lengua', historia: 'Hist.', biologia: 'Biol.' };
+export const AREAS_GRUPO = {
+  s4: { aula: 'Valeria Ortiz', musica: 'Inés Rosas', ef: 'Gonzalo Viera' },
+  s5: { aula: 'Paula Giménez', ingles: 'Sofía Bentancor', musica: 'Inés Rosas', ef: 'Gonzalo Viera' },
+  '1a': { aula: 'Marcela Díaz', ingles: 'Sofía Bentancor', ef: 'Gonzalo Viera' },
+  '2a': { aula: 'Florencia Rey', ingles: 'Sofía Bentancor', ef: 'Gonzalo Viera' },
+  '3a': { aula: 'Laura Méndez', ingles: 'Sofía Bentancor', steam: 'Rodrigo Paz', ciencias: 'Martín Lagos', ef: 'Gonzalo Viera' },
+  '4a': { aula: 'Natalia Cuello', ingles: 'Sofía Bentancor', steam: 'Rodrigo Paz', ef: 'Gonzalo Viera' },
+  '5a': { aula: 'Ricardo Mena', ingles: 'Sofía Bentancor', steam: 'Rodrigo Paz', ef: 'Gonzalo Viera' },
+  '6a': { aula: 'Jorge Silva', ingles: 'Sofía Bentancor', steam: 'Rodrigo Paz', ciencias: 'Martín Lagos', ef: 'Gonzalo Viera' },
+  '1s': { matematica: 'Ana Castro', lengua: 'Pablo Núñez', historia: 'Elena Sosa', ingles: 'Sofía Bentancor', ef: 'Gonzalo Viera' },
+  '2s': { matematica: 'Hernán Olivera', lengua: 'Pablo Núñez', historia: 'Elena Sosa', ingles: 'Sofía Bentancor', ef: 'Gonzalo Viera' },
+  '3s': { matematica: 'Silvia Rocha', lengua: 'Pablo Núñez', biologia: 'Carmen Silva', ingles: 'Sofía Bentancor', ef: 'Gonzalo Viera' },
+  '4s': { matematica: 'Diego Ferreira', lengua: 'Pablo Núñez', biologia: 'Carmen Silva', ingles: 'Sofía Bentancor', ef: 'Gonzalo Viera' }
+};
+// El veredicto: una escala fija y un texto libre
+export const ESCALA = ['Muy bueno', 'Bueno', 'Regular'];
+// Los alumnos de un curso, ordenados por apellido. La clave junta familia y nombre.
+export function alumnosDeGrupo(familias, g) {
+  return familias.flatMap(f => f.alumnos.filter(a => a.grupo === g).map(a => ({ k: f.id + ':' + a.nombre, nombre: a.nombre + ' ' + f.nombre.replace(/^Familia /, ''), familia: f.id })))
+    .sort((a, b) => a.nombre.split(' ').slice(1).join(' ').localeCompare(b.nombre.split(' ').slice(1).join(' ')) || a.nombre.localeCompare(b.nombre));
+}
+const FRASES = {
+  aula: ['Avanza muy bien en lectura y escritura. Participa con ganas.', 'Trabaja con orden y ayuda a sus compañeros.', 'Necesita reforzar las tablas; muestra esfuerzo.'],
+  ingles: ['Comprende consignas orales y se anima a hablar.', 'Buen vocabulario; puede participar más en clase.', 'Le cuesta la escritura, pero mejora semana a semana.'],
+  steam: ['Resuelve los desafíos en equipo con creatividad.', 'Arma y prueba sus proyectos con paciencia.', 'Puede concentrarse más en la etapa de diseño.'],
+  ciencias: ['Hace buenas preguntas y registra sus observaciones.', 'Cumple con los experimentos y los explica bien.', 'Puede cuidar más la prolijidad del cuaderno.'],
+  ef: ['Participa con entusiasmo y respeta las reglas del juego.', 'Muy buena actitud y trabajo en equipo.', 'Puede mejorar la constancia en los circuitos.'],
+  musica: ['Canta con ganas y sigue el ritmo.', 'Disfruta los instrumentos y escucha a los demás.', 'Le cuesta esperar su turno en la ronda.'],
+  matematica: ['Resuelve problemas con buen razonamiento.', 'Domina las operaciones; puede justificar más.', 'Necesita practicar ecuaciones.'],
+  lengua: ['Escribe con claridad y lee con gusto.', 'Buena comprensión; puede cuidar la ortografía.', 'Le cuesta organizar sus textos.'],
+  historia: ['Relaciona bien los procesos y las fechas.', 'Participa en los debates con buenos argumentos.', 'Puede estudiar con más constancia.'],
+  biologia: ['Muy buen trabajo en el laboratorio.', 'Entiende los conceptos y los explica.', 'Debe entregar los informes a tiempo.']
+};
+// Un boletín en marcha: 1° A con todas las partes (lista para que Dirección la apruebe) y 3° A y 6° A
+// esperando a Laura y a Martín, que son los perfiles con los que se entra a probar.
+// Un boletín en marcha en todo el colegio, con cursos en cada paso: cargando, falta aprobar, para revisar y enviado.
+// 3° A y 6° A esperan a Laura y a Martín, que son los perfiles con los que se entra a probar.
+export function boletinesIniciales(familias) {
+  const r = azarSemilla(23);
+  const notas = {}, hechos = {};
+  const hace = hs => new Date(Date.now() - hs * 3600e3).toISOString();
+  const cargar = (g, area, hasta = 1) => {
+    const al = alumnosDeGrupo(familias, g);
+    al.slice(0, Math.round(al.length * hasta)).forEach(a => { const i = Math.floor(r() * 3); notas[`${g}|${area}|${a.k}`] = { e: ESCALA[i], t: FRASES[area][i] }; });
+    if (hasta === 1) hechos[`${g}|${area}`] = hace(1 + Math.floor(r() * 30));
+  };
+  const todo = g => Object.keys(AREAS_GRUPO[g]).forEach(area => cargar(g, area));
+  ['s4', 's5', '1a', '2a', '5a', '2s', '3s', '4s'].forEach(todo);
+  cargar('3a', 'ingles'); cargar('3a', 'ef'); cargar('3a', 'steam');
+  cargar('6a', 'aula'); cargar('6a', 'ingles'); cargar('6a', 'ef'); cargar('6a', 'steam');
+  cargar('4a', 'aula'); cargar('4a', 'ingles', 0.6); cargar('4a', 'steam', 0.3);
+  cargar('1s', 'matematica'); cargar('1s', 'lengua'); cargar('1s', 'ef'); cargar('1s', 'historia', 0.5);
+  const doc = g => GRUPOS.find(x => x.id === g).docente;
+  const okGrupo = Object.fromEntries(['s4', 's5', '1a', '4s'].map((g, i) => [g, { el: hace(2 + i * 3), quien: doc(g) }]));
+  return [{ id: 'b1', titulo: 'Boletín 1er período', creada: hace(72), autorId: 'direccion', limite: diaHabil(3), grupos: Object.keys(AREAS_GRUPO),
+    notas, hechos, recordados: { '1s|historia': hace(20), '4a|ingles': hace(5) }, entregados: { s4: { el: hace(1), avisoId: null } }, okGrupo }];
 }

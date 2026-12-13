@@ -6,9 +6,12 @@ export async function leerEstado() {
   const q = sql();
   const [meta] = await q`SELECT valor FROM meta WHERE clave = 'sembrado'`;
   if (!meta) return null;
-  const [familias, avisos, lecturas, pagos, recordatorios, consultas, mensajes, tareas, hechas, retiros, rachas, v2] = await q.transaction([
+  const [familias, avisos, lecturas, pagos, recordatorios, consultas, mensajes, tareas, hechas, retiros, rachas, v2, contactos, boletines, metas] = await q.transaction([
+    // Alumnos de este año; los que se dieron de baja aparte (una familia sin ninguno queda como ex familia)
     q`SELECT f.id, f.nombre, COALESCE(json_agg(json_build_object('nombre', a.nombre, 'grupo', a.grupo_id) ORDER BY a.orden, a.id)
-        FILTER (WHERE a.id IS NOT NULL), '[]') AS alumnos
+        FILTER (WHERE a.id IS NOT NULL AND a.baja IS NULL), '[]') AS alumnos,
+        COALESCE(json_agg(json_build_object('nombre', a.nombre, 'grupo', a.grupo_id) ORDER BY a.orden, a.id) FILTER (WHERE a.baja IS NOT NULL), '[]') AS idos,
+        MAX(a.baja) AS baja
       FROM familias f LEFT JOIN alumnos a ON a.familia_id = f.id GROUP BY f.id ORDER BY f.orden`,
     q`SELECT id, fecha, autor, titulo, texto, alcance, prioridad, accion, evento, adjuntos, extra FROM avisos ORDER BY fecha`,
     q`SELECT aviso_id, familia_id, leido, resp, resp_el, extra FROM lecturas`,
@@ -20,13 +23,26 @@ export async function leerEstado() {
     q`SELECT tarea_id, clave, el FROM tarea_hechas`,
     q`SELECT id, familia_id, alumno, grupo_id, dia::text AS dia, hora, quien, nota, creada, visto_el, visto_quien, extra FROM retiros ORDER BY creada`,
     q`SELECT perfil_id, n, ultimo::text AS ultimo FROM rachas`,
-    q`SELECT 1 FROM meta WHERE clave = 'datos-v2'`
+    q`SELECT 1 FROM meta WHERE clave = 'datos-v2'`,
+    q`SELECT id, familia_id, nombre, vinculo, mail, tel, estado, invitada_el FROM contactos WHERE quitado IS NULL ORDER BY n`,
+    q`SELECT datos FROM boletines ORDER BY creada, id`,
+    q`SELECT clave, valor FROM meta WHERE clave IN ('ruteo', 'areas', 'personas', 'datos-v3')`
   ], { readOnly: true });
   const iso = d => (d ? new Date(d).toISOString() : null);
   // Los campos nuevos viven en 'extra': se suman al objeto sin pisar las columnas
   const con = (o, x) => (x && Object.keys(x).length ? { ...x, ...o } : o);
 
-  const E = { version: 7, familias: familias.map(f => ({ id: f.id, nombre: f.nombre, alumnos: f.alumnos })) };
+  const porFamilia = {};
+  for (const c of contactos) {
+    const o = { id: c.id, nombre: c.nombre, vinculo: c.vinculo || 'Contacto', mail: c.mail, tel: c.tel || '', estado: c.estado };
+    if (c.invitada_el) o.invitadaEl = iso(c.invitada_el);
+    (porFamilia[c.familia_id] ||= []).push(o);
+  }
+  const fam = f => { const o = { id: f.id, nombre: f.nombre, alumnos: f.alumnos }; if (porFamilia[f.id]) o.contactos = porFamilia[f.id]; return o; };
+  const exFam = f => f.alumnos.length === 0 && f.idos.length > 0;
+  const E = { version: 7, familias: familias.filter(f => !exFam(f)).map(fam) };
+  const ex = familias.filter(exFam).map(f => ({ ...fam(f), alumnos: f.idos, baja: iso(f.baja) }));
+  if (ex.length) E.exFamilias = ex;
   E.avisos = avisos.map(a => {
     const o = { id: a.id, titulo: a.titulo, texto: a.texto, autor: a.autor, fecha: iso(a.fecha), alcance: a.alcance, prioridad: a.prioridad, accion: a.accion, evento: a.evento };
     if (a.adjuntos && a.adjuntos.length) o.adjuntos = a.adjuntos;
@@ -73,6 +89,15 @@ export async function leerEstado() {
     nota: r.nota, creada: iso(r.creada), visto: r.visto_el ? { el: iso(r.visto_el), quien: r.visto_quien } : null }, r.extra));
   E.rachas = {};
   for (const r of rachas) E.rachas[r.perfil_id] = { n: r.n, ultimo: r.ultimo };
+  // Boletines, secciones (a quién llega cada pedido) y el año lectivo (en noviembre y diciembre ya se prepara el que viene)
+  E.boletines = boletines.map(b => b.datos);
+  const mt = Object.fromEntries(metas.map(m => [m.clave, m.valor]));
+  if (mt.ruteo) E.ruteo = mt.ruteo;
+  E.areas = mt.areas || {};
+  E.personas = (mt.personas || []).filter(p => !p.quitada);
+  const hoy = new Date();
+  E.anio = hoy.getMonth() >= 10 ? hoy.getFullYear() + 1 : hoy.getFullYear();
+  if (!mt["datos-v3"]) E.completar3 = true;
   // Base con datos de antes de la versión 2: la app suma lo que falta (perfiles, familias y ejemplos nuevos) sin borrar nada
   if (!v2.length) E.completar = true;
   return E;
@@ -81,6 +106,6 @@ export async function leerEstado() {
 export default endpoint(['GET'], async () => {
   const E = await leerEstado();
   if (!E) return { vacio: true };
-  const { completar, ...estado } = E;
-  return completar ? { estado, completar: true } : { estado };
+  const { completar, completar3, ...estado } = E;
+  return { estado, ...(completar ? { completar: true } : {}), ...(completar3 ? { completar3: true } : {}) };
 });
