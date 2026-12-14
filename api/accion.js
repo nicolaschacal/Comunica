@@ -1,25 +1,30 @@
 // POST /api/accion { tipo, ... } → guarda en la base lo que se hizo en la app (la app ya lo muestra sin esperar).
 // Publicar un aviso además manda la notificación push a quienes les llega.
 import { endpoint, sql, ErrorHttp, fecha, texto, J } from './_lib/db.js';
-import { avisarPerfiles, perfilesDeAviso, mensajeDeAviso, perfilesDeTarea, mensajeDeTarea, perfilesDeConsulta, mensajeDeConsulta, perfilesDeRetiro, mensajeDeRetiro, perfilesDeNombres } from './_lib/push.js';
+import { avisarPerfiles, perfilesDeAviso, mensajeDeAviso, perfilesDeTarea, mensajeDeTarea, perfilesDeConsulta, mensajeDeConsulta, perfilesDeRetiro, mensajeDeRetiro, perfilesDeNombres, nombreDe, diaCorto } from './_lib/push.js';
+import { guardarArchivos } from './_lib/archivos.js';
 
 const id = v => { const s = String(v || ''); if (!/^[\w-]{1,80}$/.test(s)) throw new ErrorHttp(400, 'id-invalido'); return s; };
+// Quien lee o responde: una familia, o una persona del equipo ('u:<perfil>')
+const lector = v => { const s = String(v || ''); if (!/^(u:)?[\w-]{1,80}$/.test(s)) throw new ErrorHttp(400, 'id-invalido'); return s; };
 const dia = v => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null);
 // Lo que la app manda y no tiene columna propia (Agenda, destacado, autor real, prioridad, lote, adjuntos...) va en 'extra'
 const BASE = {
   aviso: ['id', 'fecha', 'autor', 'titulo', 'texto', 'alcance', 'prioridad', 'accion', 'evento', 'adjuntos'],
   consulta: ['id', 'de', 'familia', 'grupo', 'destino', 'avisoId', 'tema', 'doc', 'asunto', 'texto', 'adjunto', 'el', 'enterado', 'cerrada', 'visto', 'respuestas'],
   tarea: ['id', 'autor', 'titulo', 'texto', 'avisoId', 'vence', 'para', 'creada', 'recordada', 'hechas'],
-  retiro: ['id', 'familia', 'alumno', 'grupo', 'dia', 'hora', 'quien', 'nota', 'creada', 'visto'],
+  // Retiro, Ausencia y Compra se guardan aparte; en la app viven con los avisos (forma, fecha y alcance los vuelve a poner la app)
+  retiro: ['id', 'familia', 'alumno', 'grupo', 'dia', 'hora', 'quien', 'nota', 'creada', 'visto', 'forma', 'fecha', 'alcance'],
   lectura: ['leido', 'resp', 'respEl']
 };
 const extra = (o, tipo) => Object.fromEntries(Object.entries(o || {}).filter(([k, v]) => !BASE[tipo].includes(k) && v !== undefined));
 const ACCION_AVISO = ['enterado', 'confirmar', 'autorizar', 'agendar'];
 const TURNO = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/;
-const lado = v => (v === 'familia' || v === 'personal' ? v : (() => { throw new ErrorHttp(400, 'lado-invalido'); })());
+// Lado de una conversación: familia o personal; en un mensaje entre dos del equipo, el perfil de cada uno
+const lado = v => (v === 'familia' || v === 'personal' || /^[\w-]{1,80}$/.test(String(v || '')) ? String(v) : (() => { throw new ErrorHttp(400, 'lado-invalido'); })());
 
 // Datos de ejemplo completos (los arma la app con fechas de hoy). Reemplaza todo menos las suscripciones push.
-// Inserciones compartidas por sembrar (base vacía) y completar (suma solo lo que falta). Nunca pisan una fila que ya está.
+// Inserciones de sembrar. Nunca pisan una fila que ya está.
 function insertarAvisos(q, avisos) {
   const filas = (avisos || []).map(a => ({ ...a, extra: extra(a, 'aviso') }));
   return [q`INSERT INTO avisos (id, fecha, autor, titulo, texto, alcance, prioridad, accion, evento, adjuntos, extra) SELECT id, fecha, autor, titulo, texto, alcance, COALESCE(prioridad, 'info'), accion, evento, COALESCE(adjuntos, '[]'), COALESCE(extra, '{}') FROM jsonb_to_recordset(${J(filas)}::jsonb) AS x(id text, fecha timestamptz, autor text, titulo text, texto text, alcance jsonb, prioridad text, accion text, evento jsonb, adjuntos jsonb, extra jsonb) ON CONFLICT (id) DO NOTHING`];
@@ -41,76 +46,32 @@ function insertarResto(q, E, mensajes, hechas) {
   ];
 }
 const insertarRetiros = (q, retiros) => q`INSERT INTO retiros (id, familia_id, alumno, grupo_id, dia, hora, quien, nota, creada, visto_el, visto_quien, extra) SELECT id, familia, COALESCE(alumno, ''), grupo, dia, hora, COALESCE(quien, ''), nota, creada, (visto ->> 'el')::timestamptz, visto ->> 'quien', COALESCE(extra, '{}') FROM jsonb_to_recordset(${J(retiros)}::jsonb) AS x(id text, familia text, alumno text, grupo text, dia date, hora text, quien text, nota text, creada timestamptz, visto jsonb, extra jsonb) ON CONFLICT (id) DO NOTHING`;
-// Grupos, perfiles (con su sección), contactos y boletines: compartidos por sembrar y completar3. Nunca pisan una fila que ya está.
+// Grupos, perfiles (con su sección), contactos y boletines. Nunca pisan una fila que ya está.
 const insertarGrupos = (q, grupos) => q`INSERT INTO grupos (id, nombre, nivel_id, docente) SELECT id, nombre, nivel, docente FROM jsonb_to_recordset(${J(grupos || [])}::jsonb) AS x(id text, nombre text, nivel text, docente text) ON CONFLICT (id) DO NOTHING`;
 const insertarPerfiles = (q, perfiles) => q`INSERT INTO perfiles (id, rol, nombre, cargo, grupos, familia_id, area) SELECT id, rol, nombre, cargo, ARRAY(SELECT jsonb_array_elements_text(grupos)), familia, area FROM jsonb_to_recordset(${J(perfiles || [])}::jsonb) AS x(id text, rol text, nombre text, cargo text, grupos jsonb, familia text, area text) ON CONFLICT (id) DO NOTHING`;
 const filasContactos = fams => fams.flatMap(f => (f.contactos || []).map(c => ({ id: c.id, familia_id: f.id, nombre: c.nombre, vinculo: c.vinculo || null, mail: c.mail, tel: c.tel || '', estado: c.estado === 'activa' ? 'activa' : 'invitada', invitada_el: c.invitadaEl || null })));
 const insertarContactos = (q, filas) => q`INSERT INTO contactos (id, familia_id, nombre, vinculo, mail, tel, estado, invitada_el) SELECT id, familia_id, nombre, vinculo, mail, tel, estado, invitada_el FROM jsonb_to_recordset(${J(filas)}::jsonb) AS x(id text, familia_id text, nombre text, vinculo text, mail text, tel text, estado text, invitada_el timestamptz) WHERE EXISTS (SELECT 1 FROM familias WHERE id = x.familia_id) ON CONFLICT (id) DO NOTHING`;
 const insertarBoletines = (q, bs) => q`INSERT INTO boletines (id, datos, creada) SELECT x.datos ->> 'id', x.datos, COALESCE((x.datos ->> 'creada')::timestamptz, now()) FROM jsonb_array_elements(${J(bs || [])}::jsonb) AS x(datos) ON CONFLICT (id) DO NOTHING`;
-const SECCIONES = ['direccion', 'secretaria', 'comunicacion', 'administracion', 'compras', 'gestion'];
+const SECCIONES = ['direccion', 'secretaria', 'comunicacion', 'administracion', 'compras', 'gestion', 'recepcion', 'servicios'];
 const RUTEO_TIPOS = ['retiro', 'ausFam', 'ausPer', 'consulta', 'pago', 'compra'];
-// El ruteo de fábrica: la app lo manda al sembrar o completar
+// El ruteo de fábrica: la app lo manda al sembrar
 const ruteoValido = r => Object.fromEntries(RUTEO_TIPOS.map(k => [k, (Array.isArray((r || {})[k]) ? r[k] : []).map(String).filter(x => SECCIONES.includes(x))]));
-
-// Pasa una base que ya tiene datos a la versión 2 (la de la maqueta), sin borrar ni pisar nada:
-// suma los perfiles, familias, avisos, mensajes, tareas y lecturas de ejemplo que falten y completa los campos nuevos
-// de los avisos de ejemplo. Lo que la gente ya hizo (lecturas, respuestas, pagos, avisos propios) queda igual.
-async function completar(c) {
-  const q = sql();
-  const E = c.estado || {};
-  if (!Array.isArray(c.perfiles) || !Array.isArray(E.familias) || !Array.isArray(E.avisos)) throw new ErrorHttp(400, 'datos-incompletos');
-  const [hecho] = await q`SELECT 1 FROM meta WHERE clave = 'datos-v2'`;
-  if (hecho) return { ok: true, ya: true };
-  const famsAntes = new Set((await q`SELECT id FROM familias`).map(f => f.id));
-  const avisosAntes = new Set((await q`SELECT id FROM avisos`).map(a => a.id));
-  const tareasAntes = new Set((await q`SELECT id FROM tareas`).map(t => t.id));
-  const consultasAntes = new Set((await q`SELECT id FROM consultas`).map(x => x.id));
-  const famsNuevas = E.familias.filter(f => !famsAntes.has(f.id));
-  const alumnos = famsNuevas.flatMap(f => f.alumnos.map((a, i) => ({ familia_id: f.id, nombre: a.nombre, grupo_id: a.grupo, orden: i })));
-  const [{ m }] = await q`SELECT COALESCE(MAX(orden), 0) AS m FROM familias`;
-  // Lecturas de ejemplo solo de avisos nuevos o de familias nuevas: las demás son de la gente y no se tocan
-  const lecturas = Object.entries(E.lecturas || {}).flatMap(([a, fs]) => Object.entries(fs)
-    .filter(([f]) => !avisosAntes.has(a) || !famsAntes.has(f))
-    .map(([f, r]) => ({ aviso_id: a, familia_id: f, leido: r.leido, resp: r.resp || null, resp_el: r.respEl || null, extra: extra(r, 'lectura') })));
-  const nuevasC = (E.consultas || []).filter(x => !consultasAntes.has(x.id));
-  const mensajes = nuevasC.flatMap(x => (x.respuestas || []).map(r => ({ consulta_id: x.id, de: r.de, texto: r.texto, adjunto: r.adjunto || null, el: r.el })));
-  const nuevasT = (E.tareas || []).filter(t => !tareasAntes.has(t.id));
-  const hechas = nuevasT.flatMap(t => Object.entries(t.hechas || {}).map(([k, el]) => ({ tarea_id: t.id, clave: k, el })));
-  // Avisos de ejemplo que ya estaban: se suman los campos nuevos (destacado, Agenda) y el botón que les faltaba
-  const viejos = E.avisos.filter(a => avisosAntes.has(a.id)).map(a => ({ id: a.id, accion: a.accion || null, extra: extra(a, 'aviso') }));
-  const t1 = (E.tareas || []).find(t => t.id === 't1');
-  await q.transaction([
-    insertarGrupos(q, c.grupos),
-    insertarPerfiles(q, c.perfiles),
-    q`INSERT INTO familias (id, nombre, orden) SELECT id, nombre, orden FROM jsonb_to_recordset(${J(famsNuevas.map((f, i) => ({ id: f.id, nombre: f.nombre, orden: m + 1 + i })))}::jsonb) AS x(id text, nombre text, orden int) ON CONFLICT (id) DO NOTHING`,
-    q`INSERT INTO alumnos (familia_id, nombre, grupo_id, orden) SELECT familia_id, nombre, grupo_id, orden FROM jsonb_to_recordset(${J(alumnos)}::jsonb) AS x(familia_id text, nombre text, grupo_id text, orden int)`,
-    // Cuotas de las familias nuevas, con recibos que siguen la numeración que ya hay
-    q`INSERT INTO pagos (id, familia_id, mes, monto, estado, pagado_el, medio, recibo)
-      SELECT id, familia, mes, monto, estado, "pagadoEl", medio,
-        CASE WHEN estado = 'pagado' THEN (SELECT COALESCE(MAX(recibo), 1040) FROM pagos) + row_number() OVER (PARTITION BY estado = 'pagado' ORDER BY "pagadoEl", id) END
-      FROM jsonb_to_recordset(${J((E.pagos || []).filter(p => famsNuevas.some(f => f.id === p.familia)))}::jsonb) AS x(id text, familia text, mes text, monto int, estado text, "pagadoEl" date, medio text)
-      ON CONFLICT (id) DO NOTHING`,
-    ...insertarAvisos(q, E.avisos.filter(a => !avisosAntes.has(a.id))),
-    q`UPDATE avisos a SET extra = x.extra || a.extra, accion = COALESCE(a.accion, x.accion) FROM jsonb_to_recordset(${J(viejos)}::jsonb) AS x(id text, accion text, extra jsonb) WHERE a.id = x.id`,
-    q`INSERT INTO lecturas (aviso_id, familia_id, leido, resp, resp_el, extra) SELECT * FROM jsonb_to_recordset(${J(lecturas)}::jsonb) AS x(aviso_id text, familia_id text, leido timestamptz, resp text, resp_el timestamptz, extra jsonb) ON CONFLICT DO NOTHING`,
-    ...insertarResto(q, { consultas: nuevasC, tareas: nuevasT, retiros: (E.retiros || []) }, mensajes, hechas),
-    // La tarea de ejemplo de la salida al museo pasó a ser entregar la autorización impresa (solo si nadie la cambió)
-    q`UPDATE tareas SET titulo = ${t1 ? t1.titulo : ''}, texto = ${t1 ? t1.texto : ''} WHERE id = 't1' AND titulo = 'Traer la merienda compartida' AND ${!!t1}`,
-    q`INSERT INTO meta (clave, valor) VALUES ('datos-v2', ${J({ el: new Date().toISOString() })}::jsonb) ON CONFLICT (clave) DO NOTHING`
-  ]);
-  return { ok: true };
-}
 
 async function sembrar(c) {
   const q = sql();
   const E = c.estado || {};
   if (!Array.isArray(c.niveles) || !Array.isArray(c.grupos) || !Array.isArray(c.perfiles) || !Array.isArray(E.familias)) throw new ErrorHttp(400, 'datos-incompletos');
   const alumnos = E.familias.flatMap(f => f.alumnos.map((a, i) => ({ familia_id: f.id, nombre: a.nombre, grupo_id: a.grupo, orden: i })));
-  const lecturas = Object.entries(E.lecturas || {}).flatMap(([a, fs]) => Object.entries(fs).map(([f, r]) => ({ aviso_id: a, familia_id: f, leido: r.leido, resp: r.resp || null, resp_el: r.respEl || null, extra: extra(r, 'lectura') })));
+  const lecturas = Object.entries(E.lecturas || {}).flatMap(([a, fs]) => Object.entries(fs).map(([f, r]) => ({ aviso_id: a, familia_id: f, leido: r.leido || r.respEl, resp: r.resp || null, resp_el: r.respEl || null, extra: extra(r, 'lectura') })));
   const mensajes = (E.consultas || []).flatMap(x => (x.respuestas || []).map(r => ({ consulta_id: x.id, de: r.de, texto: r.texto, adjunto: r.adjunto || null, el: r.el })));
   const hechas = (E.tareas || []).flatMap(t => Object.entries(t.hechas || {}).map(([k, el]) => ({ tarea_id: t.id, clave: k, el })));
+  // Retiro, Ausencia y Compra viven con los avisos en la app; en la base, en su tabla
+  const avisos = (E.avisos || []).filter(a => !a.forma);
+  const formas = [...(E.retiros || []), ...(E.avisos || []).filter(a => a.forma)];
+  const ahora = J({ el: new Date().toISOString() });
   await q.transaction([
     q`TRUNCATE niveles, grupos, familias, alumnos, perfiles, avisos, lecturas, recordatorios, pagos, consultas, consulta_mensajes, tareas, tarea_hechas, retiros, rachas, contactos, boletines RESTART IDENTITY CASCADE`,
+    q`DELETE FROM meta`,
     q`INSERT INTO niveles (id, nombre) SELECT id, nombre FROM jsonb_to_recordset(${J(c.niveles)}::jsonb) AS x(id text, nombre text)`,
     q`INSERT INTO grupos (id, nombre, nivel_id, docente) SELECT id, nombre, nivel, docente FROM jsonb_to_recordset(${J(c.grupos)}::jsonb) AS x(id text, nombre text, nivel text, docente text)`,
     q`INSERT INTO familias (id, nombre, orden) SELECT id, nombre, orden FROM jsonb_to_recordset(${J(E.familias.map((f, i) => ({ id: f.id, nombre: f.nombre, orden: i })))}::jsonb) AS x(id text, nombre text, orden int)`,
@@ -118,65 +79,16 @@ async function sembrar(c) {
     insertarPerfiles(q, c.perfiles),
     insertarContactos(q, filasContactos(E.familias)),
     insertarBoletines(q, E.boletines),
-    ...insertarAvisos(q, E.avisos),
-    q`INSERT INTO lecturas (aviso_id, familia_id, leido, resp, resp_el, extra) SELECT * FROM jsonb_to_recordset(${J(lecturas)}::jsonb) AS x(aviso_id text, familia_id text, leido timestamptz, resp text, resp_el timestamptz, extra jsonb)`,
-    q`INSERT INTO pagos (id, familia_id, mes, monto, estado, pagado_el, medio, recibo) SELECT id, familia, mes, monto, estado, "pagadoEl", medio, recibo FROM jsonb_to_recordset(${J(E.pagos)}::jsonb) AS x(id text, familia text, mes text, monto int, estado text, "pagadoEl" date, medio text, recibo int)`,
-    ...insertarResto(q, E, mensajes, hechas),
-    q`INSERT INTO meta (clave, valor) VALUES ('sembrado', ${J({ el: new Date().toISOString(), dia: c.dia || null })}::jsonb) ON CONFLICT (clave) DO UPDATE SET valor = EXCLUDED.valor`,
-    q`INSERT INTO meta (clave, valor) VALUES ('datos-v2', ${J({ el: new Date().toISOString() })}::jsonb) ON CONFLICT (clave) DO NOTHING`,
-    q`INSERT INTO meta (clave, valor) VALUES ('ruteo', ${J(ruteoValido(E.ruteo))}::jsonb), ('areas', '{}'::jsonb), ('personas', '[]'::jsonb) ON CONFLICT (clave) DO UPDATE SET valor = EXCLUDED.valor`,
-    q`INSERT INTO meta (clave, valor) VALUES ('datos-v3', ${J({ el: new Date().toISOString() })}::jsonb) ON CONFLICT (clave) DO NOTHING`,
-    // Versión 4: Inicial 1 a 5 y Primaria 1° a 6°, compras, tareas de equipo con el boletín cargado en el legajo de cada alumno
-    q`INSERT INTO meta (clave, valor) VALUES ('legajos', ${J(E.legajos || {})}::jsonb), ('asig', '{}'::jsonb), ('datos-v4', ${J({ el: new Date().toISOString() })}::jsonb) ON CONFLICT (clave) DO UPDATE SET valor = EXCLUDED.valor`
-  ]);
-  return { ok: true };
-}
-
-// Pasa una base con datos a la versión 3, sin borrar ni pisar nada: suma los grupos y perfiles nuevos (Secretaría, Gestión),
-// las familias de los grupos nuevos con sus cuotas, los contactos de cada familia, las ausencias y el boletín de ejemplo,
-// y a qué sección llega cada pedido. Lo que iba a Dirección pasa a Comunicación o Secretaría y se guarda a dónde iba antes.
-async function completar3(c) {
-  const q = sql();
-  const E = c.estado || {};
-  if (!Array.isArray(c.grupos) || !Array.isArray(c.perfiles) || !Array.isArray(E.familias)) throw new ErrorHttp(400, 'datos-incompletos');
-  const [hecho] = await q`SELECT 1 FROM meta WHERE clave = 'datos-v3'`;
-  if (hecho) return { ok: true, ya: true };
-  const famsAntes = new Set((await q`SELECT id FROM familias`).map(f => f.id));
-  const conContactos = new Set((await q`SELECT DISTINCT familia_id FROM contactos`).map(f => f.familia_id));
-  const famsNuevas = E.familias.filter(f => !famsAntes.has(f.id));
-  const alumnos = famsNuevas.flatMap(f => f.alumnos.map((a, i) => ({ familia_id: f.id, nombre: a.nombre, grupo_id: a.grupo, orden: i })));
-  const [{ m }] = await q`SELECT COALESCE(MAX(orden), 0) AS m FROM familias`;
-  const nuevas = new Set(famsNuevas.map(f => f.id));
-  const lecturas = Object.entries(E.lecturas || {}).flatMap(([a, fs]) => Object.entries(fs).filter(([f]) => nuevas.has(f))
-    .map(([f, r]) => ({ aviso_id: a, familia_id: f, leido: r.leido, resp: r.resp || null, resp_el: r.respEl || null, extra: extra(r, 'lectura') })));
-  const retiros = (E.retiros || []).map(r => ({ ...r, extra: extra(r, 'retiro') }));
-  // Retiros y ausencias que iban a Dirección o a Administración como perfil: ahora van a la sección (se guarda lo de antes)
-  const sec = d => (d.tipo === 'direccion' || (d.tipo === 'u' && d.id === 'direccion') ? { tipo: 'seccion', s: 'secretaria' }
-    : d.tipo === 'administracion' || (d.tipo === 'u' && d.id === 'admin') ? { tipo: 'seccion', s: 'administracion' } : d);
-  const viejos = (await q`SELECT id, extra FROM retiros WHERE extra ? 'dests'`).map(r => {
-    const antes = Array.isArray(r.extra.dests) ? r.extra.dests : [];
-    const dests = antes.map(sec).filter((d, i, l) => l.findIndex(x => x.tipo === d.tipo && x.s === d.s && x.id === d.id && x.grupo === d.grupo) === i);
-    return JSON.stringify(dests) === JSON.stringify(antes) ? null : { id: r.id, extra: { dests, destsAntes: antes } };
-  }).filter(Boolean);
-  await q.transaction([
-    insertarGrupos(q, c.grupos),
-    insertarPerfiles(q, c.perfiles),
-    q`UPDATE perfiles p SET area = x.area FROM jsonb_to_recordset(${J(c.perfiles)}::jsonb) AS x(id text, area text) WHERE p.id = x.id AND p.area IS NULL AND x.area IS NOT NULL`,
-    q`INSERT INTO familias (id, nombre, orden) SELECT id, nombre, orden FROM jsonb_to_recordset(${J(famsNuevas.map((f, i) => ({ id: f.id, nombre: f.nombre, orden: m + 1 + i })))}::jsonb) AS x(id text, nombre text, orden int) ON CONFLICT (id) DO NOTHING`,
-    q`INSERT INTO alumnos (familia_id, nombre, grupo_id, orden) SELECT familia_id, nombre, grupo_id, orden FROM jsonb_to_recordset(${J(alumnos)}::jsonb) AS x(familia_id text, nombre text, grupo_id text, orden int)`,
-    q`INSERT INTO pagos (id, familia_id, mes, monto, estado, pagado_el, medio, recibo)
-      SELECT id, familia, mes, monto, estado, "pagadoEl", medio,
-        CASE WHEN estado = 'pagado' THEN (SELECT COALESCE(MAX(recibo), 1040) FROM pagos) + row_number() OVER (PARTITION BY estado = 'pagado' ORDER BY "pagadoEl", id) END
-      FROM jsonb_to_recordset(${J((E.pagos || []).filter(p => nuevas.has(p.familia)))}::jsonb) AS x(id text, familia text, mes text, monto int, estado text, "pagadoEl" date, medio text)
-      ON CONFLICT (id) DO NOTHING`,
-    q`INSERT INTO lecturas (aviso_id, familia_id, leido, resp, resp_el, extra) SELECT * FROM jsonb_to_recordset(${J(lecturas)}::jsonb) AS x(aviso_id text, familia_id text, leido timestamptz, resp text, resp_el timestamptz, extra jsonb) WHERE EXISTS (SELECT 1 FROM avisos WHERE id = x.aviso_id) ON CONFLICT DO NOTHING`,
-    insertarContactos(q, filasContactos(E.familias.filter(f => !conContactos.has(f.id)))),
-    insertarRetiros(q, retiros),
-    insertarBoletines(q, E.boletines),
-    q`UPDATE consultas SET extra = extra || jsonb_build_object('destinoAntes', destino), destino = 'comunicacion' WHERE destino = 'direccion' AND (de = 'familia' OR extra ->> 'autorId' = 'comunicacion')`,
-    q`UPDATE retiros r SET extra = r.extra || x.extra FROM jsonb_to_recordset(${J(viejos)}::jsonb) AS x(id text, extra jsonb) WHERE r.id = x.id`,
-    q`INSERT INTO meta (clave, valor) VALUES ('ruteo', ${J(ruteoValido(c.ruteo))}::jsonb), ('areas', '{}'::jsonb), ('personas', '[]'::jsonb) ON CONFLICT (clave) DO NOTHING`,
-    q`INSERT INTO meta (clave, valor) VALUES ('datos-v3', ${J({ el: new Date().toISOString() })}::jsonb) ON CONFLICT (clave) DO NOTHING`
+    ...insertarAvisos(q, avisos),
+    q`INSERT INTO lecturas (aviso_id, familia_id, leido, resp, resp_el, extra) SELECT * FROM jsonb_to_recordset(${J(lecturas)}::jsonb) AS x(aviso_id text, familia_id text, leido timestamptz, resp text, resp_el timestamptz, extra jsonb) WHERE leido IS NOT NULL ON CONFLICT DO NOTHING`,
+    q`INSERT INTO pagos (id, familia_id, mes, monto, estado, pagado_el, medio, recibo) SELECT id, familia, mes, monto, estado, "pagadoEl", medio, recibo FROM jsonb_to_recordset(${J(E.pagos || [])}::jsonb) AS x(id text, familia text, mes text, monto int, estado text, "pagadoEl" date, medio text, recibo int)`,
+    ...insertarResto(q, { ...E, retiros: formas }, mensajes, hechas),
+    q`INSERT INTO meta (clave, valor) VALUES ('sembrado', ${J({ el: new Date().toISOString(), dia: c.dia || null })}::jsonb)`,
+    q`INSERT INTO meta (clave, valor) VALUES ('ruteo', ${J(ruteoValido(E.ruteo))}::jsonb), ('areas', ${J(E.areas || {})}::jsonb), ('personas', ${J(Array.isArray(E.personas) ? E.personas : [])}::jsonb),
+      ('legajos', ${J(E.legajos || {})}::jsonb), ('asig', ${J(E.asig || {})}::jsonb), ('espacios', ${J(E.espacios || {})}::jsonb), ('roles', ${J(E.roles || {})}::jsonb),
+      ('reuniones', ${J(E.reuniones || {})}::jsonb), ('plantillas', ${J(Array.isArray(E.plantillas) ? E.plantillas : [])}::jsonb)`,
+    // Versión 5: estructura del organigrama (departamentos, personal sin cuenta), espacios, roles y avisos con formulario
+    q`INSERT INTO meta (clave, valor) VALUES ('datos-v5', ${ahora}::jsonb)`
   ]);
   return { ok: true };
 }
@@ -189,16 +101,17 @@ const contacto = c => ({ nombre: texto(String(c.nombre || '').trim(), 120), vinc
 
 // Una tarea con sus datos para la notificación
 async function tareaPush(tid) {
-  const [t] = await sql()`SELECT id, autor, titulo, texto, para, extra FROM tareas WHERE id = ${tid}`;
+  const [t] = await sql()`SELECT id, autor, titulo, texto, vence::text AS vence, para, extra FROM tareas WHERE id = ${tid}`;
   return t || null;
 }
+// Un dato dentro de una clave de meta: meta[clave][k] = valor
+const metaClave = (clave, k, valor) => sql()`INSERT INTO meta (clave, valor) VALUES (${clave}, jsonb_build_object(${k}::text, ${J(valor)}::jsonb))
+  ON CONFLICT (clave) DO UPDATE SET valor = COALESCE(meta.valor, '{}'::jsonb) || jsonb_build_object(${k}::text, ${J(valor)}::jsonb)`;
 const nombres = v => (Array.isArray(v) ? v : []).map(x => texto(String(x), 120)).filter(Boolean).slice(0, 200);
 const TABLA_EDITAR = { aviso: 'avisos', tarea: 'tareas', consulta: 'consultas' };
 
 const ACCIONES = {
   sembrar,
-  completar,
-  completar3,
   // ---------- Avisos ----------
   async publicar(c) {
     const a = c.aviso || {};
@@ -211,11 +124,11 @@ const ACCIONES = {
       VALUES (${av.id}, ${av.fecha}, ${av.autor}, ${av.titulo}, ${av.texto}, ${J(av.alcance)}::jsonb, ${av.prioridad}, ${av.accion}, ${J(av.evento)}::jsonb, ${J(av.adjuntos)}::jsonb, ${J(av.extra)}::jsonb)
       ON CONFLICT (id) DO NOTHING RETURNING id`;
     let push = 0;
-    if (nuevo) push = await avisarPerfiles(await perfilesDeAviso(av), mensajeDeAviso(av));
+    if (nuevo) push = await avisarPerfiles(await perfilesDeAviso(av), mensajeDeAviso(av, await nombreDe(av.extra.autorId || av.autor)));
     return { ok: true, push };
   },
   async leido(c) {
-    await sql()`INSERT INTO lecturas (aviso_id, familia_id, leido) VALUES (${id(c.aviso)}, ${id(c.familia)}, ${fecha(c.el)}) ON CONFLICT DO NOTHING`;
+    await sql()`INSERT INTO lecturas (aviso_id, familia_id, leido) VALUES (${id(c.aviso)}, ${lector(c.familia)}, ${fecha(c.el)}) ON CONFLICT DO NOTHING`;
     return { ok: true };
   },
   async responder(c) {
@@ -225,7 +138,7 @@ const ACCIONES = {
     const turno = c.turno == null ? null : String(c.turno);
     if (turno !== null && !TURNO.test(turno)) throw new ErrorHttp(400, 'turno-invalido');
     try {
-      await sql()`INSERT INTO lecturas (aviso_id, familia_id, leido, resp, resp_el, extra) VALUES (${id(c.aviso)}, ${id(c.familia)}, ${el}, ${resp}, ${resp ? el : null}, ${J(turno ? { turno } : {})}::jsonb)
+      await sql()`INSERT INTO lecturas (aviso_id, familia_id, leido, resp, resp_el, extra) VALUES (${id(c.aviso)}, ${lector(c.familia)}, ${el}, ${resp}, ${resp ? el : null}, ${J(turno ? { turno } : {})}::jsonb)
         ON CONFLICT (aviso_id, familia_id) DO UPDATE SET resp = EXCLUDED.resp, resp_el = EXCLUDED.resp_el,
           extra = CASE WHEN ${turno !== null} THEN lecturas.extra || EXCLUDED.extra WHEN ${resp === null} THEN lecturas.extra - 'turno' ELSE lecturas.extra END`;
     } catch (e) {
@@ -253,11 +166,11 @@ const ACCIONES = {
     const x = c.consulta || {};
     const ex = extra(x, 'consulta');
     const [nuevo] = await sql()`INSERT INTO consultas (id, de, familia_id, grupo_id, destino, aviso_id, tema, doc, asunto, texto, adjunto, el, visto, extra)
-      VALUES (${id(x.id)}, ${lado(x.de)}, ${id(x.familia)}, ${x.grupo ? id(x.grupo) : null}, ${texto(x.destino, 20)}, ${x.avisoId ? id(x.avisoId) : null},
+      VALUES (${id(x.id)}, ${lado(x.de)}, ${x.familia ? id(x.familia) : null}, ${x.grupo ? id(x.grupo) : null}, ${texto(x.destino, 20)}, ${x.avisoId ? id(x.avisoId) : null},
         ${texto(x.tema, 20)}, ${texto(x.doc, 80)}, ${texto(x.asunto, 200)}, ${texto(x.texto, 5000)}, ${J(x.adjunto || null)}::jsonb, ${fecha(x.el)}, ${J(x.visto || {})}::jsonb, ${J(ex)}::jsonb)
       ON CONFLICT (id) DO NOTHING RETURNING id`;
     let push = 0;
-    if (nuevo) { const k = { ...x, extra: ex }; push = await avisarPerfiles(await perfilesDeConsulta(k, x.de), mensajeDeConsulta(k, x.texto)); }
+    if (nuevo) { const k = { ...x, extra: ex }; push = await avisarPerfiles(await perfilesDeConsulta(k, x.de), mensajeDeConsulta(k, x.texto, await nombreDe(ex.autorId || (x.de === 'familia' ? 'f:' + x.familia : '')))); }
     return { ok: true, push };
   },
   async consultaResponder(c) {
@@ -265,13 +178,13 @@ const ACCIONES = {
     const l = lado(c.de); const el = fecha(c.el); const cid = id(c.id);
     const [nuevo] = await q.transaction([
       q`INSERT INTO consulta_mensajes (consulta_id, de, texto, adjunto, el) SELECT ${cid}, ${l}, ${texto(c.texto, 5000)}, ${J(c.adjunto || null)}::jsonb, ${el} WHERE EXISTS (SELECT 1 FROM consultas WHERE id = ${cid} AND cerrada IS NULL) RETURNING id`,
-      q`UPDATE consultas SET visto = visto || jsonb_build_object(${l}::text, ${el}::text), cerrada = CASE WHEN ${!!c.cerrar && l === 'personal'} THEN ${el}::timestamptz ELSE cerrada END WHERE id = ${cid} AND cerrada IS NULL`
+      q`UPDATE consultas SET visto = visto || jsonb_build_object(${l}::text, ${el}::text), cerrada = CASE WHEN ${!!c.cerrar && l !== 'familia'} THEN ${el}::timestamptz ELSE cerrada END WHERE id = ${cid} AND cerrada IS NULL`
     ]);
     // La respuesta le llega al otro lado de la conversación
     let push = 0;
     if (nuevo && nuevo.length) {
       const [k] = await q`SELECT id, de, familia_id AS familia, grupo_id AS grupo, destino, asunto, extra FROM consultas WHERE id = ${cid}`;
-      if (k) push = await avisarPerfiles(await perfilesDeConsulta(k, l), mensajeDeConsulta(k, c.texto));
+      if (k) push = await avisarPerfiles(await perfilesDeConsulta(k, l), { ...mensajeDeConsulta(k, c.texto, l === 'familia' || l === 'personal' ? '' : await nombreDe(l)), titulo: 'Respuesta: ' + k.asunto });
     }
     return { ok: true, push };
   },
@@ -297,13 +210,13 @@ const ACCIONES = {
   // ---------- Tareas ----------
   async tarea(c) {
     const t = c.tarea || {};
-    const para = (Array.isArray(t.para) ? t.para : []).map(String).filter(k => /^[fu]:[\w-]+$/.test(k) || /^n:[^\n]{1,120}$/.test(k)).slice(0, 200);
+    const para = (Array.isArray(t.para) ? t.para : []).map(String).filter(k => /^[fu]:[\w-]+$/.test(k) || /^n:[^\n]{1,120}$/.test(k) || /^a:[\w-]+\|[a-z]{1,30}$/.test(k)).slice(0, 400);
     const ex = extra(t, 'tarea');
     const [nuevo] = await sql()`INSERT INTO tareas (id, autor, titulo, texto, aviso_id, vence, para, creada, extra)
       VALUES (${id(t.id)}, ${id(t.autor)}, ${texto(t.titulo, 200)}, ${texto(t.texto, 2000) || ''}, ${t.avisoId ? id(t.avisoId) : null}, ${dia(t.vence)}, ${para}, ${fecha(t.creada)}, ${J(ex)}::jsonb)
       ON CONFLICT (id) DO NOTHING RETURNING id`;
     let push = 0;
-    if (nuevo) { const k = { ...t, para, extra: ex }; push = await avisarPerfiles(await perfilesDeTarea(k, nombres(c.avisar)), mensajeDeTarea(k)); }
+    if (nuevo) { const k = { ...t, para, extra: ex }; push = await avisarPerfiles(await perfilesDeTarea(k, nombres(c.avisar)), mensajeDeTarea(k, await nombreDe(t.autor))); }
     return { ok: true, push };
   },
   // Una parte de una tarea cambia de etapa (Por hacer → Para revisar → Listo, o vuelve con un comentario)
@@ -321,8 +234,12 @@ const ACCIONES = {
     const t = await tareaPush(tid);
     if (t && Array.isArray(c.avisar) && c.avisar.length) {
       const m = mensajeDeTarea(t);
-      m.titulo = (e.etapa === 'revisar' ? 'Para revisar: ' : listo ? 'Lista: ' : e.devuelta ? 'Para corregir: ' : 'Tarea: ') + t.titulo;
-      if (e.devuelta && e.devuelta.texto) m.cuerpo = String(e.devuelta.texto).slice(0, 140);
+      const quien = texto(e.quien, 120);
+      m.urgente = false;
+      if (e.etapa === 'revisar') { m.titulo = 'Para revisar: ' + t.titulo; m.cuerpo = quien ? `La entregó ${quien}.` : 'Hay una entrega para revisar.'; }
+      else if (listo) { m.titulo = 'Lista: ' + t.titulo; m.cuerpo = 'Quedó aprobada.'; }
+      else if (e.devuelta) { m.titulo = 'Para corregir: ' + t.titulo; m.cuerpo = e.devuelta.texto ? String(e.devuelta.texto).replace(/\s+/g, ' ').slice(0, 140) : 'Te la devolvieron para corregir.'; }
+      else m.titulo = 'Tarea: ' + t.titulo;
       push = await avisarPerfiles(await perfilesDeNombres(nombres(c.avisar)), m);
     }
     return { ok: true, push };
@@ -345,7 +262,8 @@ const ACCIONES = {
     let push = 0;
     const t = await tareaPush(tid);
     if (t) {
-      const m = { ...mensajeDeTarea(t), titulo: 'Recordatorio: ' + t.titulo };
+      const v = t.vence || (await sql()`SELECT vence::text AS v FROM tareas WHERE id = ${tid}`)[0]?.v;
+      const m = { ...mensajeDeTarea(t), titulo: 'Recordatorio: ' + t.titulo, cuerpo: v ? `Vence el ${diaCorto(v)}.` : 'Todavía está pendiente.' };
       push = await avisarPerfiles(nombres(c.avisar).length ? await perfilesDeNombres(nombres(c.avisar)) : await perfilesDeTarea(t), m);
     }
     return { ok: true, push };
@@ -362,6 +280,7 @@ const ACCIONES = {
     if (c.tipo === 'aviso') {
       const [a] = await q`UPDATE avisos SET titulo = ${tit}, texto = ${tx}, extra = extra || ${ed}::jsonb WHERE id = ${xid} RETURNING id, autor, titulo, texto, alcance, prioridad, extra`;
       if (a) { const m = mensajeDeAviso(a); m.titulo = 'Editado: ' + a.titulo; push = await avisarPerfiles(await perfilesDeAviso(a), m); }
+      else await q`UPDATE retiros SET extra = extra || ${J({ titulo: tit, texto: tx, editado: el })}::jsonb WHERE id = ${xid}`;
     } else if (c.tipo === 'tarea') {
       const [t] = await q`UPDATE tareas SET titulo = ${tit}, texto = ${tx}, extra = extra || ${ed}::jsonb WHERE id = ${xid} RETURNING id, autor, titulo, texto, para, extra`;
       if (t) {
@@ -378,7 +297,8 @@ const ACCIONES = {
   },
   async borrar(c) {
     const xid = id(c.id), q = sql();
-    if (c.tipo === 'aviso') await q`DELETE FROM avisos WHERE id = ${xid}`;
+    // Un aviso (también Retiro, Ausencia o Compra) se va con sus lecturas
+    if (c.tipo === 'aviso') await q.transaction([q`DELETE FROM avisos WHERE id = ${xid}`, q`DELETE FROM retiros WHERE id = ${xid}`, q`DELETE FROM lecturas WHERE aviso_id = ${xid}`]);
     else if (c.tipo === 'tarea') await q`DELETE FROM tareas WHERE id = ${xid}`;
     else if (c.tipo === 'consulta') await q`DELETE FROM consultas WHERE id = ${xid} OR (extra ->> 'lote' IS NOT NULL AND extra ->> 'lote' = (SELECT extra ->> 'lote' FROM consultas WHERE id = ${xid}))`;
     else throw new ErrorHttp(400, 'tipo-invalido');
@@ -398,12 +318,15 @@ const ACCIONES = {
   // Compra: quien la recibe la aprueba (si se pidió con 10 días hábiles o más) y le llega a quien la pidió
   async retiroVisto(c) {
     const ap = c.aprobada === true;
+    // Cada persona que lo recibe marca su "Estoy enterado"
+    if (c.uid) await sql()`INSERT INTO lecturas (aviso_id, familia_id, leido, resp, resp_el) VALUES (${id(c.id)}, ${'u:' + id(c.uid)}, ${fecha(c.el)}, 'si', ${fecha(c.el)})
+      ON CONFLICT (aviso_id, familia_id) DO UPDATE SET resp = 'si', resp_el = EXCLUDED.resp_el`;
     const [r] = await sql()`UPDATE retiros SET visto_el = ${fecha(c.el)}, visto_quien = ${texto(c.quien, 120)}, extra = CASE WHEN ${ap} THEN extra || '{"aprobada": true}'::jsonb ELSE extra END
       WHERE id = ${id(c.id)} AND visto_el IS NULL RETURNING id, dia::text AS dia, extra`;
     let push = 0;
     if (r && ap && r.extra && r.extra.autorId) {
       const t = String(r.extra.texto || '').split('\n')[0];
-      push = await avisarPerfiles([String(r.extra.autorId)], { titulo: 'Compra aprobada: ' + t, cuerpo: `La aprobó ${texto(c.quien, 120)}.`, tag: 'retiro-' + r.id, url: '/?retiro=' + encodeURIComponent(r.id), urgente: false });
+      push = await avisarPerfiles([String(r.extra.autorId)], { titulo: 'Compra aprobada: ' + t, cuerpo: `La aprobó ${texto(c.quien, 120)}. Para el ${diaCorto(r.dia)}.`, tag: 'retiro-' + r.id, url: '/?retiro=' + encodeURIComponent(r.id), urgente: false });
     }
     return { ok: true, push };
   },
@@ -422,7 +345,7 @@ const ACCIONES = {
   },
   async persona(c) {
     const p = c.p || {};
-    const n = { id: id(p.id), nombre: texto(String(p.nombre || '').trim(), 120), area: area(p.area) };
+    const n = { id: id(p.id), nombre: texto(String(p.nombre || '').trim(), 120), area: area(p.area), ...(p.cargo ? { cargo: texto(p.cargo, 80) } : {}) };
     if (!n.nombre) throw new ErrorHttp(400, 'falta-nombre');
     await sql()`INSERT INTO meta (clave, valor) VALUES ('personas', jsonb_build_array(${J(n)}::jsonb))
       ON CONFLICT (clave) DO UPDATE SET valor = COALESCE(meta.valor, '[]'::jsonb) || EXCLUDED.valor`;
@@ -537,6 +460,58 @@ const ACCIONES = {
     await sql()`UPDATE contactos SET invitada_el = ${fecha(c.el)} WHERE id = ${id(c.id)} AND estado = 'invitada' AND quitado IS NULL`;
     return { ok: true };
   },
+  // ---------- Espacios, roles, reuniones y plantillas (Gestión) ----------
+  async espacios(c) {
+    const lista = (Array.isArray(c.lista) ? c.lista : []).map(String).filter(x => /^[\w:|-]{1,60}$/.test(x)).slice(0, 50);
+    await metaClave('espacios', id(c.id), lista);
+    return { ok: true };
+  },
+  async rol(c) {
+    const r = id(c.rol), f = id(c.func);
+    await sql()`INSERT INTO meta (clave, valor) VALUES ('roles', jsonb_build_object(${r}::text, jsonb_build_object(${f}::text, ${!!c.on}::boolean)))
+      ON CONFLICT (clave) DO UPDATE SET valor = meta.valor || jsonb_build_object(${r}::text, COALESCE(meta.valor -> ${r}::text, '{}'::jsonb) || jsonb_build_object(${f}::text, ${!!c.on}::boolean))`;
+    return { ok: true };
+  },
+  // La reunión de acompañamiento hecha: desde ahí la familia ve el boletín
+  async reunion(c) {
+    const k = texto(String(c.k || ''), 160), b = id(c.bid);
+    if (!k) throw new ErrorHttp(400, 'falta-alumno');
+    const v = { el: new Date().toISOString(), quien: texto(c.quien, 120) };
+    await sql()`INSERT INTO meta (clave, valor) VALUES ('reuniones', jsonb_build_object(${k}::text, jsonb_build_object(${b}::text, ${J(v)}::jsonb)))
+      ON CONFLICT (clave) DO UPDATE SET valor = meta.valor || jsonb_build_object(${k}::text, COALESCE(meta.valor -> ${k}::text, '{}'::jsonb) || jsonb_build_object(${b}::text, ${J(v)}::jsonb))`;
+    return { ok: true };
+  },
+  async plantilla(c) {
+    const x = c.x || {};
+    const n = { id: id(x.id), nombre: texto(String(x.nombre || '').trim(), 80), texto: texto(x.texto, 2000) || '' };
+    if (!n.nombre) throw new ErrorHttp(400, 'falta-nombre');
+    await sql()`INSERT INTO meta (clave, valor) VALUES ('plantillas', jsonb_build_array(${J(n)}::jsonb))
+      ON CONFLICT (clave) DO UPDATE SET valor = COALESCE(meta.valor, '[]'::jsonb) || EXCLUDED.valor`;
+    return { ok: true };
+  },
+  async plantillaQuitar(c) {
+    await sql()`UPDATE meta SET valor = (SELECT COALESCE(jsonb_agg(e), '[]'::jsonb) FROM jsonb_array_elements(valor) e WHERE e ->> 'id' <> ${id(c.id)} OR (e ->> 'boletin') = 'true') WHERE clave = 'plantillas'`;
+    return { ok: true };
+  },
+  // ---------- Tareas: quién abrió su parte y el aviso del día antes ----------
+  async verParte(c) {
+    const pid = texto(String(c.pid || ''), 200);
+    if (!pid) throw new ErrorHttp(400, 'parte-invalida');
+    await sql()`UPDATE tareas SET extra = jsonb_set(extra, '{vistas}', COALESCE(extra -> 'vistas', '{}'::jsonb) || jsonb_build_object(${pid}::text, now()::text))
+      WHERE id = ${id(c.id)} AND NOT (COALESCE(extra -> 'vistas', '{}'::jsonb) ? ${pid})`;
+    return { ok: true };
+  },
+  // Lo manda el primer teléfono que abre la app el día antes; cada parte se avisa una sola vez
+  async tareaVence(c) {
+    const tid = id(c.id), hoy = new Date().toISOString().slice(0, 10);
+    const pids = (Array.isArray(c.pids) ? c.pids : []).map(x => String(x).slice(0, 200)).slice(0, 300);
+    const [t] = await sql()`UPDATE tareas SET extra = jsonb_set(extra, '{avisoVence}', COALESCE(extra -> 'avisoVence', '{}'::jsonb) || (SELECT COALESCE(jsonb_object_agg(k, ${hoy}::text), '{}'::jsonb) FROM unnest(${pids}::text[]) k))
+      WHERE id = ${tid} AND EXISTS (SELECT 1 FROM unnest(${pids}::text[]) k WHERE NOT (COALESCE(extra -> 'avisoVence', '{}'::jsonb) ? k))
+      RETURNING id, autor, titulo, texto, vence::text AS vence, para, extra`;
+    let push = 0;
+    if (t && nombres(c.avisar).length) push = await avisarPerfiles(await perfilesDeNombres(nombres(c.avisar)), { ...mensajeDeTarea(t), titulo: 'Vence mañana: ' + t.titulo, cuerpo: 'Todavía la tenés pendiente.', urgente: false });
+    return { ok: true, push };
+  },
   // ---------- Racha ----------
   async racha(c) {
     if (!dia(c.ultimo)) throw new ErrorHttp(400, 'dia-invalido');
@@ -549,5 +524,5 @@ const ACCIONES = {
 export default endpoint(['POST'], async (req, c) => {
   const f = ACCIONES[c.tipo];
   if (!f) throw new ErrorHttp(400, 'accion-desconocida');
-  return f(c);
+  return f(await guardarArchivos(c));
 });

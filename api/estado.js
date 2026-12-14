@@ -4,8 +4,8 @@ import { endpoint, sql } from './_lib/db.js';
 
 export async function leerEstado() {
   const q = sql();
-  // Sin datos, o con los de antes de la versión 4 (Secundaria, sin compras ni legajos): la app vuelve a sembrar los de ejemplo
-  const [meta] = await q`SELECT valor FROM meta WHERE clave = 'datos-v4'`;
+  // Sin datos, o con los de antes de la versión 5 (estructura del organigrama, espacios y roles): la app vuelve a sembrar los de ejemplo
+  const [meta] = await q`SELECT valor FROM meta WHERE clave = 'datos-v5'`;
   if (!meta) return null;
   const [familias, avisos, lecturas, pagos, recordatorios, consultas, mensajes, tareas, hechas, retiros, rachas, v2, contactos, boletines, metas] = await q.transaction([
     // Alumnos de este año; los que se dieron de baja aparte (una familia sin ninguno queda como ex familia)
@@ -24,10 +24,10 @@ export async function leerEstado() {
     q`SELECT tarea_id, clave, el FROM tarea_hechas`,
     q`SELECT id, familia_id, alumno, grupo_id, dia::text AS dia, hora, quien, nota, creada, visto_el, visto_quien, extra FROM retiros ORDER BY creada`,
     q`SELECT perfil_id, n, ultimo::text AS ultimo FROM rachas`,
-    q`SELECT 1 FROM meta WHERE clave = 'datos-v2'`,
+    q`SELECT 1`,
     q`SELECT id, familia_id, nombre, vinculo, mail, tel, estado, invitada_el FROM contactos WHERE quitado IS NULL ORDER BY n`,
     q`SELECT datos FROM boletines ORDER BY creada, id`,
-    q`SELECT clave, valor FROM meta WHERE clave IN ('ruteo', 'areas', 'personas', 'legajos', 'asig')`
+    q`SELECT clave, valor FROM meta WHERE clave IN ('ruteo', 'areas', 'personas', 'legajos', 'asig', 'espacios', 'roles', 'reuniones', 'plantillas')`
   ], { readOnly: true });
   const iso = d => (d ? new Date(d).toISOString() : null);
   // Los campos nuevos viven en 'extra': se suman al objeto sin pisar las columnas
@@ -41,7 +41,7 @@ export async function leerEstado() {
   }
   const fam = f => { const o = { id: f.id, nombre: f.nombre, alumnos: f.alumnos }; if (porFamilia[f.id]) o.contactos = porFamilia[f.id]; return o; };
   const exFam = f => f.alumnos.length === 0 && f.idos.length > 0;
-  const E = { version: 7, familias: familias.filter(f => !exFam(f)).map(fam) };
+  const E = { version: 8, familias: familias.filter(f => !exFam(f)).map(fam) };
   const ex = familias.filter(exFam).map(f => ({ ...fam(f), alumnos: f.idos, baja: iso(f.baja) }));
   if (ex.length) E.exFamilias = ex;
   E.avisos = avisos.map(a => {
@@ -100,12 +100,16 @@ export async function leerEstado() {
   E.anio = hoy.getMonth() >= 10 ? hoy.getFullYear() + 1 : hoy.getFullYear();
   E.legajos = mt.legajos || {};
   if (mt.asig && Object.keys(mt.asig).length) E.asig = mt.asig;
+  // Espacios de cada persona, funciones por rol, reuniones de acompañamiento y plantillas de tareas (Gestión)
+  E.espacios = mt.espacios || {};
+  E.roles = mt.roles || {};
+  E.reuniones = mt.reuniones || {};
+  if (Array.isArray(mt.plantillas) && mt.plantillas.length) E.plantillas = mt.plantillas;
   return E;
 }
 
 export default endpoint(['GET'], async () => {
   const E = await leerEstado();
   if (!E) return { vacio: true };
-  const { completar, completar3, ...estado } = E;
-  return { estado, ...(completar ? { completar: true } : {}), ...(completar3 ? { completar3: true } : {}) };
+  return { estado: E };
 });

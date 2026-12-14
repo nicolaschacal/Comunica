@@ -48,6 +48,14 @@ export async function avisarPerfiles(perfiles, m) {
 // y los docentes de esos grupos. Nunca quien lo publicó.
 export async function perfilesDeAviso(a) {
   const alc = a.alcance || {};
+  const autor = String((a.extra && a.extra.autorId) || a.autorId || a.autor);
+  // Aviso a personas del equipo: solo a ellas
+  if (alc.tipo === 'equipo') return (Array.isArray(alc.ids) ? alc.ids : []).map(String).filter(x => x !== autor);
+  // Cuotas y recibos: solo a la familia (la docente no los ve)
+  const ex = a.extra || {};
+  if ((a.cobro || ex.cobro || a.recibo || ex.recibo) && Array.isArray(alc.familias)) {
+    return (await sql()`SELECT id FROM perfiles WHERE rol = 'familia' AND familia_id = ANY(${alc.familias.map(String)}) AND id <> ${autor}`).map(f => f.id);
+  }
   const gs = alc.tipo === 'nivel' ? await sql()`SELECT id FROM grupos WHERE nivel_id = ${String(alc.id)}`
     : alc.tipo === 'grupo' ? [{ id: String(alc.id) }]
     : alc.tipo === 'grupos' ? (Array.isArray(alc.ids) ? alc.ids : []).map(id => ({ id: String(id) }))
@@ -55,7 +63,6 @@ export async function perfilesDeAviso(a) {
   const ids = gs.map(g => g.id);
   if (!ids.length) return [];
   const fams = Array.isArray(alc.familias) ? alc.familias.map(String) : null;
-  const autor = String((a.extra && a.extra.autorId) || a.autorId || a.autor);
   const filas = await sql()`
     SELECT p.id FROM perfiles p
     WHERE p.id <> ${autor}
@@ -65,13 +72,25 @@ export async function perfilesDeAviso(a) {
   return filas.map(f => f.id);
 }
 
-const corto = t => { const c = String(t || '').replace(/\s+/g, ' ').trim(); return c.length > 140 ? c.slice(0, 137).trimEnd() + '…' : c; };
+const corto = (t, n = 140) => { const c = String(t || '').replace(/\s+/g, ' ').trim(); return c.length > n ? c.slice(0, n - 1).trimEnd() + '…' : c; };
+// 2026-12-20 → 20/12
+export const diaCorto = d => String(d || '').slice(0, 10).split('-').slice(1).reverse().map(Number).join('/');
+// Nombre de quien manda (perfil del equipo o 'f:<familia>'), para el texto de la notificación
+export async function nombreDe(x) {
+  const k = String(x || '');
+  if (!k) return '';
+  try {
+    const [r] = k.startsWith('f:') ? await sql()`SELECT nombre FROM familias WHERE id = ${k.slice(2)}` : await sql()`SELECT nombre FROM perfiles WHERE id = ${k}`;
+    return r ? r.nombre : '';
+  } catch (e) { return ''; }
+}
+// Título corto y claro; el texto dice quién y qué. Tocarla abre lo que avisa (url).
 const urgente = x => (x.prioridad || (x.extra && x.extra.prioridad)) === 'urgente';
 
-export function mensajeDeAviso(a) {
+export function mensajeDeAviso(a, de = '') {
   return {
-    titulo: (a.prioridad === 'urgente' ? 'Urgente: ' : '') + a.titulo,
-    cuerpo: corto(a.texto),
+    titulo: corto((a.prioridad === 'urgente' ? 'Urgente: ' : '') + a.titulo, 70),
+    cuerpo: corto((de ? de + ': ' : '') + a.texto),
     tag: 'aviso-' + a.id, url: '/?aviso=' + encodeURIComponent(a.id), urgente: a.prioridad === 'urgente'
   };
 }
@@ -92,9 +111,10 @@ export async function perfilesDeNombres(nombres, excluir = '') {
   if (!ns.length) return [];
   return (await sql()`SELECT id FROM perfiles WHERE nombre = ANY(${ns})`).map(f => f.id);
 }
-export function mensajeDeTarea(t) {
+export function mensajeDeTarea(t, de = '') {
   const u = urgente(t);
-  return { titulo: (u ? 'Urgente: ' : '') + 'Tarea: ' + t.titulo, cuerpo: corto(t.texto) || 'Tenés una tarea nueva.', tag: 'tarea-' + t.id, url: '/?tarea=' + encodeURIComponent(t.id), urgente: u };
+  const pide = [de ? `Te la pidió ${de}` : 'Tenés una tarea nueva', t.vence ? `para el ${diaCorto(t.vence)}` : ''].filter(Boolean).join(' ') + '.';
+  return { titulo: corto((u ? 'Urgente: ' : '') + 'Tarea: ' + t.titulo, 70), cuerpo: de || t.vence ? pide : corto(t.texto) || pide, tag: 'tarea-' + t.id, url: '/?tarea=' + encodeURIComponent(t.id), urgente: u };
 }
 
 // Perfiles del equipo de esas secciones: la que les puso Gestión (meta 'areas') o la de su perfil
@@ -110,6 +130,8 @@ export async function perfilesDeSeccion(secs) {
 // si lo escribió la familia, a quien la atiende (su docente o la sección elegida), como lo muestra la Bandeja.
 export async function perfilesDeConsulta(c, de) {
   const ex = c.extra || {};
+  // Entre dos del equipo: al otro
+  if (ex.interno || c.interno) return [String(ex.autorId || c.autorId || ''), String(ex.paraId || c.paraId || '')].filter(x => x && x !== String(de));
   if (de === 'personal') {
     const autor = String(ex.autorId || '');
     const filas = await sql()`SELECT id FROM perfiles WHERE rol = 'familia' AND familia_id = ${String(c.familia)} AND id <> ${autor}`;
@@ -121,9 +143,9 @@ export async function perfilesDeConsulta(c, de) {
   }
   return (await perfilesDeSeccion(String(c.destino || ''))).filter(id => id !== String(ex.autorId || ''));
 }
-export function mensajeDeConsulta(c, texto) {
+export function mensajeDeConsulta(c, texto, de = '') {
   const u = urgente(c);
-  return { titulo: (u ? 'Urgente: ' : '') + c.asunto, cuerpo: corto(texto), tag: 'mensaje-' + c.id, url: '/?mensaje=' + encodeURIComponent(c.id), urgente: u };
+  return { titulo: corto((u ? 'Urgente: ' : '') + c.asunto, 70), cuerpo: corto((de ? de + ': ' : '') + texto), tag: 'mensaje-' + c.id, url: '/?mensaje=' + encodeURIComponent(c.id), urgente: u };
 }
 
 // Retiro y Ausencia: a quienes se eligió (la docente a cargo de un grupo, una sección o una persona).
@@ -146,7 +168,10 @@ export async function perfilesDeRetiro(r) {
 export function mensajeDeRetiro(r) {
   const tag = 'retiro-' + r.id, url = '/?retiro=' + encodeURIComponent(r.id);
   const t = String(r.texto || '').split('\n')[0];
-  if (r.clase === 'compra') return { titulo: `Compra: ${t}`, cuerpo: `Pedido de ${r.autor || ''} para el ${String(r.dia || '').split('-').slice(1).reverse().map(Number).join('/')}.`, tag, url, urgente: false };
-  if (r.clase === 'ausencia') return { titulo: `Ausencia: ${r.alumno || r.autor || ''}`.trim(), cuerpo: corto(r.texto) || 'Avisó una ausencia.', tag, url, urgente: false };
-  return { titulo: `Retiro: ${r.alumno}`, cuerpo: `${r.quien}${r.hora ? ', a las ' + r.hora : ''}.`, tag, url, urgente: false };
+  if (r.clase === 'compra') return { titulo: corto(`Compra: ${t}`, 70), cuerpo: `Pedido de ${r.autor || ''} para el ${diaCorto(r.dia)}.`, tag, url, urgente: false };
+  if (r.clase === 'ausencia') {
+    const cuando = r.hasta ? `Del ${diaCorto(r.dia)} al ${diaCorto(r.hasta)}` : `El ${diaCorto(r.dia)}`;
+    return { titulo: corto(`Ausencia: ${r.alumno || r.autor || ''}`.trim(), 70), cuerpo: corto(cuando + (r.texto ? '. ' + r.texto : '.')), tag, url, urgente: false };
+  }
+  return { titulo: corto(`Retiro: ${r.alumno}`, 70), cuerpo: `Retira ${r.quien}, el ${diaCorto(r.dia)}${r.hora ? ' a las ' + r.hora : ''}.`, tag, url, urgente: false };
 }

@@ -17,9 +17,7 @@
   -webkit-tap-highlight-color: transparent;
 }
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; background: var(--papel); overscroll-behavior: none; }
-/* En el teléfono todo blanco (Safari pinta arriba y abajo con el fondo de la página); en pantallas anchas, fondo gris alrededor de la app */
-@media (min-width: 441px) { html, body { background: var(--niebla); } }
+html, body { margin: 0; height: 100%; background: var(--niebla); overscroll-behavior: none; }
 body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 button { font-family: inherit; color: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 button:focus-visible { outline: 3px solid var(--R); outline-offset: 2px; }
@@ -579,6 +577,7 @@ input, textarea, select { -webkit-user-select: text; user-select: text; font-fam
 .rk-toca { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; border: 0; background: none; padding: 0; font: inherit; color: inherit; text-align: left; }
 .rk-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .rk-txt b { font-size: 15px; font-weight: 900; line-height: 1.22; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.rk-urgente { font-size: 11px; font-weight: 900; letter-spacing: .08em; color: var(--rojo-txt); }
 .rk-txt small { font-size: 12px; font-weight: 800; color: var(--gris); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rk-puesto { width: 28px; height: 28px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 900; color: var(--gris); flex-shrink: 0; font-variant-numeric: tabular-nums; }
 .rk-fecha { width: 40px; height: 40px; border-radius: 13px; background: var(--papel); display: flex; flex-direction: column; align-items: center; justify-content: center; flex-shrink: 0; line-height: 1; }
@@ -711,3 +710,17 @@ input, textarea, select { -webkit-user-select: text; user-select: text; font-fam
 .bol-pasos { display: grid; grid-template-columns: 56px 1fr; gap: 10px; }
 .bol-pasos .boton { padding: 0; }
 .bol-festejo { animation: pop .5s var(--resorte) both; }
+
+/* Plazo de una tarea: gris si falta, naranja si vence hoy, rojo si ya venció */
+.plazo.hoy { color: var(--P-txt); font-weight: 800; }
+.plazo.vencida { color: var(--rojo-txt); font-weight: 800; }
+/* Mi aula: los tres cubitos de estado filtran las tareas; el elegido va como una píldora elegida */
+button.pend-caja { border: 0; font: inherit; text-align: left; color: inherit; }
+.pend-caja.sel { background: var(--tinta); }
+.pend-caja.sel span, .pend-caja.sel b { color: var(--papel); }
+
+/* Mi aula: el aula en una sola línea, con las caritas en fila como en el bloque de la familia */
+.aula-linea { display: flex; align-items: center; width: 100%; flex-shrink: 0; border: 0; font: inherit; color: inherit; text-align: left; background: var(--niebla); border-radius: 16px; padding: 8px 12px; cursor: pointer; }
+.aula-linea > .av-ini { margin-right: -8px; border: 3px solid var(--niebla); border-radius: 50%; }
+.aula-linea > .av-ini.sep { margin-left: 10px; }
+.aula-linea small { flex: 1; min-width: 0; margin-left: 14px; font-size: 13px; font-weight: 700; color: var(--gris); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

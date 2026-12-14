@@ -178,3 +178,11 @@ CREATE INDEX IF NOT EXISTS contactos_familia ON contactos (familia_id);
 CREATE TABLE IF NOT EXISTS boletines (id text PRIMARY KEY, datos jsonb NOT NULL, creada timestamptz NOT NULL DEFAULT now());
 -- A qué sección llega cada pedido (meta 'ruteo'), la sección que Gestión le puso a cada perfil (meta 'areas')
 -- y las personas del equipo sin perfil (meta 'personas') viven en la tabla meta.
+
+-- Versión 5 (2026-12): Retiro, Ausencia y Compra son avisos con formulario y cada persona del equipo tiene su lectura ('u:<perfil>');
+-- los mensajes entre dos del equipo no tienen familia. Las lecturas ya no dependen de la tabla de avisos.
+ALTER TABLE lecturas DROP CONSTRAINT IF EXISTS lecturas_aviso_id_fkey;
+ALTER TABLE lecturas DROP CONSTRAINT IF EXISTS lecturas_familia_id_fkey;
+ALTER TABLE consultas DROP CONSTRAINT IF EXISTS consultas_aviso_id_fkey;
+ALTER TABLE tareas DROP CONSTRAINT IF EXISTS tareas_aviso_id_fkey;
+ALTER TABLE consultas ALTER COLUMN familia_id DROP NOT NULL;
