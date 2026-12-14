@@ -381,7 +381,7 @@ export function tareasIniciales(familias) {
       para: fs6.map(f => 'f:' + f.id), hechas: Object.fromEntries(fs6.slice(0, 3).map(f => ['f:' + f.id, h(20)])), creada: h(30) },
     planificacionInicial(),
     maquetaInicial(del3a),
-    boletinInicial(familias),
+    ...boletinInicial(familias),
     // Pedido de compras: una tarea más. La maestra pide, Compras la hace y quien la pidió la aprueba
     { id: 'cp1', autor: 'docente', titulo: 'Papel afiche y témperas para 3° A', texto: '10 pliegos de afiche y 6 frascos de témpera.', avisoId: null, vence: diaHabil(12),
       para: ['u:compras'], hechas: {}, creada: h(3) },
@@ -462,7 +462,7 @@ function videoInglesInicial() {
 // Reuniones de acompañamiento ya hechas: en Sala 4 (boletín ya enviado) algunas familias ya lo pueden ver
 export function reunionesIniciales(familias) {
   const r = {}, el = new Date(Date.now() - 20 * 3600e3).toISOString();
-  alumnosDeGrupo(familias, 's4').slice(0, 4).forEach(a => { r[a.k] = { tb1: { el, quien: 'Andrés Rivas' } }; });
+  alumnosDeGrupo(familias, 's4').slice(0, 4).forEach(a => { r[a.k] = { 'tb-s4': { el, quien: 'Andrés Rivas' } }; });
   return r;
 }
 // Planificación vinculada al grupo: Dirección se la pide a la maestra de 3° A. Ya está aprobada, así que queda en el legajo del grupo
@@ -585,7 +585,10 @@ function boletinInicial(familias) {
   cargar('6a', 'ciencias');
   est['6a|ciencias'] = { etapa: 'hacer', devuelta: { quien: DIR, texto: 'Te quedaron dos textos muy parecidos. ¿Los revisás?', el: hace(5) } };
   poner('4a', 'aula', 'revisar', 0); cargar('4a', 'ingles', 0.6); cargar('4a', 'tecnologia', 0.3);
-  return { id: 'tb1', autor: 'direccion', titulo: 'Boletín 1er período', texto: 'Cada uno carga su área de cada curso: una escala y un texto por alumno.', avisoId: null, vence: diaHabil(3), creada: hace(72),
-    entrega: 'boletin', revisan: ['autor'], grupos: Object.keys(AREAS_GRUPO), para: [],
-    notas, est, hechas, recordados: { '4a|ingles': hace(5) }, entregados: { s4: { el: hace(1), avisoId: null } } };
+  // Un boletín por grupo, cada uno por separado
+  const recordados = { '4a|ingles': hace(5) }, entregados = { s4: { el: hace(1), avisoId: null } };
+  const de = (o, g) => Object.fromEntries(Object.entries(o).filter(([k]) => k.startsWith(g + '|')));
+  return Object.keys(AREAS_GRUPO).map(g => ({ id: 'tb-' + g, autor: 'direccion', titulo: 'Boletín 1er período · ' + GRUPOS.find(x => x.id === g).nombre, texto: 'Cada uno carga su área: una escala y un texto por alumno.', avisoId: null, vence: diaHabil(3), creada: hace(72),
+    entrega: 'boletin', revisan: ['autor'], grupos: [g], para: [],
+    notas: de(notas, g), est: de(est, g), hechas: de(hechas, g), recordados: de(recordados, g), entregados: entregados[g] ? { [g]: entregados[g] } : {} }));
 }

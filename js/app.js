@@ -1846,7 +1846,7 @@ function abrirRetiro(id) {
 // Cada docente recibe su parte (un curso y un área) en la Bandeja, la carga alumno por alumno y la entrega.
 // La revisa la maestra del grupo y después quien lo pidió, como cualquier otra tarea. Con todo Listo: PDF y Aviso a las familias.
 const ORD = ['1er', '2do', '3er', '4to'];
-const tituloBoletinNuevo = () => `Boletín ${ORD[Math.min(S.boletines().length, 3)]} período`;
+const tituloBoletinNuevo = () => `Boletín ${ORD[Math.min(new Set(S.boletines().map(b => b.titulo.split(' · ')[0])).size, 3)]} período`;
 const parteTxt = (g, area) => `${AREAS[area]} · ${grupoPorId(g).nombre}`;
 const deParte = id => { const [bid, g, area] = id.split('|'); return { b: S.boletin(bid), g, area }; };
 const venceBol = b => venceTxt(b);

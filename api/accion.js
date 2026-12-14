@@ -88,7 +88,7 @@ async function sembrar(c) {
       ('legajos', ${J(E.legajos || {})}::jsonb), ('asig', ${J(E.asig || {})}::jsonb), ('espacios', ${J(E.espacios || {})}::jsonb), ('roles', ${J(E.roles || {})}::jsonb),
       ('reuniones', ${J(E.reuniones || {})}::jsonb), ('plantillas', ${J(Array.isArray(E.plantillas) ? E.plantillas : [])}::jsonb)`,
     // Versión 5: estructura del organigrama (departamentos, personal sin cuenta), espacios, roles y avisos con formulario
-    q`INSERT INTO meta (clave, valor) VALUES ('datos-v5', ${ahora}::jsonb)`
+    q`INSERT INTO meta (clave, valor) VALUES ('datos-v6', ${ahora}::jsonb)`
   ]);
   return { ok: true };
 }
