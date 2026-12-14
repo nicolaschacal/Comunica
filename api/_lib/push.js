@@ -77,12 +77,20 @@ export function mensajeDeAviso(a) {
 }
 
 // Tarea: a cada familia ('f:<familia>') o persona del equipo ('u:<perfil>') que la tiene que hacer. Nunca a quien la pidió.
-export async function perfilesDeTarea(t) {
+// 'n:<nombre>' y la lista 'nombres' (las partes de un boletín, que van por curso y área) se buscan por el nombre del perfil.
+export async function perfilesDeTarea(t, nombres = []) {
   const para = Array.isArray(t.para) ? t.para : [];
   const fams = para.filter(k => k.startsWith('f:')).map(k => k.slice(2));
   const us = para.filter(k => k.startsWith('u:')).map(k => k.slice(2));
-  const filas = await sql()`SELECT id FROM perfiles WHERE id <> ${String(t.autor)} AND (id = ANY(${us}) OR (rol = 'familia' AND familia_id = ANY(${fams})))`;
+  const ns = [...para.filter(k => k.startsWith('n:')).map(k => k.slice(2)), ...(Array.isArray(nombres) ? nombres : []).map(String)];
+  const filas = await sql()`SELECT id FROM perfiles WHERE id <> ${String(t.autor)} AND (id = ANY(${us}) OR nombre = ANY(${ns}) OR (rol = 'familia' AND familia_id = ANY(${fams})))`;
   return filas.map(f => f.id);
+}
+// Perfiles por nombre (quien hace o revisa una parte de una tarea). Nunca quien lo hizo.
+export async function perfilesDeNombres(nombres, excluir = '') {
+  const ns = (Array.isArray(nombres) ? nombres : []).map(String).filter(n => n && n !== excluir).slice(0, 200);
+  if (!ns.length) return [];
+  return (await sql()`SELECT id FROM perfiles WHERE nombre = ANY(${ns})`).map(f => f.id);
 }
 export function mensajeDeTarea(t) {
   const u = urgente(t);
@@ -137,6 +145,8 @@ export async function perfilesDeRetiro(r) {
 }
 export function mensajeDeRetiro(r) {
   const tag = 'retiro-' + r.id, url = '/?retiro=' + encodeURIComponent(r.id);
+  const t = String(r.texto || '').split('\n')[0];
+  if (r.clase === 'compra') return { titulo: `Compra: ${t}`, cuerpo: `Pedido de ${r.autor || ''} para el ${String(r.dia || '').split('-').slice(1).reverse().map(Number).join('/')}.`, tag, url, urgente: false };
   if (r.clase === 'ausencia') return { titulo: `Ausencia: ${r.alumno || r.autor || ''}`.trim(), cuerpo: corto(r.texto) || 'Avisó una ausencia.', tag, url, urgente: false };
   return { titulo: `Retiro: ${r.alumno}`, cuerpo: `${r.quien}${r.hora ? ', a las ' + r.hora : ''}.`, tag, url, urgente: false };
 }

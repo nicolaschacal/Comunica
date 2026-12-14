@@ -63,7 +63,7 @@ const RESP_TXT = {
 // Las claves internas siguen siendo aviso / consulta / tramite.
 const TIPO = { aviso: ['P', 'megafono', 'Aviso'], consulta: ['T', 'mensaje', 'Mensaje'], tramite: ['R', 'documento', 'Tarea'] };
 // Retiro y Ausencia son avisos pre armados: el mismo color y la misma ficha que Aviso
-TIPO.retiro = TIPO.aviso; TIPO.ausencia = TIPO.aviso;
+TIPO.retiro = TIPO.aviso; TIPO.ausencia = TIPO.aviso; TIPO.compra = TIPO.aviso;
 const fichaTipo = (k, t = 40) => ficha(TIPO[k][0], t, ICONO[TIPO[k][1]]);
 // Aviso: lo que informa el colegio o Administración. Mensaje: una charla de ida y vuelta, la empiece quien la empiece.
 // Tarea: alguien le pide algo concreto a otro (en los dos sentidos y entre el personal).
@@ -480,7 +480,7 @@ function pantallaEntrada() {
           <span class="ajuste-chev">${ICONO.chevron}</span>
         </button>`).join('')}
     </div>
-    <p class="entrada-pie">Es una demo con datos inventados. Lo que hagas lo ven todos los que entran a la demo.</p>
+    <p class="entrada-pie">${P.maqueta ? 'Maqueta con datos inventados. Lo que hagas queda solo en este navegador.' : 'Es una demo con datos inventados. Lo que hagas lo ven todos los que entran a la demo.'}</p>
   `, { conNav: false, clase: 'entrada' });
 }
 function logotipo(clase = '') {
@@ -762,8 +762,8 @@ function abrirAdjunto(k) {
   } catch (e) { toast('No se pudo abrir el adjunto'); }
 }
 // Lo que se va adjuntando antes de enviar: en un aviso nuevo (hasta 3) o en una respuesta (1)
-const pendAdj = { pub: [], cc: [] };
-const TOPE_ADJ = { pub: 3, cc: 1 };
+const pendAdj = { pub: [], cc: [], ent: [] };
+const TOPE_ADJ = { pub: 3, cc: 1, ent: 1 };
 const pesoTxt = url => { const n = Math.round(url.length * 0.75 / 1024); return n > 1024 ? (n / 1024).toFixed(1).replace('.', ',') + ' MB' : n + ' KB'; };
 const filasPendientes = (k, conX) => pendAdj[k].map((x, i) => `<div class="rk-fila">${ficha(FICHA_ADJ[x.tipo], 40, icoAdj(x.tipo))}<span class="rk-txt"><b>${esc(x.nombre)}</b><small>${x.tipo === 'link' ? esc(x.url) : pesoTxt(x.url)}</small></span>${conX
   ? `<button class="boton-icono quitar" data-acc="adj-quitar" data-k="${k}" data-i="${i}" aria-label="Quitar ${esc(x.nombre)}">${ICONO.cerrar}</button>`
@@ -852,10 +852,10 @@ function abrirAviso(id) {
       <button class="boton boton-secundario" data-acc="seguimiento-aviso" data-id="${a.id}">${ICONO.grupo} Ver quién leyó</button>`;
   }
   const tareasAv = S.tareasPara(U).filter(t => t.avisoId === a.id);
-  const tareas = (tareasAv.length ? `<p class="seccion">${tareasAv.length === 1 ? 'Tarea' : 'Tareas'}</p>${tareasAv.map(t => itemTarea(t).html).join('')}` : '')
+  const tareas = (tareasAv.length ? `<p class="seccion">${tareasAv.length === 1 ? 'Tarea' : 'Tareas'}</p>${tareasAv.map(t => itemsTarea(t).map(x => x.html).join('')).join('')}` : '')
     + (U.rol === 'docente' || U.rol === 'direccion' ? `<div class="centro-chico"><button class="ver-todos" data-acc="tarea-nueva" data-aviso="${a.id}">${icoChico(ICONO.tarea)}Asignar una tarea sobre este aviso</button></div>` : '');
   const tag = ['AVISO', a.prioridad === 'urgente' ? 'URGENTE' : '', a.accion ? ACCION_TXT[a.accion].toUpperCase() : ''].filter(Boolean).join(' · ');
-  abrirHoja(`<div class="det" data-hoja-aviso="${a.id}">
+  const html = `<div class="det" data-hoja-aviso="${a.id}">
     <div class="det-tag">${icoAviso(a, 44)}<span class="rk-etiqueta">${esc(tag)}</span>${U.rol === 'familia' ? (a.accion && !respuestaFamilia(a) ? chipEstado('Te toca', 'pend') : a.prioridad === 'urgente' && !a.accion ? chipEstado('Urgente', 'mal') : chipEstado('Listo', 'bien')) : U.rol === 'admin' ? '' : chipEstado(`${pct(S.seguimiento(a, gruposUsuario()).pLeido)} leyó`)}</div>
     <h2>${esc(a.titulo)}</h2>
     <p class="det-texto">${esc(a.texto)}</p>
@@ -863,9 +863,35 @@ function abrirAviso(id) {
     <div class="det-filas">${datos.join('')}</div>
     ${a.boletin ? filasBoletinAviso(a) : ''}
     ${accion}${seg}${tareas}${linkConsultar(a)}
-    <p class="det-firma">${esc(autorNombre(a))} · ${esc(fHora(a.fecha))} · No se puede borrar</p>
-  </div>`, { alCerrar: () => refrescar() });
+    <p class="det-firma">${esc(autorNombre(a))} · ${esc(fHora(a.fecha))}${a.editado ? ' · Editado' : ''}</p>
+    ${U.rol !== 'familia' && autorAviso(a) === U.id ? menuEnviado('aviso', a.id) : ''}
+  </div>`;
+  enLugar(`[data-hoja-aviso="${a.id}"]`, html, () => { vista.edit = null; refrescar(); });
 }
+// Redibuja la hoja si ya está abierta (sin animación); si no, la abre
+function enLugar(sel, html, alCerrar) {
+  if (capaActual && capaActual.querySelector(sel)) { const m = capaActual.querySelector('.modal'), y = m.scrollTop; m.innerHTML = '<div class="hoja-asa"></div>' + html; m.scrollTop = y; return; }
+  abrirHoja(html, { alCerrar });
+}
+// ---------- Editar y borrar lo que mandaste: aviso, mensaje o tarea ----------
+// Dos links chicos al pie. Si alguien ya respondió, lo dice antes. Lo editado queda marcado "Editado".
+const QUE_ED = { aviso: 'el aviso', consulta: 'el mensaje', tarea: 'la tarea' };
+function menuEnviado(tipo, id) {
+  const ed = vista.edit && vista.edit.tipo === tipo && vista.edit.id === id ? vista.edit : null;
+  const n = S.respuestasDe(tipo, id);
+  const ya = n ? `Ya ${n === 1 ? 'respondió 1 persona' : `respondieron ${n}`}.` : '';
+  if (ed && ed.modo === 'editar') return `<div class="lista" data-ed-form style="gap:8px">
+      ${ya ? `<p class="cab-sub" style="margin:0;text-align:center;font-size:13px">${ya} Van a ver que lo editaste.</p>` : ''}
+      <label class="campo"><input data-ed="titulo" maxlength="80" aria-label="Título" value="${esc(ed.titulo)}"></label>
+      <label class="campo"><textarea data-ed="texto" maxlength="600" rows="3" aria-label="Texto">${esc(ed.texto)}</textarea></label>
+      <div class="dos-botones"><button class="boton boton-secundario" data-acc="ed-cancelar">Cancelar</button><button class="boton boton-primario" data-acc="ed-guardar">${ICONO.check} Guardar</button></div></div>`;
+  if (ed && ed.modo === 'borrar') return `<p class="cab-sub" style="margin:0;text-align:center;font-size:13px">${ya ? `${ya} Si borrás ${QUE_ED[tipo]}, se pierde también eso.` : `¿Borrás ${QUE_ED[tipo]}? No se puede deshacer.`}</p>
+      <div class="dos-botones"><button class="boton boton-secundario" data-acc="ed-cancelar">Cancelar</button><button class="boton boton-primario" data-acc="ed-borrar-ok">Borrar</button></div>`;
+  return `<div class="centro-chico" style="gap:24px"><button class="ver-todos" data-acc="ed-abrir" data-t="${tipo}" data-id="${id}" data-m="editar">Editar</button><button class="ver-todos" data-acc="ed-abrir" data-t="${tipo}" data-id="${id}" data-m="borrar">Borrar</button></div>`;
+}
+const datoEd = (tipo, id) => { const x = tipo === 'aviso' ? S.aviso(id) : tipo === 'tarea' ? S.tarea(id) : S.consulta(id); return x ? { titulo: tipo === 'consulta' ? x.asunto : x.titulo, texto: x.texto || '' } : null; };
+const reabrirEd = (tipo, id) => (tipo === 'aviso' ? abrirAviso(id) : tipo === 'tarea' ? abrirTarea(id) : abrirConsulta(id));
+document.addEventListener('input', ev => { if (ev.target.matches && ev.target.matches('[data-ed]') && vista.edit) vista.edit[ev.target.dataset.ed] = ev.target.value; });
 // Agenda: los turnos libres del aviso. El tuyo se ve marcado; los de otras familias no aparecen
 function abrirTurnos(id) {
   const a = S.aviso(id);
@@ -946,9 +972,8 @@ function itemsBandeja() {
     });
   }
   S.consultasPara(U).forEach(c => items.push({ ...itemConsulta(c), tipo: tipoConsulta(c), txt: c.asunto }));
-  S.tareasPara(U).forEach(t => items.push({ ...itemTarea(t), tipo: 'tramite', txt: t.titulo }));
+  S.tareasPara(U).forEach(t => items.push(...itemsTarea(t)));
   S.retirosPara(U).forEach(r => items.push({ ...itemRetiro(r), tipo: 'aviso', txt: tituloPre(r) }));
-  if (U.rol !== 'familia') items.push(...itemsBoletin());
   return items.sort((x, y) => (y.urg ? 1 : 0) - (x.urg ? 1 : 0) || new Date(y.t) - new Date(x.t));
 }
 // A cuál de los hijos le toca un aviso (si es para todos los hijos, no hace falta decirlo)
@@ -1203,14 +1228,17 @@ function abrirConsulta(id) {
   }
   const quien = esAviso ? (lado === 'familia' ? `De ${per} · ${hace(c.el)}` : `Para ${fam} · ${hace(c.el)}`) : `Con ${lado === 'familia' ? per : fam}`;
   const resto = S.hilo(c).length > (esAviso ? 1 : 0) ? `<div class="cc-hilo">${hiloHtml(c, lado, nombre, esAviso ? 1 : 0)}</div>` : '';
-  abrirHoja(`<div class="det cc-det">
+  const mio = U.rol === 'familia' ? c.de === 'familia' && c.familia === U.familia && !c.autorId : autorConsulta(c) === U.id;
+  const html = `<div class="det cc-det" data-hoja-cc="${c.id}">
     <div class="det-tag">${fichaTipo(tipo, 44)}<span class="rk-etiqueta">${tag}</span>${chip}</div>
-    <div><h2>${esc(c.asunto)}</h2><p class="cab-sub">${esc(quien)}</p></div>
+    <div><h2>${esc(c.asunto)}</h2><p class="cab-sub">${esc(quien)}${c.editado ? ' · Editado' : ''}</p></div>
     ${a ? `<button class="rk-fila" data-acc="aviso" data-id="${a.id}">${icoAviso(a)}<span class="rk-txt"><b>${esc(a.titulo)}</b><small>El aviso relacionado</small></span><span class="rk-chev">${ICONO.chevron}</span></button>` : ''}
     ${cuerpo}
     ${resto}
     ${pie}
-  </div>`, { alCerrar: () => refrescar() });
+    ${mio ? menuEnviado('consulta', c.id) : ''}
+  </div>`;
+  enLugar(`[data-hoja-cc="${c.id}"]`, html, () => { vista.edit = null; refrescar(); });
 }
 // Cuota: cuando la familia manda un adjunto en el trámite, es el comprobante. En la maqueta,
 // Administración lo confirma sola a los pocos segundos para poder ver el recorrido completo desde Familia.
@@ -1356,83 +1384,240 @@ function enviarConsulta() {
   toast(U.rol === 'familia' ? 'Tu consulta quedó arriba de todo en tu Bandeja. Te avisamos cuando respondan.' : `Tu mensaje a ${S.familia(c.familia).nombre} quedó arriba de todo en tu Bandeja.`, 4200);
 }
 
-// ---------- Tareas: algo concreto que alguien tiene que hacer, a familias o dentro del equipo ----------
-// Llegan a la Bandeja de quien la tiene que hacer con un botón Hecho; quien la asignó ve quién falta.
+// ---------- Tareas: una sola forma para todo lo que alguien le pide a otro ----------
+// Se reparte en partes: una por persona o familia (en un boletín, una por curso y área). Cada parte pasa por las
+// mismas tres etapas: Por hacer → Para revisar → Listo. A quien la hace le llega su parte a la Bandeja; quien revisa
+// la aprueba o la devuelve con un comentario; quien la pidió sigue las tres etapas.
 const nombreU = id => { const u = USUARIOS.find(x => x.id === id); if (!u) return ''; return `${u.nombre} · ${u.rol === 'docente' ? grupoPorId(u.grupos[0]).nombre : u.cargo}`; };
 const quienAsigna = t => (U.rol === 'familia' ? autorNombre({ autor: t.autor }) : nombreU(t.autor));
-const nombreClave = k => (k.startsWith('f:') ? S.familia(k.slice(2)).nombre : nombreU(k.slice(2)));
+const nombreClave = k => (k.startsWith('f:') ? S.familia(k.slice(2)).nombre : k.startsWith('u:') ? nombreU(k.slice(2)) : k.slice(2));
 const subClave = (k, t) => {
+  if (k.startsWith('n:')) { const g = GRUPOS.find(x => x.docente === k.slice(2)); return g ? `Docente de ${g.nombre}` : 'Del equipo'; }
   if (!k.startsWith('f:')) { const u = USUARIOS.find(x => x.id === k.slice(2)); return u ? u.cargo : ''; }
   const f = S.familia(k.slice(2)); const a = t.avisoId ? S.aviso(t.avisoId) : null;
   const gs = a ? gruposDeAlcance(a.alcance) : null;
   return f.alumnos.filter(x => !gs || gs.includes(x.grupo)).map(x => `${x.nombre} (${grupoPorId(x.grupo).nombre})`).join(', ');
 };
 function paraTxt(t) {
+  if (t.entrega === 'boletin') return `${docentesBol(t.grupos).length} docentes`;
   const fams = t.para.filter(k => k.startsWith('f:'));
   if (fams.length === t.para.length) return fams.length === 1 ? nombreClave(fams[0]) : `${fams.length} familias`;
-  return t.para.map(k => nombreClave(k).split(' · ')[0]).join(', ');
+  return t.para.length > 3 ? `${t.para.length} personas` : unirY(t.para.map(k => nombreClave(k).split(' · ')[0]));
 }
 const venceTxt = t => (t.vence ? `Para ${t.vence === hoyIso() ? 'hoy' : t.vence === isoDiaRel(1) ? 'mañana' : 'el ' + fDiaCorto(t.vence)}` : '');
-function itemTarea(t) {
-  const k = S.claveDe(U), ico = fichaTipo('tramite');
-  if (t.para.includes(k)) {
-    const sub = [`De ${quienAsigna(t)}`, venceTxt(t)].filter(Boolean).join(' · ');
-    if (t.hechas[k]) return { t: t.hechas[k], punto: false, urg: false, lejos: false, html: filaBandeja('tarea', t.id, ico, t.titulo, sub, 'Hecha', false, true) };
-    const html = `<div class="rk-fila ${vista.recien === t.id ? 'late-fila' : ''}"><button class="rk-toca" data-acc="tarea" data-id="${t.id}">${ico}<span class="rk-txt"><b>${esc(t.titulo)}</b><small>${esc(sub)}</small></span></button>
-      <button class="mini-boton" data-acc="tarea-hecha" data-id="${t.id}">Hecho</button></div>`;
-    return { t: t.creada, punto: true, urg: t.prioridad === 'urgente', lejos: false, html };
-  }
-  // La asignó quien mira: cuántos la hicieron
-  const n = t.para.length, h = t.para.filter(x => t.hechas[x]).length;
-  const ult = Object.values(t.hechas).sort().pop();
-  const sub = [`Para ${paraTxt(t)}`, venceTxt(t)].filter(Boolean).join(' · ');
-  const et = h === n ? (n === 1 ? 'Hecha' : 'Todas hechas') : n === 1 ? 'Pendiente' : `Faltan ${n - h}`;
-  return { t: ult && ult > t.creada ? ult : t.creada, punto: false, urg: false, lejos: false, html: filaBandeja('tarea', t.id, ico, t.titulo, sub, et, false, h === n) };
+const nomCorto = n => (n || '').split(' ')[0];
+const ETAPAS = [['hacer', 'Por hacer'], ['revisar', 'Para revisar'], ['listo', 'Listo']];
+const ENTREGA_TAG = { archivo: 'CON ARCHIVO', boletin: 'BOLETÍN' };
+// Quién revisa, en palabras: "Vos", "La maestra del grupo y Dirección"
+function revisanTxt(t) {
+  if (!(t.revisan || []).length) return '';
+  return unirY(t.revisan.map(r => (r === 'grupo' ? 'la maestra del grupo' : r === 'autor' ? (t.autor === U.id ? 'vos' : nomCorto((USUARIOS.find(u => u.id === t.autor) || {}).nombre)) : nomCorto((USUARIOS.find(u => 'u:' + u.id === r) || {}).nombre))));
 }
-const filtroTarea = { id: null, f: null };
+const tituloParte = (t, p) => (t.entrega === 'boletin' ? `${t.titulo} · ${parteTxt(p.g, p.area)}` : t.titulo);
+const misPartes = t => S.partesTarea(t).filter(p => S.esMiParte(p, U));
+const paraRevisar = t => S.partesTarea(t).filter(p => S.revisaAhora(t, p) === U.nombre);
+// Lo que ve cada uno: quien la pidió, todo; los demás, sus partes y las que revisan
+const alcanceT = t => (t.autor === U.id ? S.partesTarea(t) : S.partesTarea(t).filter(p => S.esMiParte(p, U) || S.revisores(t, p).includes(U.nombre)));
+const cursosListos = t => (t.entrega === 'boletin' ? t.grupos.filter(g => S.grupoCompleto(t, g) && !(t.entregados || {})[g]) : []);
+const ultimoMov = t => [t.creada, ...Object.values(t.est || {}).map(e => e.el || (e.devuelta && e.devuelta.el)), ...Object.values(t.hechas || {})].filter(Boolean).sort().pop();
+const idParte = (t, p) => `${t.id}~${p.id}`;
+const deIdParte = s => { const i = s.indexOf('~'); const t = S.tarea(s.slice(0, i)); return { t, p: t && S.parteDe(t, s.slice(i + 1)) }; };
+// El estado de una parte, visto por quien mira
+function chipParte(t, p) {
+  const e = S.etapa(t, p), mia = S.esMiParte(p, U);
+  if (e.etapa === 'listo') return chipEstado('Listo', 'bien');
+  if (e.etapa === 'revisar') return S.revisaAhora(t, p) === U.nombre ? chipEstado('Revisar', 'pend') : chipEstado(mia ? 'En revisión' : 'Para revisar', 'info');
+  if (e.devuelta) return chipEstado('Corregir', mia ? 'pend' : 'mal');
+  return mia ? chipEstado('Te toca', 'pend') : chipEstado('Por hacer');
+}
+// Las tres etapas en una fila: la actual resaltada
+function pasosParte(t, p) {
+  const e = S.etapa(t, p), con = S.revisores(t, p).length > 0;
+  const l = con ? ETAPAS : [ETAPAS[0], ETAPAS[2]];
+  const i = l.findIndex(([k]) => k === e.etapa);
+  return `<div class="opciones" style="flex-wrap:nowrap;gap:6px">${l.map(([k, txt], j) => `<span class="rk-estado ${j < i || e.etapa === 'listo' ? 'bien' : j === i ? (k === 'revisar' ? 'info' : 'pend') : ''}" style="margin:0;flex:1 1 0;justify-content:center">${j < i || e.etapa === 'listo' ? ICONO.check : ''}${txt}</span>`).join('')}</div>`;
+}
+
+// Bandeja: una fila por cada parte propia; quien revisa, una fila con lo que tiene para revisar; quien la pidió, el avance
+function itemsTarea(t) {
+  const ico = fichaTipo('tramite'), l = [], base = { tipo: 'tramite', urg: false, lejos: false };
+  for (const p of misPartes(t)) {
+    const e = S.etapa(t, p), hacer = e.etapa === 'hacer', titulo = tituloParte(t, p);
+    const sub = hacer && e.devuelta ? `${nomCorto(e.devuelta.quien)}: ${e.devuelta.texto}` : e.etapa === 'revisar' ? `La revisa ${S.revisaAhora(t, p)}` : [`De ${quienAsigna(t)}`, venceTxt(t)].filter(Boolean).join(' · ');
+    let html;
+    if (hacer && t.entrega === 'hecho' && !e.devuelta) {
+      html = `<div class="rk-fila ${vista.recien === t.id ? 'late-fila' : ''}"><button class="rk-toca" data-acc="parte" data-id="${idParte(t, p)}">${ico}<span class="rk-txt"><b>${esc(titulo)}</b><small>${esc(sub)}</small></span></button>
+        <button class="mini-boton" data-acc="parte-entregar" data-id="${idParte(t, p)}">Hecho</button></div>`;
+    } else {
+      const tot = t.entrega === 'boletin' ? S.alumnos(p.g).length : 0;
+      const et = e.etapa === 'listo' ? 'Listo' : e.etapa === 'revisar' ? 'En revisión' : e.devuelta ? 'Corregir' : tot ? `${tot - S.faltanNotas(t, p.g, p.area).length} de ${tot}` : 'Te toca';
+      html = filaBandeja('parte', idParte(t, p), ico, titulo, sub, et, hacer, e.etapa === 'listo', e.etapa === 'revisar' ? 'info' : '');
+    }
+    l.push({ ...base, t: e.el || (e.devuelta && e.devuelta.el) || (t.recordados || {})[p.id] || t.creada, punto: hacer, urg: hacer && t.prioridad === 'urgente', html, txt: titulo });
+  }
+  const rev = paraRevisar(t);
+  if (t.autor === U.id) {
+    const c = S.cuentas(t), env = cursosListos(t).length, uno = c.total === 1, todo = c.listo === c.total && !env;
+    const et = rev.length ? `Revisar ${rev.length}` : env ? `Enviar ${env}` : todo ? (uno ? 'Listo' : 'Todo listo') : uno ? (c.revisar ? 'En revisión' : 'Pendiente') : `${c.listo} de ${c.total}`;
+    const sub = [`Para ${paraTxt(t)}`, venceTxt(t)].filter(Boolean).join(' · ');
+    l.push({ ...base, t: ultimoMov(t), punto: rev.length > 0 || env > 0, html: filaBandeja('tarea', t.id, ico, t.titulo, sub, et, rev.length > 0 || env > 0, todo), txt: t.titulo });
+  } else if (rev.length) {
+    const gs = t.entrega === 'boletin' ? unirY([...new Set(rev.map(p => grupoPorId(p.g).nombre))]) : '';
+    l.push({ ...base, t: rev.map(p => S.etapa(t, p).el).sort().pop(), punto: true, txt: 'Revisar ' + t.titulo,
+      html: filaBandeja('tarea', t.id, ico, `Revisar · ${t.titulo}`, [`${rev.length} para revisar`, gs].filter(Boolean).join(' · '), 'Te toca', true, false) });
+  }
+  return l;
+}
+
+// El detalle: avance, las tres etapas y quién está en cada una. Quien solo tiene su parte va directo a su parte.
+const filtroTarea = {};
 function abrirTarea(id) {
   const t = S.tarea(id);
   if (!t) return;
-  const k = S.claveDe(U), mia = t.para.includes(k);
-  const a = t.avisoId ? S.aviso(t.avisoId) : null;
-  const datos = [`<div class="det-dato"><i>${ICONO.perfil}</i>De ${esc(quienAsigna(t))}</div>`];
+  const mias = misPartes(t), rev = paraRevisar(t), autor = t.autor === U.id;
+  const ps = alcanceT(t);
+  if (!autor && mias.length === 1 && ps.length === 1) return abrirParteT(idParte(t, mias[0]));
+  const c = S.cuentas(t, ps), bol = t.entrega === 'boletin';
+  const f = filtroTarea[t.id] || (rev.length ? 'revisar' : c.hacer ? 'hacer' : c.revisar ? 'revisar' : 'listo');
+  const vis = ps.filter(p => S.etapa(t, p).etapa === f);
+  const a = t.avisoId ? S.aviso(t.avisoId) : null, tv = t.tareaId ? S.tarea(t.tareaId) : null;
+  const datos = [`<div class="det-dato"><i>${ICONO.perfil}</i>${autor ? 'La pediste vos' : 'De ' + esc(quienAsigna(t))}</div>`];
   if (t.vence) datos.push(`<div class="det-dato"><i>${ICONO.calendario}</i>Para el ${esc(fDiaLargo(t.vence))} · ${esc(enCuanto(t.vence))}${t.venceHora ? ' · ' + esc(t.venceHora) : ''}</div>`);
-  const tv = t.tareaId ? S.tarea(t.tareaId) : null;
-  if (!mia) datos.push(`<div class="det-dato"><i>${ICONO.grupo}</i>Para ${esc(paraTxt(t))}</div>`);
-  let cuerpo;
-  if (mia) {
-    const h = t.hechas[k];
-    cuerpo = h ? `<div class="respuesta-hecha">${ICONO.check}<span>La marcaste hecha · ${esc(fHora(h))}</span><button data-acc="tarea-deshacer" data-id="${t.id}">Deshacer</button></div>`
-      : `<button class="boton boton-primario" data-acc="tarea-hecha" data-id="${t.id}">${ICONO.check} Hecho</button>`;
-  } else {
-    const faltan = t.para.filter(x => !t.hechas[x]).length;
-    // Con varias personas, quien la pidió ve Faltan / Listo, igual que en Mi aula
-    const varios = t.para.length > 1;
-    const fil = varios ? (filtroTarea.id === t.id ? filtroTarea.f : (faltan ? 'faltan' : 'listo')) : null;
-    const lista = varios ? t.para.filter(x => (fil === 'faltan') === !t.hechas[x]) : t.para;
-    const filas = lista.map(x => `<li>${avIni(nombreClave(x), 34, 'redondo')}<div><b>${esc(nombreClave(x))}</b><small>${esc(subClave(x, t))}${t.hechas[x] ? ' · ' + esc(hace(t.hechas[x])) : ''}</small></div>${t.hechas[x] ? `<span class="rk-estado bien">${ICONO.check}Hecha</span>` : '<span class="rk-estado pend">Falta</span>'}</li>`).join('');
-    cuerpo = `${varios ? `<div class="seg"><button class="${fil === 'faltan' ? 'sel' : ''}" data-acc="tarea-filtro" data-id="${t.id}" data-f="faltan">Faltan (${faltan})</button><button class="${fil === 'listo' ? 'sel' : ''}" data-acc="tarea-filtro" data-id="${t.id}" data-f="listo">Listo (${t.para.length - faltan})</button></div>` : '<p class="seccion">Quién la hace</p>'}
-      <ul class="personas">${filas || `<li><div><b>${fil === 'faltan' ? 'No falta nadie' : 'Todavía nadie'}</b></div></li>`}</ul>
-      ${faltan ? `<button class="boton boton-secundario" data-acc="tarea-recordar" data-id="${t.id}">${ICONO.campana} ${t.para.length === 1 ? 'Recordar' : faltan === 1 ? 'Recordar a quien falta' : `Recordar a los ${faltan} que faltan`}</button>` : ''}
-      ${t.recordada ? `<p class="det-firma">Último recordatorio: ${esc(hace(t.recordada))}.</p>` : ''}`;
-  }
-  abrirHoja(`<div class="det" data-hoja-tarea="${t.id}">
-    <div class="det-tag">${fichaTipo('tramite', 44)}<span class="rk-etiqueta">TAREA${t.prioridad === 'urgente' ? ' · URGENTE' : ''}</span>${mia ? (t.hechas[k] ? chipEstado('Listo', 'bien') : chipEstado('Te toca', 'pend')) : t.para.every(x => t.hechas[x]) ? chipEstado('Listo', 'bien') : chipEstado('Esperando')}</div>
+  datos.push(`<div class="det-dato"><i>${ICONO.grupo}</i>${autor ? 'Para ' + esc(paraTxt(t)) : `${mias.length ? 'Tu parte y ' : ''}${ps.length - mias.length} para revisar`}</div>`);
+  if (revisanTxt(t)) datos.push(`<div class="det-dato"><i>${ICONO.ojo}</i>Revisa ${esc(revisanTxt(t))}</div>`);
+  if (t.vinculo) datos.push(datoVinculo(t));
+  // Las filas: por persona, o en un boletín, por curso
+  let filas;
+  if (bol) {
+    const gs = t.grupos.filter(g => vis.some(p => p.g === g));
+    filas = NIVELES.map(n => { const del = gs.filter(g => grupoPorId(g).nivel === n.id); return del.length ? `<p class="seccion">${esc(n.nombre)}</p><div class="lista" style="gap:6px">${del.map(g => filaCursoBol(t, g, ps)).join('')}</div>` : ''; }).join('');
+  } else filas = `<div class="lista" style="gap:6px">${vis.map(p => filaParteT(t, p)).join('')}</div>`;
+  const vacio = { hacer: 'No falta nadie', revisar: 'Nada para revisar', listo: 'Todavía nada' }[f];
+  const hacer = ps.filter(p => S.etapa(t, p).etapa === 'hacer');
+  const todo = c.listo === c.total;
+  const acciones = [
+    rev.length ? `<button class="boton boton-primario" data-acc="parte" data-id="${idParte(t, rev[0])}">${ICONO.ojo} Revisar ${rev.length === 1 ? 'la entrega' : `las ${rev.length}`}</button>` : '',
+    autor && hacer.length && f === 'hacer' ? `<button class="boton boton-secundario" data-acc="tarea-recordar" data-id="${t.id}">${ICONO.campana} ${hacer.length === 1 ? `Recordar a ${esc(nomCorto(hacer[0].quien))}` : `Recordar a los ${hacer.length}`}</button>` : ''
+  ].join('');
+  const html = `<div class="det" data-hoja-tarea="${t.id}">
+    <div class="det-tag">${fichaTipo('tramite', 44)}<span class="rk-etiqueta">${['TAREA', ENTREGA_TAG[t.entrega], t.prioridad === 'urgente' ? 'URGENTE' : ''].filter(Boolean).join(' · ')}</span>${todo ? chipEstado('Listo', 'bien') : rev.length || mias.some(p => S.etapa(t, p).etapa === 'hacer') ? chipEstado('Te toca', 'pend') : chipEstado('En curso')}</div>
     <h2>${esc(t.titulo)}</h2>
     ${t.texto ? `<p class="det-texto">${esc(t.texto)}</p>` : ''}
     ${htmlAdjuntos(t.adjuntos)}
     <div class="det-filas">${datos.join('')}</div>
     ${a ? `<button class="rk-fila" data-acc="aviso" data-id="${a.id}">${icoAviso(a)}<span class="rk-txt"><b>${esc(a.titulo)}</b><small>El aviso de la tarea</small></span><span class="rk-chev">${ICONO.chevron}</span></button>` : ''}
     ${tv ? `<button class="rk-fila" data-acc="tarea" data-id="${tv.id}">${fichaTipo('tramite', 40)}<span class="rk-txt"><b>${esc(tv.titulo)}</b><small>La tarea vinculada</small></span><span class="rk-chev">${ICONO.chevron}</span></button>` : ''}
-    ${cuerpo}
-    <p class="det-firma">Asignada el ${esc(fHora(t.creada))}</p>
-  </div>`, { alCerrar: () => refrescar() });
+    ${mias.length && !autor && ps.length > mias.length ? `<p class="seccion">${mias.length === 1 ? 'Tu parte' : 'Tus partes'}</p><div class="lista" style="gap:6px">${mias.map(p => filaParteT(t, p, true)).join('')}</div>` : ''}
+    <div class="of-meta" style="cursor:default"><div class="of-fila-et"><span class="rk-etiqueta">LISTO</span><b>${c.listo} de ${c.total}</b></div><span class="of-barra-meta"><i style="width:${pct(c.listo / (c.total || 1))}"></i></span></div>
+    ${todo ? `<div class="respuesta-hecha ${vista.festejoT === t.id ? 'bol-festejo' : ''}">${ICONO.check}<span>¡Está todo listo!</span></div>` : ''}
+    <div class="seg">${ETAPAS.map(([k, txt]) => `<button class="${f === k ? 'sel' : ''}" data-acc="tarea-filtro" data-id="${t.id}" data-f="${k}">${txt} ${c[k]}</button>`).join('')}</div>
+    ${vis.length ? filas : `<p class="dia-vacio">${vacio}</p>`}
+    ${acciones}
+    ${t.recordada && autor ? `<p class="det-firma">Último recordatorio: ${esc(hace(t.recordada))}.</p>` : ''}
+    <p class="det-firma">Pedida el ${esc(fHora(t.creada))}${t.editado ? ' · Editado' : ''}</p>
+    ${autor ? menuEnviado('tarea', t.id) : ''}
+  </div>`;
+  // Cambiar de etapa (Por hacer, Para revisar, Listo) redibuja en el lugar, sin abrir otra hoja
+  const abierta = capaActual && capaActual.querySelector(`[data-hoja-tarea="${t.id}"]`);
+  if (abierta) { const m = capaActual.querySelector('.modal'), y = m.scrollTop; m.innerHTML = '<div class="hoja-asa"></div>' + html; m.scrollTop = y; }
+  else abrirHoja(html, { alCerrar: () => { vista.festejoT = null; vista.edit = null; refrescar(); } });
 }
-// Después de marcar o recordar, vuelve a dibujar la hoja abierta (la de la tarea o la del aviso)
+// Una persona y su parte
+function filaParteT(t, p, propia = false) {
+  const e = S.etapa(t, p);
+  const sub = propia ? tituloParte(t, p) : e.etapa === 'hacer' && e.devuelta ? `Corregir · lo pidió ${nomCorto(e.devuelta.quien)}` : e.etapa === 'revisar' ? `Envió ${hace(e.entregada || e.el)} · revisa ${nomCorto(S.revisaAhora(t, p))}` : e.etapa === 'listo' ? `Listo ${hace(e.el)}` : (t.recordados || {})[p.id] ? 'Recordado' : p.clave ? subClave(p.clave, t) : '';
+  const nombre = t.entrega === 'boletin' ? parteTxt(p.g, p.area) : propia ? 'Vos' : p.quien;
+  return `<button class="rk-fila" data-acc="parte" data-id="${idParte(t, p)}">${avIni(p.quien, 40, 'redondo')}<span class="rk-txt"><b>${esc(nombre)}</b><small>${esc(sub)}</small></span>${chipParte(t, p)}</button>`;
+}
+// Un curso del boletín: cuántas partes están listas y qué falta
+function filaCursoBol(t, g, ps) {
+  const del = ps.filter(p => p.g === g), listas = del.filter(p => S.etapa(t, p).etapa === 'listo').length, rev = del.filter(p => S.revisaAhora(t, p) === U.nombre).length;
+  const ent = (t.entregados || {})[g], completo = S.grupoCompleto(t, g);
+  const chip = ent ? chipEstado('Enviado', 'bien') : completo ? (t.autor === U.id ? chipEstado('Enviar', 'pend') : chipEstado('Listo', 'bien')) : rev ? chipEstado(`Revisar ${rev}`, 'pend') : chipEstado(`${listas} de ${del.length}`);
+  return `<button class="rk-fila" data-acc="bol-curso" data-id="${t.id}" data-g="${g}">${anillo(listas, del.length)}<span class="rk-txt"><b>${esc(grupoPorId(g).nombre)}</b><small>${esc(docGrupo(g))}</small></span>${chip}</button>`;
+}
+
+// La parte: lo que hay que hacer, lo entregado y el paso que sigue. Quien hace, entrega; quien revisa, aprueba o devuelve.
+const pendDevolver = { id: null };
+function abrirParteT(pid) {
+  const { t, p } = deIdParte(pid);
+  if (!p) return;
+  // Boletín: quien revisa entra directo a ver alumno por alumno; el docente ve primero la tarea y un solo botón, Completar
+  const bol = t.entrega === 'boletin';
+  if (bol && !S.esMiParte(p, U)) { vista.bolLista = null; return abrirParte(`${t.id}|${p.id}`); }
+  const e = S.etapa(t, p), mia = S.esMiParte(p, U), turno = S.revisaAhora(t, p) === U.nombre, revs = S.revisores(t, p), autor = t.autor === U.id;
+  const datos = [`<div class="det-dato"><i>${ICONO.perfil}</i>${mia ? 'De ' + esc(quienAsigna(t)) : 'La hace ' + esc(p.clave ? nombreClave(p.clave) : p.quien)}</div>`];
+  if (t.vence) datos.push(`<div class="det-dato"><i>${ICONO.calendario}</i>Para el ${esc(fDiaLargo(t.vence))} · ${esc(enCuanto(t.vence))}${t.venceHora ? ' · ' + esc(t.venceHora) : ''}</div>`);
+  if (revs.length) datos.push(`<div class="det-dato"><i>${ICONO.ojo}</i>Revisa ${esc(unirY(revs.map(n => (n === U.nombre ? 'vos' : nomCorto(n)))))}</div>`);
+  if (t.vinculo) datos.push(datoVinculo(t));
+  const nAl = bol ? S.alumnos(p.g).length : 0, cargados = bol ? nAl - S.faltanNotas(t, p.g, p.area).length : 0, bid = bol ? `${t.id}|${p.id}` : '';
+  if (bol) datos.unshift(`<div class="det-dato"><i>${ICONO.aula}</i>Tu parte: ${esc(parteTxt(p.g, p.area))} · ${nAl} alumnos</div>`);
+  const devuelta = e.etapa === 'hacer' && e.devuelta ? `<div class="rk-fila" style="cursor:default;align-items:flex-start">${avIni(e.devuelta.quien, 40, 'redondo')}<span class="rk-txt"><b>${esc(nomCorto(e.devuelta.quien))} pidió una corrección</b><small style="white-space:normal">${esc(e.devuelta.texto)}</small></span></div>` : '';
+  const arch = t.entrega === 'archivo' && e.archivo ? `${mia && e.etapa === 'hacer' ? '<p class="seccion">Lo que enviaste</p>' : ''}${htmlAdjuntos([e.archivo])}` : '';
+  let cuerpo;
+  if (mia && e.etapa === 'hacer' && bol) {
+    cuerpo = cargados < nAl ? `<button class="boton boton-primario" data-acc="bol-abrir" data-id="${bid}">${ICONO.firma} Completar · ${cargados} de ${nAl}</button>`
+      : `<button class="boton boton-secundario" data-acc="bol-abrir" data-id="${bid}">${ICONO.ojo} Ver lo cargado · ${nAl} de ${nAl}</button><button class="boton boton-primario" data-acc="bol-hecho" data-id="${bid}">${ICONO.check} Hecho</button>`;
+  } else if (mia && e.etapa === 'hacer') {
+    cuerpo = t.entrega === 'archivo'
+      ? `<div data-adj-zona="ent">${zonaAdj('ent')}</div><button class="boton boton-primario" data-acc="parte-entregar" data-id="${pid}">${ICONO.enviar} Enviar</button>`
+      : `<button class="boton boton-primario" data-acc="parte-entregar" data-id="${pid}">${ICONO.check} Hecho</button>`;
+  } else if (mia && e.etapa === 'revisar') {
+    cuerpo = `<div class="respuesta-hecha">${ICONO.check}<span>${t.entrega === 'archivo' ? 'Enviada' : 'Hecha'} · la revisa ${esc(nomCorto(S.revisaAhora(t, p)))}</span>${(e.ok || []).length ? '' : `<button data-acc="parte-deshacer" data-id="${pid}">Deshacer</button>`}</div>`;
+  } else if (mia) {
+    const ok = (e.ok || []).slice(-1)[0];
+    cuerpo = `<div class="respuesta-hecha ${vista.festejoT === pid ? 'bol-festejo' : ''}">${ICONO.check}<span>${ok ? `Aprobada por ${esc(nomCorto(ok.quien))}` : t.entrega === 'archivo' ? 'Enviada' : 'La marcaste hecha'} · ${esc(fHora(e.el))}</span>${revs.length ? '' : `<button data-acc="parte-deshacer" data-id="${pid}">Deshacer</button>`}</div>`;
+  } else if (turno) {
+    cuerpo = pendDevolver.id === pid
+      ? `<label class="campo"><textarea data-devolver maxlength="300" rows="3" placeholder="Qué hay que cambiar" aria-label="Comentario">${esc(pendDevolver.txt || '')}</textarea></label>
+        <div class="dos-botones"><button class="boton boton-secundario" data-acc="parte-devolver" data-id="${pid}">Cancelar</button><button class="boton boton-primario" data-acc="parte-devolver-ok" data-id="${pid}">${ICONO.enviar} Enviar corrección</button></div>`
+      : `<div class="dos-botones"><button class="boton boton-secundario" data-acc="parte-devolver" data-id="${pid}">Pedir corrección</button><button class="boton boton-primario" data-acc="parte-aprobar" data-id="${pid}">${ICONO.check} Aprobar</button></div>`;
+  } else {
+    const r = S.revisaAhora(t, p);
+    cuerpo = e.etapa === 'listo' ? `<div class="respuesta-hecha">${ICONO.check}<span>Lista · ${esc(fHora(e.el))}</span></div>`
+      : e.etapa === 'revisar' ? `<p class="cab-sub" style="margin:0;text-align:center;font-size:13px">La está revisando ${esc(r)}</p>`
+        : autor ? `<button class="boton boton-secundario" data-acc="parte-recordar" data-id="${pid}">${ICONO.campana} Recordar a ${esc(nomCorto(p.quien))}</button>${(t.recordados || {})[p.id] ? `<p class="det-firma">Último recordatorio: ${esc(hace(t.recordados[p.id]))}.</p>` : ''}` : '';
+  }
+  const varias = S.partesTarea(t).length > 1 && !(mia && alcanceT(t).length === 1);
+  const html = `<div class="det" data-hoja-parte="${esc(pid)}">
+    <div class="det-tag">${fichaTipo('tramite', 44)}<span class="rk-etiqueta">${['TAREA', ENTREGA_TAG[t.entrega], t.prioridad === 'urgente' ? 'URGENTE' : ''].filter(Boolean).join(' · ')}</span>${chipParte(t, p)}</div>
+    <h2>${esc(t.titulo)}</h2>
+    ${t.texto ? `<p class="det-texto">${esc(t.texto)}</p>` : ''}
+    ${htmlAdjuntos(t.adjuntos)}
+    <div class="det-filas">${datos.join('')}</div>
+    ${pasosParte(t, p)}
+    ${devuelta}${arch}
+    ${cuerpo}
+    ${bol && e.etapa !== 'hacer' ? `<div class="centro-chico"><button class="ver-todos" data-acc="bol-abrir" data-id="${bid}">Ver lo cargado</button></div>` : ''}
+    ${varias ? `<div class="centro-chico"><button class="ver-todos" data-acc="tarea" data-id="${t.id}">Ver toda la tarea</button></div>` : ''}
+  </div>`;
+  const abierta = capaActual && capaActual.querySelector('[data-hoja-parte]');
+  if (abierta) { const m = capaActual.querySelector('.modal'); m.innerHTML = '<div class="hoja-asa"></div>' + html; }
+  else abrirHoja(html, { alCerrar: () => { pendAdj.ent = []; pendDevolver.id = null; vista.festejoT = null; refrescar(); } });
+}
+document.addEventListener('input', ev => { if (ev.target.matches && ev.target.matches('[data-devolver]')) pendDevolver.txt = ev.target.value; });
+// Después de aprobar o devolver: la que sigue para revisar, o el detalle con el festejo
+function siguienteRevision(t) {
+  const sig = paraRevisar(t)[0];
+  if (sig) { pendDevolver.id = null; if (t.entrega === 'boletin') { cerrarHoja(true); abrirParte(`${t.id}|${sig.id}`); } else abrirParteT(idParte(t, sig)); return true; }
+  return false;
+}
+function entregarParteUI(pid, el) {
+  const { t, p } = deIdParte(pid);
+  if (!p) return;
+  if (t.entrega === 'archivo' && !pendAdj.ent.length) { toast('Adjuntá el archivo para enviar'); return; }
+  const e = S.entregarParte(t.id, p.id, t.entrega === 'archivo' ? pendAdj.ent[0] : null);
+  pendAdj.ent = [];
+  vista.recien = t.id; insignias(); sonar(e.etapa === 'listo' ? 'ascenso' : 'sello'); vibrar('exito');
+  toast(e.etapa === 'listo' ? 'Listo, quedó hecha' : `Enviada. La revisa ${nomCorto(S.revisaAhora(t, p))}`);
+  if (e.etapa === 'listo') vista.festejoT = pid;
+  if (capaActual && el.closest('.capa')) reabrirDesde(el); else refrescar();
+}
+// Después de marcar o recordar, vuelve a dibujar la hoja abierta (la de la tarea, la parte o el aviso)
 function reabrirDesde(el, alFinal) {
-  const det = el.closest('.capa') && el.closest('.capa').querySelector('[data-hoja-tarea], [data-hoja-aviso]');
+  const det = el.closest('.capa') && el.closest('.capa').querySelector('[data-hoja-tarea], [data-hoja-aviso], [data-hoja-parte]');
   if (!det) { refrescar(); return; }
-  if (det.dataset.hojaTarea) abrirTarea(det.dataset.hojaTarea); else abrirAviso(det.dataset.hojaAviso);
+  if (det.dataset.hojaTarea) abrirTarea(det.dataset.hojaTarea); else if (det.dataset.hojaParte) abrirParteT(det.dataset.hojaParte); else abrirAviso(det.dataset.hojaAviso);
   if (alFinal) alFinal();
 }
 
@@ -1501,7 +1686,19 @@ const diaTxt = d => (d === hoyIso() ? 'Hoy' : d === isoDiaRel(1) ? 'Mañana' : d
 const primeraLinea = s => (s || '').split('\n')[0].trim();
 const restoLineas = s => (s || '').split('\n').slice(1).join('\n').trim();
 const esAus = r => r.clase === 'ausencia';
-const tituloPre = r => (esAus(r) ? `Ausencia de ${r.familia ? r.alumno : r.autor}` : `${primeraLinea(r.quien)} retira a ${r.alumno}`);
+// Compra: el personal pide algo a Compras de Administración. Se aprueba si se pidió con 10 días hábiles o más de anticipación.
+const esCompra = r => r.clase === 'compra';
+function diasHabiles(desde, hasta) {
+  let n = 0; const d = new Date(desde + 'T12:00:00'), h = new Date(hasta + 'T12:00:00');
+  for (d.setDate(d.getDate() + 1); d <= h; d.setDate(d.getDate() + 1)) if (d.getDay() % 6) n++;
+  return n;
+}
+const enPlazo = r => diasHabiles(isoDiaDe(r.creada), r.dia) >= 10;
+const isoDiaDe = t => { const d = new Date(t); const z = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`; };
+const estadoCompra = r => (r.visto ? (r.visto.aprobada ? 'Aprobada' : 'Enterado') : enPlazo(r) ? 'Esperando' : 'Fuera de plazo');
+// Ausencia: un día o de un día a otro
+const rangoAus = r => (r.hasta && r.hasta !== r.dia ? `${diaTxt(r.dia)} al ${fDiaCorto(r.hasta)}` : diaTxt(r.dia));
+const tituloPre = r => (esCompra(r) ? `Compra: ${primeraLinea(r.texto)}` : esAus(r) ? `Ausencia de ${r.familia ? r.alumno : r.autor}` : `${primeraLinea(r.quien)} retira a ${r.alumno}`);
 // Nombre corto de alguien del equipo: Dirección y Administración por su cargo, el resto por el nombre
 const nomEquipo = u => (SECCIONES[S.areaDe(u)] || u.nombre.split(' ')[0]);
 function nomDest(d) {
@@ -1518,136 +1715,127 @@ const quienesPre = r => unirY(r.dests ? r.dests.map(nomDest) : [grupoPorId(r.gru
 const mioPre = r => S.esMio(r, U);
 function itemRetiro(r) {
   const ico = fichaTipo(esAus(r) ? 'ausencia' : 'retiro');
-  const titulo = tituloPre(r);
-  const cuando = `${diaTxt(r.dia)}${r.hora ? ' · ' + r.hora : ''}`;
+  const titulo = tituloPre(r), com = esCompra(r);
+  const cuando = com ? 'Para el ' + fDiaCorto(r.dia) : esAus(r) ? rangoAus(r) : `${diaTxt(r.dia)}${r.hora ? ' · ' + r.hora : ''}`;
   if (mioPre(r)) {
     const sub = `${cuando} · ${r.visto ? 'Lo vio ' + r.visto.quien.split(' ')[0] : 'Le llegó a ' + quienesPre(r)}`;
-    return { t: r.visto ? r.visto.el : r.creada, punto: false, urg: false, lejos: false, html: filaBandeja('retiro', r.id, ico, titulo, sub, r.visto ? 'Enterado' : 'Esperando', false, !!r.visto) };
+    return { t: r.visto ? r.visto.el : r.creada, punto: false, urg: false, lejos: false, html: filaBandeja('retiro', r.id, ico, titulo, sub, com ? estadoCompra(r) : r.visto ? 'Enterado' : 'Esperando', false, !!r.visto) };
   }
   const de = r.familia ? `${apellido(S.familia(r.familia))} · ${[...new Set((r.alumnos || [{ grupo: r.grupo }]).map(x => grupoPorId(x.grupo).nombre))].join(', ')}` : (USUARIOS.find(u => u.id === r.autorId) || {}).cargo || '';
   const sub = `${cuando} · ${de}`;
-  if (r.visto) return { t: r.visto.el, punto: false, urg: false, lejos: false, html: filaBandeja('retiro', r.id, ico, titulo, sub, 'Enterado', false, true) };
+  if (r.visto) return { t: r.visto.el, punto: false, urg: false, lejos: false, html: filaBandeja('retiro', r.id, ico, titulo, sub, com ? estadoCompra(r) : 'Enterado', false, true) };
   const html = `<div class="rk-fila ${vista.recien === r.id ? 'late-fila' : ''}"><button class="rk-toca" data-acc="retiro" data-id="${r.id}">${ico}<span class="rk-txt"><b>${esc(titulo)}</b><small>${esc(sub)}</small></span></button>
-    <button class="mini-boton" data-acc="retiro-visto" data-id="${r.id}">Enterado</button></div>`;
+    <button class="mini-boton" data-acc="retiro-visto" data-id="${r.id}">${com && enPlazo(r) ? 'Aprobar' : 'Enterado'}</button></div>`;
   return { t: r.creada, punto: true, urg: r.dia === hoyIso(), lejos: false, html };
 }
 function abrirRetiro(id) {
   const r = S.retiro(id);
   if (!r) return;
-  const aus = esAus(r), mio = mioPre(r);
+  const aus = esAus(r), mio = mioPre(r), com = esCompra(r);
   const f = r.familia ? S.familia(r.familia) : null;
   const autorU = r.autorId ? USUARIOS.find(u => u.id === r.autorId) : null;
   const alumnos = r.alumnos && r.alumnos.length ? r.alumnos : r.familia ? [{ nombre: r.alumno, grupo: r.grupo }] : [];
-  const mas = aus ? r.texto : [restoLineas(r.quien), r.nota].filter(Boolean).join('\n');
+  const mas = com ? restoLineas(r.texto) : aus ? r.texto : [restoLineas(r.quien), r.nota].filter(Boolean).join('\n');
+  const plazo = com && !enPlazo(r) ? `<p class="cab-sub" style="margin:0;text-align:center;font-size:13px">Fuera de plazo: se pidió con menos de 10 días hábiles.</p>` : '';
   let pie;
-  if (r.visto) pie = `<div class="respuesta-hecha">${ICONO.check}<span>${!mio && r.visto.quien === U.nombre ? 'Lo viste' : 'Lo vio ' + esc(r.visto.quien)} · ${esc(fHora(r.visto.el))}</span></div>`;
-  else if (mio) pie = `<p class="cab-sub" style="margin:0;text-align:center;font-size:13px">Le llegó a ${esc(quienesPre(r))}. Te avisamos cuando lo vean.</p>`;
-  else pie = `<button class="boton boton-primario" data-acc="retiro-visto" data-id="${r.id}">${ICONO.check} Estoy enterado</button>`;
+  if (r.visto) pie = `<div class="respuesta-hecha">${ICONO.check}<span>${com && r.visto.aprobada ? 'Aprobada por ' + esc(!mio && r.visto.quien === U.nombre ? 'vos' : r.visto.quien) : !mio && r.visto.quien === U.nombre ? 'Lo viste' : 'Lo vio ' + esc(r.visto.quien)} · ${esc(fHora(r.visto.el))}</span></div>`;
+  else if (mio) pie = `${plazo}<p class="cab-sub" style="margin:0;text-align:center;font-size:13px">Le llegó a ${esc(quienesPre(r))}. Te avisamos cuando lo vean.</p>`;
+  else pie = `${plazo}<button class="boton boton-primario" data-acc="retiro-visto" data-id="${r.id}">${ICONO.check} ${com && enPlazo(r) ? 'Aprobar' : 'Estoy enterado'}</button>`;
   abrirHoja(`<div class="det" data-hoja-retiro="${r.id}">
-    <div class="det-tag">${fichaTipo('aviso', 44)}<span class="rk-etiqueta">AVISO · ${aus ? 'AUSENCIA' : 'RETIRO'}</span>${r.visto ? chipEstado('Listo', 'bien') : mio ? chipEstado('Esperando') : chipEstado('Te toca', 'pend')}</div>
+    <div class="det-tag">${fichaTipo('aviso', 44)}<span class="rk-etiqueta">AVISO · ${com ? 'COMPRA' : aus ? 'AUSENCIA' : 'RETIRO'}</span>${r.visto ? chipEstado(com && r.visto.aprobada ? 'Aprobada' : 'Listo', 'bien') : mio ? chipEstado('Esperando') : chipEstado('Te toca', 'pend')}</div>
     <h2>${esc(tituloPre(r))}</h2>
     ${mas ? `<p class="det-texto" style="white-space:pre-line">${esc(mas)}</p>` : ''}
     ${htmlAdjuntos(r.adjuntos)}
     <div class="det-filas">
-      <div class="det-dato"><i>${ICONO.calendario}</i>${esc(diaTxt(r.dia))} · ${esc(fDiaLargo(r.dia))}</div>
-      ${r.hora ? `<div class="det-dato"><i>${ICONO.reloj}</i>${esc(r.hora)}</div>` : ''}
+      <div class="det-dato"><i>${ICONO.calendario}</i>${com ? `Para el ${esc(fDiaLargo(r.dia))}` : aus && r.hasta && r.hasta !== r.dia ? `Del ${esc(fDiaLargo(r.dia))} al ${esc(fDiaLargo(r.hasta))}` : `${esc(diaTxt(r.dia))} · ${esc(fDiaLargo(r.dia))}`}</div>
+      ${r.hora && !aus ? `<div class="det-dato"><i>${ICONO.reloj}</i>${esc(r.hora)}</div>` : ''}
       ${alumnos.map(x => `<div class="det-dato"><i>${ICONO.aula}</i>${esc(x.nombre)} · ${esc(grupoPorId(x.grupo).nombre)} · ${esc(grupoPorId(x.grupo).docente)}</div>`).join('')}
-      <div class="det-dato"><i>${ICONO.perfil}</i>Avisó ${mio ? (f ? 'tu familia' : 'vos') : esc(f ? f.nombre : autorU ? autorU.nombre + ' · ' + autorU.cargo : '')}</div>
+      <div class="det-dato"><i>${ICONO.perfil}</i>${com ? 'Pidió' : 'Avisó'} ${mio ? (f ? 'tu familia' : 'vos') : esc(f ? f.nombre : autorU ? autorU.nombre + ' · ' + autorU.cargo : '')}</div>
     </div>
     ${pie}
-    <p class="det-firma">Avisado el ${esc(fHora(r.creada))}. Si cambia algo, avisá de nuevo.</p>
+    <p class="det-firma">${com ? "Pedido" : "Avisado"} el ${esc(fHora(r.creada))}. Si cambia algo, avisá de nuevo.</p>
   </div>`, { alCerrar: () => refrescar() });
 }
 
-// ---------- Boletines: Dirección los pide como Tarea; cada docente carga solo su área; Dirección sigue y entrega ----------
-// Las áreas de cada curso y quién las carga están en AREAS_GRUPO. El veredicto es una escala fija y un texto.
+// ---------- Boletín: una Tarea de equipo con plantilla ----------
+// Cada docente recibe su parte (un curso y un área) en la Bandeja, la carga alumno por alumno y la entrega.
+// La revisa la maestra del grupo y después quien lo pidió, como cualquier otra tarea. Con todo Listo: PDF y Aviso a las familias.
 const ORD = ['1er', '2do', '3er', '4to'];
 const tituloBoletinNuevo = () => `Boletín ${ORD[Math.min(S.boletines().length, 3)]} período`;
 const parteTxt = (g, area) => `${AREAS[area]} · ${grupoPorId(g).nombre}`;
-const parteId = (b, g, area) => `${b.id}|${g}|${area}`;
 const deParte = id => { const [bid, g, area] = id.split('|'); return { b: S.boletin(bid), g, area }; };
-const venceBol = b => `Para ${b.limite === hoyIso() ? 'hoy' : b.limite === isoDiaRel(1) ? 'mañana' : 'el ' + fDiaCorto(b.limite)}`;
-const partesTotales = b => b.grupos.flatMap(g => Object.keys(AREAS_GRUPO[g] || {}).map(area => ({ g, area })));
+const venceBol = b => venceTxt(b);
 const docentesBol = gs => [...new Set(gs.flatMap(g => Object.values(AREAS_GRUPO[g] || {})))];
 const tonoEscala = e => (e === ESCALA[0] ? 'bien' : e === ESCALA[1] ? 'info' : 'pend');
+const docGrupo = g => grupoPorId(g).docente;
+const nFamilias = g => new Set(S.alumnos(g).map(a => a.familia)).size;
 
-// Bandeja: al docente le llega una fila por cada parte suya; a quien lo pidió, el avance
-function itemsBoletin() {
-  const items = [];
-  for (const b of S.boletines()) {
-    for (const { g, area } of S.partesDe(b, U.nombre)) {
-      const tot = S.alumnos(g).length, falta = S.faltanNotas(b, g, area).length, hecha = S.areaHecha(b, g, area);
-      const sub = `De Dirección · ${venceBol(b)}`;
-      const t = hecha ? b.hechos[`${g}|${area}`] : b.recordados[`${g}|${area}`] || b.creada;
-      items.push({ t, punto: !hecha, urg: !hecha && b.prioridad === 'urgente', lejos: false, tipo: 'tramite', txt: `${b.titulo} ${parteTxt(g, area)}`,
-        html: filaBandeja('boletin-parte', parteId(b, g, area), fichaTipo('tramite'), `${b.titulo} · ${parteTxt(g, area)}`, sub, hecha ? 'Hecha' : `${tot - falta} de ${tot}`, !hecha, hecha) });
-    }
-    // La docente del grupo: cuando están todas las partes, ve el boletín completo y lo aprueba
-    for (const g of b.grupos.filter(esDocGrupo)) {
-      const areas = Object.keys(AREAS_GRUPO[g] || {}), listas = areas.filter(area => S.areaHecha(b, g, area)).length;
-      const listo = listas === areas.length, ok = S.okGrupo(b, g), ent = b.entregados[g];
-      const t = ok ? ok.el : b.recordados[`${g}|grupo`] || (listo ? areas.map(area => b.hechos[`${g}|${area}`]).sort().pop() : b.creada);
-      items.push({ t, punto: listo && !ok, urg: false, lejos: false, tipo: 'tramite', txt: `${b.titulo} ${grupoPorId(g).nombre} aprobar`,
-        html: filaBandeja('boletin-grupo', `${b.id}|${g}`, fichaTipo('tramite'), `${b.titulo} · ${grupoPorId(g).nombre} completo`, listo ? 'Revisalo y aprobalo' : `${listas} de ${areas.length} partes`, ent ? 'Enviado' : ok ? 'Aprobado' : listo ? 'Te toca' : 'Esperando', listo && !ok, !!ok) });
-    }
-    if (b.autorId === U.id) {
-      const ps = partesTotales(b), listas = ps.filter(p => S.areaHecha(b, p.g, p.area)).length;
-      const todo = b.grupos.every(g => b.entregados[g]);
-      items.push({ t: b.creada, punto: false, urg: false, lejos: false, tipo: 'tramite', txt: b.titulo,
-        html: filaBandeja('boletin-seguir', b.id, fichaTipo('tramite'), b.titulo, `${listas} de ${ps.length} partes · ${venceBol(b)}`, todo ? 'Entregado' : listas === ps.length ? 'Listo' : 'Esperando', false, todo) });
-    }
-  }
-  return items;
-}
-
-// El docente carga su parte: un alumno a la vez, casi a pantalla completa. Escala de un toque, texto que se guarda solo,
-// Siguiente o deslizar. Cuando no falta nadie, un festejo y el botón para marcarla lista.
+// La parte de un docente: un alumno a la vez, casi a pantalla completa. Escala de un toque, texto que se guarda solo,
+// Siguiente o deslizar. Cuando no falta nadie, un festejo y Entregar. Quien revisa la ve igual, sin poder escribir.
 const cargaBol = {};
 const faltaAntes = {};
 function abrirParte(pid, i = null) {
   const { b, g, area } = deParte(pid);
   if (!b) return;
-  const al = S.alumnos(g), faltan = S.faltanNotas(b, g, area), hecha = S.areaHecha(b, g, area);
+  const p = S.parteDe(b, `${g}|${area}`);
+  if (!p) return;
+  const e = S.etapa(b, p), mia = S.esMiParte(p, U), turno = S.revisaAhora(b, p) === U.nombre, ptid = idParte(b, p);
+  const al = S.alumnos(g), faltan = S.faltanNotas(b, g, area), soloVer = !mia || e.etapa !== 'hacer';
   const falta = new Set(faltan.map(x => x.k)); // se compara por alumno (k): cada llamada arma objetos nuevos
-  if (i == null) i = cargaBol[pid] != null ? cargaBol[pid] : hecha ? 0 : Math.max(0, al.findIndex(a => falta.has(a.k)));
+  if (i == null) i = cargaBol[pid] != null ? cargaBol[pid] : soloVer ? 0 : Math.max(0, al.findIndex(a => falta.has(a.k)));
   i = Math.max(0, Math.min(al.length - 1, i));
   cargaBol[pid] = i;
   // Festejo: justo cuando se completa el último
-  const festejo = faltaAntes[pid] > 0 && !faltan.length && !hecha;
+  const festejo = faltaAntes[pid] > 0 && !faltan.length && !soloVer;
   faltaAntes[pid] = faltan.length;
   if (festejo) { sonar('ascenso'); vibrar('exito'); }
   const a = al[i], n = S.nota(b, g, area, a.k);
   const lista = vista.bolLista === pid, listos = al.length - faltan.length;
   const primeroFalta = al.findIndex(x => falta.has(x.k));
   const sig = i < al.length - 1 ? `<button class="boton boton-primario" data-acc="bol-ir" data-id="${pid}" data-i="${i + 1}">Siguiente ${ICONO.chevron}</button>`
-    : faltan.length ? `<button class="boton boton-primario" data-acc="bol-ir" data-id="${pid}" data-i="${primeroFalta}">Al que falta</button>`
+    : faltan.length && !soloVer ? `<button class="boton boton-primario" data-acc="bol-ir" data-id="${pid}" data-i="${primeroFalta}">Al que falta</button>`
       : `<button class="boton boton-secundario" disabled>Siguiente ${ICONO.chevron}</button>`;
   const cuerpo = lista
     ? `<div class="lista" style="gap:6px">${al.map((x, j) => { const ok = !falta.has(x.k), nx = S.nota(b, g, area, x.k); return `<button class="rk-fila" data-acc="bol-ir" data-id="${pid}" data-i="${j}"><span class="rk-txt"><b>${esc(x.nombre)}</b><small>${ok ? esc(nx.e) : nx.e ? 'Falta el texto' : 'Falta'}</small></span>${ok ? chipEstado('Listo', 'bien') : chipEstado('Falta', 'pend')}</button>`; }).join('')}</div>`
     : `<div class="bol-carga" data-swipe="${pid}">
       <div class="bol-alumno"><b>${esc(a.nombre)}</b><small>${i + 1} de ${al.length}</small></div>
-      <div class="opciones bol-escala">${ESCALA.map(e => `<button class="opcion ${n.e === e ? 'sel' : ''}" data-acc="bol-escala" data-id="${pid}" data-v="${esc(e)}" ${hecha ? 'disabled' : ''}>${esc(e)}</button>`).join('')}</div>
-      <label class="campo"><textarea data-bol="${pid}" data-k="${esc(a.k)}" maxlength="300" rows="4" placeholder="Cómo le fue en ${esc(AREAS[area])}" aria-label="Veredicto de ${esc(a.nombre)}" ${hecha ? 'readonly' : ''}>${esc(n.t || '')}</textarea></label>
+      <div class="opciones bol-escala">${ESCALA.map(x => `<button class="opcion ${n.e === x ? 'sel' : ''}" data-acc="bol-escala" data-id="${pid}" data-v="${esc(x)}" ${soloVer ? 'disabled' : ''}>${esc(x)}</button>`).join('')}</div>
+      <label class="campo"><textarea data-bol="${pid}" data-k="${esc(a.k)}" maxlength="300" rows="4" placeholder="Cómo le fue en ${esc(AREAS[area])}" aria-label="Veredicto de ${esc(a.nombre)}" ${soloVer ? 'readonly' : ''}>${esc(n.t || '')}</textarea></label>
       <div class="bol-pasos"><button class="boton boton-secundario" data-acc="bol-ir" data-id="${pid}" data-i="${i - 1}" ${i ? '' : 'disabled'} aria-label="Anterior">${ICONO.atras}</button>${sig}</div>
     </div>`;
-  const deG = esDocGrupo(g);
-  const pie = hecha
-    ? `<div class="respuesta-hecha">${ICONO.check}<span>Entregaste tu parte · ${esc(fHora(b.hechos[`${g}|${area}`]))}</span>${b.entregados[g] ? '' : `<button data-acc="bol-reabrir" data-id="${pid}">Corregir</button>`}</div>
-      ${deG && S.grupoCompleto(b, g) && !S.okGrupo(b, g) ? `<button class="boton boton-primario" data-acc="bol-rev" data-id="${b.id}" data-g="${g}" data-i="0">${ICONO.ojo} Revisar y aprobar ${esc(grupoPorId(g).nombre)}</button>` : ''}`
-    : !faltan.length ? `<div class="respuesta-hecha ${festejo ? 'bol-festejo' : ''}">${ICONO.check}<span>¡Están los ${al.length}!</span></div>
-      <button class="boton boton-primario" data-acc="bol-hecho" data-id="${pid}">${ICONO.check} Marcar listo</button>` : '';
+  const devuelta = mia && e.etapa === 'hacer' && e.devuelta ? `<div class="rk-fila" style="cursor:default;align-items:flex-start">${avIni(e.devuelta.quien, 40, 'redondo')}<span class="rk-txt"><b>${esc(nomCorto(e.devuelta.quien))} pidió una corrección</b><small style="white-space:normal">${esc(e.devuelta.texto)}</small></span></div>` : '';
+  let pie;
+  if (mia && e.etapa === 'hacer') {
+    pie = !faltan.length ? `<div class="respuesta-hecha ${festejo ? 'bol-festejo' : ''}">${ICONO.check}<span>¡Están los ${al.length}!</span></div>
+      <button class="boton boton-primario" data-acc="bol-hecho" data-id="${pid}">${ICONO.check} Hecho</button>` : '';
+  } else if (mia && e.etapa === 'revisar') {
+    pie = `<div class="respuesta-hecha">${ICONO.check}<span>Enviada · la revisa ${esc(nomCorto(S.revisaAhora(b, p)))}</span>${(e.ok || []).length ? '' : `<button data-acc="parte-deshacer" data-id="${ptid}">Corregir</button>`}</div>`;
+  } else if (mia) {
+    pie = `<div class="respuesta-hecha">${ICONO.check}<span>Lista · ${esc(fHora(e.el))}</span></div>`;
+  } else if (turno) {
+    pie = pendDevolver.id === ptid
+      ? `<label class="campo"><textarea data-devolver maxlength="300" rows="3" placeholder="Qué hay que cambiar" aria-label="Comentario">${esc(pendDevolver.txt || '')}</textarea></label>
+        <div class="dos-botones"><button class="boton boton-secundario" data-acc="parte-devolver" data-id="${ptid}">Cancelar</button><button class="boton boton-primario" data-acc="parte-devolver-ok" data-id="${ptid}">${ICONO.enviar} Enviar corrección</button></div>`
+      : `<div class="dos-botones"><button class="boton boton-secundario" data-acc="parte-devolver" data-id="${ptid}">Pedir corrección</button><button class="boton boton-primario" data-acc="parte-aprobar" data-id="${ptid}">${ICONO.check} Aprobar</button></div>`;
+  } else {
+    pie = e.etapa === 'listo' ? `<div class="respuesta-hecha">${ICONO.check}<span>Lista · ${esc(fHora(e.el))}</span></div>`
+      : `<p class="cab-sub" style="margin:0;text-align:center;font-size:13px">${e.etapa === 'revisar' ? `La está revisando ${esc(S.revisaAhora(b, p))}` : `La está cargando ${esc(p.quien)}`}</p>`;
+  }
   const html = `<div class="det" data-hoja-bol="${pid}">
-    <div class="det-tag">${fichaTipo('tramite', 44)}<span class="rk-etiqueta">TAREA · ${esc(nombreBol(b).toUpperCase())}</span>${hecha ? chipEstado('Listo', 'bien') : chipEstado('Te toca', 'pend')}</div>
+    <div class="det-tag">${fichaTipo('tramite', 44)}<span class="rk-etiqueta">TAREA · ${esc(b.titulo.toUpperCase())}</span>${chipParte(b, p)}</div>
     <h2>${esc(parteTxt(g, area))}</h2>
+    ${mia ? '' : `<p class="det-texto" style="margin:0">${esc(p.quien)}</p>`}
+    ${pasosParte(b, p)}
     <div class="of-meta" style="cursor:default"><div class="of-fila-et"><span class="rk-etiqueta">CARGADOS</span><b>${listos} de ${al.length}</b></div>
       <span class="of-barra-meta"><i style="width:${pct(listos / (al.length || 1))}"></i></span><small>${esc(venceBol(b))}</small></div>
+    ${devuelta}
     ${cuerpo}
     ${pie}
-    <div class="centro-chico"><button class="ver-todos" data-acc="bol-lista" data-id="${pid}">${lista ? 'Volver al alumno' : 'Ver la lista'}</button></div>
+    <div class="centro-chico" style="gap:20px;flex-wrap:wrap"><button class="ver-todos" data-acc="bol-lista" data-id="${pid}">${lista ? 'Volver al alumno' : 'Ver la lista'}</button>${mia ? `<button class="ver-todos" data-acc="bol-tarea" data-id="${ptid}">Volver a la tarea</button>` : `<button class="ver-todos" data-acc="bol-curso" data-id="${b.id}" data-g="${g}">Ver ${esc(grupoPorId(g).nombre)}</button>`}</div>
   </div>`;
   const abierta = capaActual && capaActual.querySelector(`[data-hoja-bol="${pid}"]`);
   if (abierta) capaActual.querySelector('.modal').innerHTML = '<div class="hoja-asa"></div>' + html;
-  else abrirHoja(html, { alCerrar: () => { vista.bolLista = null; refrescar(); } }).classList.add('alta');
+  else abrirHoja(html, { alCerrar: () => { vista.bolLista = null; pendDevolver.id = null; refrescar(); } }).classList.add('alta');
 }
 // Guarda el texto que está escrito antes de cambiar de alumno
 function guardarTextoBol(pid) {
@@ -1679,11 +1867,11 @@ document.addEventListener('touchend', ev => {
 let bolTimer = null;
 document.addEventListener('input', ev => {
   const pid = ev.target.dataset && ev.target.dataset.bol;
-  if (!pid) return;
+  if (!pid || ev.target.readOnly) return;
   const { b, g, area } = deParte(pid);
   const k = ev.target.dataset.k;
   if (!b) return;
-  b.notas[`${g}|${area}|${k}`] = { ...S.nota(b, g, area, k), t: ev.target.value };
+  S.notaEnCurso(b.id, g, area, k, 't', ev.target.value);
   clearTimeout(bolTimer);
   bolTimer = setTimeout(() => { S.ponerNota(b.id, g, area, k, 't', ev.target.value); pieParte(pid); }, 350);
 });
@@ -1698,6 +1886,52 @@ function pieParte(pid) {
   const nt = capaActual.querySelector('textarea[data-bol]');
   if (nt && pos) { nt.focus(); nt.setSelectionRange(pos[0], pos[1]); }
   capaActual.querySelector('.modal').scrollTop = y;
+}
+
+// Un curso del boletín: sus partes, quién revisa ahora y, con todo Listo, el envío a las familias
+function abrirCursoBol(tid, g) {
+  const b = S.boletin(tid);
+  if (!b || !b.grupos.includes(g)) return;
+  const ps = S.partesTarea(b).filter(p => p.g === g), al = S.alumnos(g), autor = b.autor === U.id;
+  const listas = ps.filter(p => S.etapa(b, p).etapa === 'listo').length, completo = listas === ps.length, ent = (b.entregados || {})[g];
+  const rev = ps.filter(p => S.revisaAhora(b, p) === U.nombre), hacer = ps.filter(p => S.etapa(b, p).etapa === 'hacer');
+  const nFam = nFamilias(g);
+  const fila = p => { const e = S.etapa(b, p), yo = p.quien === U.nombre, n = al.length - S.faltanNotas(b, g, p.area).length;
+    const sub = e.etapa === 'hacer' ? (e.devuelta ? `Corregir · lo pidió ${nomCorto(e.devuelta.quien)}` : `${n} de ${al.length} alumnos`) : e.etapa === 'revisar' ? `Revisa ${nomCorto(S.revisaAhora(b, p))}` : `Lista ${hace(e.el)}`;
+    return `<button class="rk-fila" data-acc="parte" data-id="${idParte(b, p)}">${avIni(p.quien, 40, 'redondo')}<span class="rk-txt"><b>${esc(AREAS[p.area])}</b><small>${esc((yo ? 'Vos' : p.quien) + ' · ' + sub)}</small></span>${chipParte(b, p)}</button>`; };
+  let paso = '';
+  if (ent) paso = `<div class="respuesta-hecha">${ICONO.check}<span>Enviado a ${nFam} familias · ${esc(fHora(ent.el))}</span></div>${botonPdf(b, g)}`;
+  else if (completo && autor) paso = `<div class="respuesta-hecha ${vista.festejoT === tid + g ? 'bol-festejo' : ''}">${ICONO.check}<span>¡Está todo listo!</span></div>
+    <button class="boton boton-primario" data-acc="bol-entregar" data-id="${tid}" data-g="${g}">${ICONO.enviar} Enviar a ${nFam} familias</button>${botonPdf(b, g)}`;
+  else if (completo) paso = `<div class="respuesta-hecha">${ICONO.check}<span>Todo listo · lo envía ${esc(nomCorto(nombreU(b.autor)))}</span></div>`;
+  else if (rev.length > 1) paso = `<button class="boton boton-primario" data-acc="bol-aprobar-curso" data-id="${tid}" data-g="${g}">${ICONO.check} Aprobar las ${rev.length} partes</button>
+    <button class="boton boton-secundario" data-acc="parte" data-id="${idParte(b, rev[0])}">${ICONO.ojo} Revisar una por una</button>`;
+  else if (rev.length) paso = `<button class="boton boton-primario" data-acc="parte" data-id="${idParte(b, rev[0])}">${ICONO.ojo} Revisar ${esc(AREAS[rev[0].area])}</button>`;
+  if (!ent && autor && hacer.length) paso += `<button class="boton boton-secundario" data-acc="bol-recordar" data-id="${tid}" data-g="${g}">${ICONO.campana} Recordar a ${esc(hacer.length === 1 ? nomCorto(hacer[0].quien) : hacer.length + ' docentes')}</button>`;
+  const chip = ent ? chipEstado('Enviado', 'bien') : completo ? (autor ? chipEstado('Enviar', 'pend') : chipEstado('Listo', 'bien')) : rev.length ? chipEstado(`Revisar ${rev.length}`, 'pend') : chipEstado(`${listas} de ${ps.length}`);
+  const html = `<div class="det" data-hoja-curso="${tid}|${g}">
+    <div class="det-tag">${fichaTipo('tramite', 44)}<span class="rk-etiqueta">TAREA · ${esc(b.titulo.toUpperCase())}</span>${chip}</div>
+    <h2>${esc(grupoPorId(g).nombre)}</h2>
+    <p class="det-texto" style="margin:0">${al.length} alumnos · ${esc(docGrupo(g))}</p>
+    <div class="of-meta" style="cursor:default"><div class="of-fila-et"><span class="rk-etiqueta">LISTO</span><b>${listas} de ${ps.length}</b></div><span class="of-barra-meta"><i style="width:${pct(listas / (ps.length || 1))}"></i></span><small>${esc(venceBol(b))}</small></div>
+    ${paso}
+    <p class="seccion">Partes</p>
+    <div class="lista" style="gap:6px">${ps.map(fila).join('')}</div>
+    <div class="centro-chico" style="gap:20px;flex-wrap:wrap"><button class="ver-todos" data-acc="bol-rev" data-id="${tid}" data-g="${g}" data-i="0">Ver los boletines</button><button class="ver-todos" data-acc="tarea" data-id="${tid}">Ver toda la tarea</button></div>
+  </div>`;
+  const abierta = capaActual && capaActual.querySelector(`[data-hoja-curso="${tid}|${g}"]`);
+  if (abierta) capaActual.querySelector('.modal').innerHTML = '<div class="hoja-asa"></div>' + html;
+  else abrirHoja(html, { alCerrar: () => { vista.festejoT = null; refrescar(); } });
+}
+function aprobarCursoBol(tid, g) {
+  const b = S.boletin(tid);
+  if (!b) return;
+  const rev = S.partesTarea(b).filter(p => p.g === g && S.revisaAhora(b, p) === U.nombre);
+  rev.forEach(p => S.aprobarParte(tid, p.id, U.nombre));
+  insignias(); sonar('ascenso'); vibrar('exito');
+  toast(rev.length === 1 ? 'Aprobaste la parte' : `Aprobaste las ${rev.length} partes de ${grupoPorId(g).nombre}`);
+  if (S.grupoCompleto(b, g)) vista.festejoT = tid + g;
+  abrirCursoBol(tid, g);
 }
 
 // El diseño pre armado: lo que ve la familia. Encabezado, alumno y una fila por área.
@@ -1718,34 +1952,27 @@ function abrirBoletinAlumno(bid, g, k, avisoId = null) {
   if (!b) return;
   const al = S.alumnos(g).find(x => x.k === k);
   if (!al) return;
-  abrirHoja(`<div class="det">${htmlBoletin(b, g, al)}${b.entregados[g] ? `<button class="boton boton-secundario" data-acc="bol-pdf" data-id="${bid}" data-g="${g}" data-k="${esc(k)}">${ICONO.documento} Descargar PDF</button>` : ''}${avisoId ? `<button class="boton boton-fantasma" data-acc="aviso" data-id="${avisoId}">Volver al aviso</button>` : ''}</div>`);
+  abrirHoja(`<div class="det">${htmlBoletin(b, g, al)}${(b.entregados || {})[g] ? `<button class="boton boton-secundario" data-acc="bol-pdf" data-id="${bid}" data-g="${g}" data-k="${esc(k)}">${ICONO.documento} Descargar PDF</button>` : ''}${avisoId ? `<button class="boton boton-fantasma" data-acc="aviso" data-id="${avisoId}">Volver al aviso</button>` : ''}</div>`);
 }
 
-// PDF: junta las partes de todos los docentes en el diseño pre armado. Un curso entero solo cuando están todas.
+// PDF: junta las partes de todos los docentes en el diseño pre armado. Un curso entero solo cuando están todas listas.
 const listaY = l => (l.length > 1 ? l.slice(0, -1).join(', ') + ' y ' + l[l.length - 1] : l[0] || '');
-const faltanTxt = (b, g) => listaY(Object.keys(AREAS_GRUPO[g] || {}).filter(area => !S.areaHecha(b, g, area)).map(area => `${AREAS[area]} de ${AREAS_GRUPO[g][area]}`));
+const faltanTxt = (b, g) => listaY(Object.keys(AREAS_GRUPO[g] || {}).filter(area => !S.areaLista(b, g, area)).map(area => `${AREAS[area]} de ${AREAS_GRUPO[g][area]}`));
 const hojaPdf = (b, g, al) => ({ institucion: INSTITUCION.nombre, titulo: `${b.titulo} ${anioBol(b)}`, alumno: al.nombre, curso: grupoPorId(g).nombre,
   areas: Object.entries(AREAS_GRUPO[g] || {}).map(([area, doc]) => { const n = S.nota(b, g, area, al.k); return { area: AREAS[area], docente: doc, escala: n.e || '', tono: n.e ? tonoEscala(n.e) : 'pend', texto: n.t || 'Sin cargar' }; }) });
 function exportarBoletin(bid, g, k = null) {
   const b = S.boletin(bid);
   if (!b) return;
   if (!S.grupoCompleto(b, g)) { toast(`Todavía falta ${faltanTxt(b, g)}`, 3600); return; }
-  if (!b.entregados[g]) { toast('El PDF sale cuando Dirección aprueba el curso'); return; }
   const als = S.alumnos(g).filter(x => !k || x.k === k);
   if (!als.length) return;
   const nombre = k ? `${b.titulo} · ${als[0].nombre}.pdf` : `${b.titulo} · ${grupoPorId(g).nombre}.pdf`;
   abrirAdjunto(regAdj({ tipo: 'pdf', nombre, url: pdfBoletines(als.map(al => hojaPdf(b, g, al))) }));
   if (!k) toast(`PDF con ${als.length} boletines de ${grupoPorId(g).nombre}`);
 }
-// Por curso: faltan partes → apagado y de quién; completo → Revisar y aprobar; aprobado → PDF
-const lineaFalta = (b, g) => `<p class="cab-sub" style="margin:0;text-align:center;font-size:13px">Falta ${esc(faltanTxt(b, g))}</p>`;
-// Paso 2: la docente del grupo. Si ya está completo y no lo aprobó, falta ella.
-const docGrupo = g => grupoPorId(g).docente;
-const esDocGrupo = g => U.rol === 'docente' && docGrupo(g) === U.nombre;
-const lineaOkGrupo = g => `<p class="cab-sub" style="margin:0;text-align:center;font-size:13px">Falta que ${esc(docGrupo(g))} lo apruebe</p>`;
 const botonPdf = (b, g) => `<button class="boton boton-secundario" data-acc="bol-pdf" data-id="${b.id}" data-g="${g}">${ICONO.documento} Exportar PDF</button>`;
 
-// Dirección revisa un curso completo (un alumno por vez) y lo manda a las familias como Aviso
+// Los boletines de un curso, un alumno por vez, como los va a ver la familia
 const revBol = {};
 function abrirRevision(bid, g, i = 0) {
   const b = S.boletin(bid);
@@ -1753,37 +1980,31 @@ function abrirRevision(bid, g, i = 0) {
   const al = S.alumnos(g);
   i = Math.max(0, Math.min(al.length - 1, i));
   revBol[bid + g] = i;
-  const listo = S.grupoCompleto(b, g), ent = b.entregados[g], dir = areaU() === 'direccion', ok = S.okGrupo(b, g), deG = esDocGrupo(g);
-  const nFam = new Set(al.map(a => a.familia)).size;
   const html = `<div class="det" data-hoja-rev="${bid}|${g}">
-    <div class="det-tag">${fichaTipo('tramite', 44)}<span class="rk-etiqueta">${dir || deG ? 'TAREA · REVISAR' : 'BOLETINES'} · ${esc(grupoPorId(g).nombre.toUpperCase())}</span>${ent ? chipEstado('Enviado', 'bien') : (dir && listo && ok) || (deG && listo && !ok) ? chipEstado('Te toca', 'pend') : ok ? chipEstado('Aprobado', 'bien') : chipEstado('Esperando')}</div>
+    <div class="det-tag">${fichaTipo('tramite', 44)}<span class="rk-etiqueta">BOLETINES · ${esc(grupoPorId(g).nombre.toUpperCase())}</span>${(b.entregados || {})[g] ? chipEstado('Enviado', 'bien') : ''}</div>
     ${htmlBoletin(b, g, al[i])}
     <div class="dos-botones"><button class="boton boton-secundario" data-acc="bol-rev" data-id="${bid}" data-g="${g}" data-i="${i - 1}" ${i ? '' : 'disabled'}>${ICONO.atras} Anterior</button><button class="boton boton-secundario" data-acc="bol-rev" data-id="${bid}" data-g="${g}" data-i="${i + 1}" ${i < al.length - 1 ? '' : 'disabled'}>Siguiente ${ICONO.sig}</button></div>
     <p class="cab-sub" style="margin:0;text-align:center;font-size:13px">${i + 1} de ${al.length}</p>
-    ${dir ? (ent ? `<div class="respuesta-hecha">${ICONO.check}<span>Aprobado y enviado a ${nFam} familias · ${esc(fHora(ent.el))}</span></div>${botonPdf(b, g)}`
-      : listo && ok ? `<button class="boton boton-primario" data-acc="bol-entregar" data-id="${bid}" data-g="${g}">${ICONO.check} Aprobar y enviar a ${nFam} familias</button>`
-        : `<button class="boton boton-apagado" disabled>Aprobar</button>${listo ? lineaOkGrupo(g) : lineaFalta(b, g)}`)
-    : deG ? (ent ? `<div class="respuesta-hecha">${ICONO.check}<span>Dirección lo envió a las familias</span></div>`
-      : ok ? `<div class="respuesta-hecha">${ICONO.check}<span>Lo aprobaste · ${esc(fHora(ok.el))}. Ahora lo revisa Dirección</span></div>`
-        : listo ? `<button class="boton boton-primario" data-acc="bol-ok-grupo" data-id="${bid}" data-g="${g}">${ICONO.check} Aprobar y pasar a Dirección</button>`
-          : `<button class="boton boton-apagado" disabled>Aprobar</button>${lineaFalta(b, g)}`) : ''}
+    ${S.grupoCompleto(b, g) ? botonPdf(b, g) : ''}
+    <div class="centro-chico"><button class="ver-todos" data-acc="bol-curso" data-id="${bid}" data-g="${g}">Volver a ${esc(grupoPorId(g).nombre)}</button></div>
   </div>`;
   const abierta = capaActual && capaActual.querySelector('[data-hoja-rev]');
   if (abierta) capaActual.querySelector('.modal').innerHTML = '<div class="hoja-asa"></div>' + html;
   else abrirHoja(html, { alCerrar: () => refrescar() });
 }
+// Con todo Listo, quien lo pidió lo manda: un Aviso al curso con el PDF de cada hijo
 function entregarBoletin(bid, g) {
   const b = S.boletin(bid);
-  if (!b || !S.grupoCompleto(b, g) || !S.okGrupo(b, g) || b.entregados[g] || areaU() !== 'direccion') return;
+  if (!b || !S.grupoCompleto(b, g) || (b.entregados || {})[g] || b.autor !== U.id) return;
   const id = S.publicar({ titulo: `${b.titulo} ${anioBol(b)} · ${grupoPorId(g).nombre}`, texto: 'Ya está el boletín del período. Lo podés descargar en PDF.', autor: U.rol, autorId: U.id, alcance: { tipo: 'grupo', id: g }, prioridad: 'info', accion: 'enterado', evento: null, boletin: { id: bid, g } });
   if (!id) return;
   S.marcarEntregado(bid, g, id);
   sonar('ascenso'); vibrar('exito');
-  const n = new Set(S.alumnos(g).map(a => a.familia)).size;
-  toast(`Aprobado. Le llegó a ${n} familias de ${grupoPorId(g).nombre}`);
-  abrirRevision(bid, g, revBol[bid + g] || 0);
+  toast(`Le llegó a ${nFamilias(g)} familias de ${grupoPorId(g).nombre}`);
+  vista.festejoT = null;
+  abrirCursoBol(bid, g);
 }
-// Las filas del aviso de entrega: la familia ve el de cada hijo de ese curso; el personal, la revisión
+// Las filas del aviso de entrega: la familia ve el de cada hijo de ese curso; el personal, el curso
 function filasBoletinAviso(a) {
   const b = S.boletin(a.boletin.id), g = a.boletin.g;
   if (!b) return '';
@@ -1792,133 +2013,63 @@ function filasBoletinAviso(a) {
   }
   return `<button class="rk-fila" data-acc="bol-rev" data-id="${b.id}" data-g="${g}" data-i="0">${fichaTipo('aviso', 40)}<span class="rk-txt"><b>Ver los boletines</b><small>${S.alumnos(g).length} alumnos</small></span><span class="rk-chev">${ICONO.chevron}</span></button>`;
 }
-
-// ---------- Boletines: una sola pantalla para todos, según quién mira ----------
-// Dirección ve todo el colegio por nivel; la docente de grupo entra directo a su grupo; el de materia ve sus cursos.
-const nombreBol = b => `${b.titulo.replace(/^Boletín /, '')} ${anioBol(b)}`;
-const estadoGrupo = (b, g) => (b.entregados[g] ? 'enviado' : !S.grupoCompleto(b, g) ? 'cargando' : S.okGrupo(b, g) ? 'revisar' : 'aprobar');
-const EST_BOL = { cargando: ['Cargando', ''], aprobar: ['Falta aprobar', 'info'], revisar: ['Para revisar', 'pend'], enviado: ['Enviado', 'bien'] };
-const chipBol = (b, g) => { const [t, tono] = EST_BOL[estadoGrupo(b, g)]; return chipEstado(t, tono); };
-const partesListas = (b, g) => Object.keys(AREAS_GRUPO[g] || {}).filter(area => S.areaHecha(b, g, area)).length;
 // El anillo: cuánto falta de un vistazo
 function anillo(hechas, total, t = 44) {
   const r = 18, c = +(2 * Math.PI * r).toFixed(2), p = total ? Math.min(1, hechas / total) : 0;
   return `<span class="anillo ${p >= 1 ? 'lleno' : ''}" style="--t:${t}px" aria-label="${hechas} de ${total}"><svg class="aro" viewBox="0 0 44 44"><circle cx="22" cy="22" r="${r}" class="aro-fondo"/><circle cx="22" cy="22" r="${r}" class="aro-valor" stroke-dasharray="${c}" stroke-dashoffset="${(c * (1 - p)).toFixed(2)}"/></svg>${p >= 1 ? ICONO.check : `<b>${hechas}/${total}</b>`}</span>`;
 }
 const esDir = () => areaU() === 'direccion';
-// Los cursos de un docente: donde es docente del grupo o donde da alguna materia
-const gruposDoc = b => b.grupos.filter(g => docGrupo(g) === U.nombre || Object.values(AREAS_GRUPO[g] || {}).includes(U.nombre));
-const visibleBol = b => esDir() || gruposDoc(b).length > 0;
-function bolActual() {
-  const bs = S.boletines().filter(visibleBol);
-  return { bs, b: bs.find(x => x.id === vista.bolSeg) || bs[bs.length - 1] };
+
+// Las tareas de equipo que sigue quien mira (las pidió o le toca revisar): con sus tres etapas
+const deEquipo = t => t.entrega === 'boletin' || (t.para || []).some(k => !k.startsWith('f:'));
+const tareasEquipo = () => S.estado().tareas.filter(t => deEquipo(t) && (t.autor === U.id || S.partesTarea(t).some(p => S.esMiParte(p, U) || S.revisores(t, p).includes(U.nombre))));
+function cuerpoTareasEquipo() {
+  const ts = tareasEquipo().slice().sort((x, y) => (ultimoMov(y) || '').localeCompare(ultimoMov(x) || ''));
+  if (!ts.length) return '<p class="dia-vacio">No hay tareas del equipo. Se piden desde + Nuevo, en Tarea.</p>';
+  return `<div class="lista" style="gap:8px">${ts.map(t => {
+    const ps = alcanceT(t), c = S.cuentas(t, ps), rev = paraRevisar(t).length, mias = misPartes(t).filter(p => S.etapa(t, p).etapa === 'hacer').length;
+    const chip = rev ? chipEstado(`Revisar ${rev}`, 'pend') : mias ? chipEstado('Te toca', 'pend') : c.listo === c.total ? chipEstado('Listo', 'bien') : chipEstado('En curso');
+    return `<button class="seg-fila" data-acc="tarea" data-id="${t.id}"><div class="seg-top">${anillo(c.listo, c.total, 40)}<div><b>${esc(t.titulo)}</b><span class="aviso-meta">${esc([t.autor === U.id ? 'La pediste vos' : 'De ' + nomCorto(nombreU(t.autor)), venceTxt(t)].filter(Boolean).join(' · '))}</span></div>${chip}</div>
+      <div class="stats" style="--n:3">${ETAPAS.map(([k, txt]) => `<div class="stat"><span>${txt}</span><b${k === 'revisar' && c[k] ? ' style="color:var(--P-txt)"' : k === 'listo' && c[k] ? ' style="color:var(--T-txt)"' : ''}>${c[k]}</b></div>`).join('')}</div></button>`;
+  }).join('')}</div>`;
 }
-// La docente con un solo grupo, que además es el suyo, entra directo
-const directoBol = b => U.rol === 'docente' && gruposDoc(b).length === 1 && esDocGrupo(gruposDoc(b)[0]) ? gruposDoc(b)[0] : null;
-const periodosBol = (bs, b) => `<div class="seg-scroll">${bs.map(x => `<button class="pildora ${x.id === b.id ? 'sel' : ''}" data-acc="bol-seg" data-id="${x.id}">${esc(nombreBol(x))}</button>`).join('')}</div>`;
-function pantallaBoletines() {
-  const { bs, b } = bolActual();
-  const barra = U.rol === 'docente' ? barraAula() : '';
-  if (!b) {
-    montar(`${barra}<header class="cab"><div><h1>Boletines</h1></div></header>
-      <div class="desplaza"><p class="dia-vacio">${esDir() ? 'Todavía no pediste boletines. Se piden desde + Nuevo, en Tarea.' : 'No hay boletines abiertos.'}</p></div>`);
-    return;
-  }
-  const directo = directoBol(b);
-  if (vista.bolG && b.grupos.includes(vista.bolG) && (esDir() || gruposDoc(b).includes(vista.bolG))) return pantallaGrupoBol(b, vista.bolG, false);
-  if (directo) return pantallaGrupoBol(b, directo, true);
-  let filtros = '', cuerpo;
-  if (esDir()) {
-    const f = vista.bolFiltro || 'todos';
-    const cuenta = k => b.grupos.filter(g => k === 'todos' || estadoGrupo(b, g) === k).length;
-    filtros = `<div class="filtros-fila">${[['todos', 'Todos'], ['revisar', 'Para revisar'], ['cargando', 'Cargando']].map(([k, t]) => `<button class="pildora ${f === k ? 'sel' : ''}" data-acc="bol-filtro" data-id="${k}">${t} ${cuenta(k)}</button>`).join('')}</div>`;
-    const gs = b.grupos.filter(g => f === 'todos' || estadoGrupo(b, g) === f);
-    cuerpo = NIVELES.map(n => { const del = gs.filter(g => grupoPorId(g).nivel === n.id); return del.length ? `<p class="seccion">${esc(n.nombre)}</p><div class="lista" style="gap:6px">${del.map(g => filaGrupoBol(b, g)).join('')}</div>` : ''; }).join('')
-      || '<p class="dia-vacio">No hay cursos en este paso.</p>';
-  } else {
-    // Su grupo (si es docente de grupo) y sus materias en los demás cursos
-    const mios = gruposDoc(b);
-    cuerpo = NIVELES.map(n => {
-      const del = mios.filter(g => grupoPorId(g).nivel === n.id);
-      const filas = del.flatMap(g => esDocGrupo(g) ? [filaGrupoBol(b, g)] : S.partesDe(b, U.nombre).filter(p => p.g === g).map(p => filaParteBol(b, p.g, p.area)));
-      return filas.length ? `<p class="seccion">${esc(n.nombre)}</p><div class="lista" style="gap:6px">${filas.join('')}</div>` : '';
-    }).join('');
-  }
-  montar(`
-    ${barra}
-    <header class="cab"><div><p class="etiqueta">${esDir() ? 'TODO EL COLEGIO' : 'HERRAMIENTAS'}</p><h1>Boletines</h1><p class="cab-sub">${esc(venceBol(b))}</p></div></header>
-    ${periodosBol(bs, b)}
-    ${filtros}
-    <div class="desplaza">${cuerpo}<div style="height:4px"></div></div>`);
-}
-function filaGrupoBol(b, g) {
-  const tot = Object.keys(AREAS_GRUPO[g] || {}).length;
-  return `<button class="rk-fila" data-acc="bol-g" data-g="${g}">${anillo(partesListas(b, g), tot)}<span class="rk-txt"><b>${esc(grupoPorId(g).nombre)}</b><small>${esc(docGrupo(g))}</small></span>${chipBol(b, g)}</button>`;
-}
-function filaParteBol(b, g, area) {
-  const tot = S.alumnos(g).length, listos = tot - S.faltanNotas(b, g, area).length, h = S.areaHecha(b, g, area);
-  return `<button class="rk-fila" data-acc="boletin-parte" data-id="${parteId(b, g, area)}">${anillo(listos, tot)}<span class="rk-txt"><b>${esc(parteTxt(g, area))}</b><small>${listos} de ${tot} alumnos</small></span>${h ? chipEstado('Listo', 'bien') : chipEstado('Te toca', 'pend')}</button>`;
-}
-// Adentro de un grupo: avance, el paso que sigue, las partes y la grilla alumno por área
-function pantallaGrupoBol(b, g, directo) {
-  const areas = Object.keys(AREAS_GRUPO[g] || {}), al = S.alumnos(g), est = estadoGrupo(b, g), deG = esDocGrupo(g), dir = esDir();
-  const falt = areas.filter(area => !S.areaHecha(b, g, area)), ok = S.okGrupo(b, g), ent = b.entregados[g];
-  const mia = areas.find(area => AREAS_GRUPO[g][area] === U.nombre && !S.areaHecha(b, g, area));
-  const nFam = new Set(al.map(a => a.familia)).size;
-  const recordar = falt.length ? `<button class="boton boton-secundario" data-acc="bol-recordar" data-id="${b.id}" data-g="${g}">${ICONO.campana} Recordar a ${esc(falt.length === 1 ? AREAS_GRUPO[g][falt[0]].split(' ')[0] : falt.length + ' docentes')}</button>` : '';
-  let paso;
-  if (ent) paso = `<div class="respuesta-hecha">${ICONO.check}<span>Enviado a ${nFam} familias · ${esc(fHora(ent.el))}</span></div>${dir ? botonPdf(b, g) : ''}`;
-  else if (dir) paso = est === 'revisar' ? `<button class="boton boton-primario" data-acc="bol-rev" data-id="${b.id}" data-g="${g}" data-i="0">${ICONO.ojo} Revisar y enviar</button>`
-    : est === 'aprobar' ? `<button class="boton boton-secundario" data-acc="bol-recordar-grupo" data-id="${b.id}" data-g="${g}">${ICONO.campana} Recordar a ${esc(docGrupo(g).split(' ')[0])}</button>` : recordar;
-  else if (mia) paso = `<button class="boton boton-primario" data-acc="boletin-parte" data-id="${parteId(b, g, mia)}">${ICONO.documento} Cargar mi parte</button>`;
-  else if (deG) paso = est === 'aprobar' ? `<button class="boton boton-primario" data-acc="bol-rev" data-id="${b.id}" data-g="${g}" data-i="0">${ICONO.ojo} Revisar y aprobar</button>`
-    : est === 'revisar' ? `<div class="respuesta-hecha">${ICONO.check}<span>Lo aprobaste. Ahora lo revisa Dirección</span></div>` : recordar;
-  else paso = '';
-  const filaArea = area => {
-    const doc = AREAS_GRUPO[g][area], h = S.areaHecha(b, g, area), n = al.length - S.faltanNotas(b, g, area).length, rec = b.recordados[`${g}|${area}`];
-    const yo = doc === U.nombre;
-    const chip = h ? chipEstado('Listo', 'bien') : yo ? chipEstado('Te toca', 'pend') : chipEstado(`${n} de ${al.length}`);
-    const cont = `${avIni(doc, 40, 'redondo')}<span class="rk-txt"><b>${esc(AREAS[area])}</b><small>${esc(yo ? 'Vos' : doc)}${!h && rec ? ' · recordado' : ''}</small></span>${chip}`;
-    return yo ? `<button class="rk-fila" data-acc="boletin-parte" data-id="${parteId(b, g, area)}">${cont}</button>` : `<div class="rk-fila" style="cursor:default">${cont}</div>`;
-  };
-  const celda = (a, area) => { const n = S.nota(b, g, area, a.k), lleno = n.e && (n.t || '').trim(); return `<span class="bol-celda ${lleno ? 'ok' : 'falta'}" aria-label="${lleno ? 'Cargado' : 'Falta'}">${lleno ? ICONO.check : ''}</span>`; };
-  montar(`
-    ${directo ? barraAula() : `<div class="dia-barra"><button class="boton-icono" data-acc="bol-g-volver" aria-label="Volver">${ICONO.atras}</button><span>BOLETINES</span></div>`}
-    <header class="cab"><div><p class="etiqueta">${esc(nombreBol(b).toUpperCase())}</p><h1>${esc(grupoPorId(g).nombre)}</h1><p class="cab-sub">${al.length} alumnos · ${esc(venceBol(b))}</p></div>${chipBol(b, g)}</header>
-    <div class="desplaza">
-      <div class="of-meta" style="cursor:default"><div class="of-fila-et"><span class="rk-etiqueta">PARTES</span><b>${areas.length - falt.length} de ${areas.length}</b></div><span class="of-barra-meta"><i style="width:${pct((areas.length - falt.length) / (areas.length || 1))}"></i></span></div>
-      ${paso}
-      <p class="seccion">Partes</p>
-      <div class="lista" style="gap:6px">${areas.map(filaArea).join('')}
-        <div class="rk-fila" style="cursor:default">${avIni(docGrupo(g), 40, 'redondo')}<span class="rk-txt"><b>Aprobación del grupo</b><small>${esc(deG ? 'Vos' : docGrupo(g))}${!ok && b.recordados[`${g}|grupo`] ? ' · recordado' : ''}</small></span>${ok ? chipEstado('Aprobó', 'bien') : chipEstado(est === 'aprobar' ? (deG ? 'Te toca' : 'Falta') : 'Después', est === 'aprobar' && deG ? 'pend' : '')}</div></div>
-      <p class="seccion">Alumnos</p>
-      <div class="bol-grilla-cab" style="--n:${areas.length}"><span></span>${areas.map(area => `<span class="rk-etiqueta">${esc(AREAS_CORTO[area] || AREAS[area])}</span>`).join('')}</div>
-      <div class="lista" style="gap:2px">${al.map((a, i) => `<button class="bol-grilla-fila" style="--n:${areas.length}" data-acc="bol-rev" data-id="${b.id}" data-g="${g}" data-i="${i}"><b>${esc(a.nombre)}</b>${areas.map(area => celda(a, area)).join('')}</button>`).join('')}</div>
-      <div style="height:4px"></div>
-    </div>`);
+function pantallaTareasEquipo() {
+  montar(`${barraAula()}<header class="cab"><div><p class="etiqueta">HERRAMIENTAS</p><h1>Tareas del equipo</h1><p class="cab-sub">Por hacer, para revisar y listo</p></div></header>
+    <div class="desplaza">${cuerpoTareasEquipo()}<div style="height:4px"></div></div>`);
 }
 
-// Componer: adentro de Tarea, Dirección elige "Boletín" y arma el pedido
-const esBoletin = b => b.tipo === 'tramite' && b.forma === 'boletin' && areaU() === 'direccion';
+// Componer: Tarea con la plantilla Boletín (Dirección). Se elige quién la hace igual que en cualquier tarea:
+// todo el colegio, un nivel, un grupo o algunas personas del equipo. Cada docente recibe su parte por separado.
+const esBoletin = b => b.tipo === 'tramite' && b.plantilla === 'boletin';
+// El boletín lo pide solo Dirección
+const puedeBoletin = () => areaU() === 'direccion';
 const GRUPOS_BOL = Object.keys(AREAS_GRUPO);
-function formBoletin(b) {
-  const docs = docentesBol(b.bGrupos);
-  return `<label class="campo"><input data-campo="titulo" maxlength="60" placeholder="Nombre del boletín" aria-label="Nombre del boletín" value="${esc(b.titulo)}"></label>
-    <div class="opciones" style="flex-wrap:nowrap">${NIVELES.filter(n => GRUPOS_BOL.some(g => grupoPorId(g).nivel === n.id)).map(n => { const gs = GRUPOS_BOL.filter(g => grupoPorId(g).nivel === n.id), on = gs.every(g => b.bGrupos.includes(g)); return `<button class="opcion ${on ? 'sel' : ''}" data-acc="nv-bol-nivel" data-v="${n.id}" aria-pressed="${on}" style="flex:1 1 0;min-width:0;justify-content:center">${esc(n.nombre)}</button>`; }).join('')}</div>
-    <p class="cab-sub" style="margin:0;font-size:13px">${b.bGrupos.length} cursos · ${esc(unirY(GRUPOS_BOL.filter(g => b.bGrupos.includes(g)).map(g => grupoPorId(g).nombre)))}</p>
-    <div class="rk-fila" style="cursor:default">${ficha('R', 40, ICONO.grupo)}<span class="rk-txt"><b>${docs.length} docentes</b><small>Quién la hace · cada uno, su área</small></span></div>
-    <label class="campo"><span>Para cuándo</span><input type="date" data-campo="vence" value="${b.vence}" min="${hoyIso()}"></label>
-    <div class="centro-chico"><button class="ver-todos" data-acc="bol-diseno">Ver el diseño</button></div>`;
+// Los cursos y las personas del pedido, según lo elegido en "Quién la hace"
+function bolPedido(b) {
+  if ((b.docs || []).length) {
+    const solo = b.docs.slice();
+    return { grupos: GRUPOS_BOL.filter(g => Object.values(AREAS_GRUPO[g]).some(n => solo.includes(n))), solo };
+  }
+  const a = b.alc;
+  const grupos = a.tipo === 'grupo' ? GRUPOS_BOL.filter(g => g === a.id) : a.tipo === 'nivel' ? GRUPOS_BOL.filter(g => grupoPorId(g).nivel === a.id) : GRUPOS_BOL.slice();
+  return { grupos, solo: null };
 }
+const docentesPedido = b => { const { grupos, solo } = bolPedido(b); return docentesBol(grupos).filter(n => !solo || solo.includes(n)); };
 function enviarBoletinPedido(b) {
-  if (!b.titulo.trim()) { toast('Falta el nombre del boletín'); return; }
-  if (!b.bGrupos.length) { toast('Elegí al menos un curso'); return; }
-  if (!b.vence) { toast('Falta para cuándo'); return; }
-  const gs = GRUPOS_BOL.filter(g => b.bGrupos.includes(g));
-  const id = S.nuevoBoletin({ titulo: b.titulo.trim(), autorId: U.id, limite: b.vence, grupos: gs, ...(b.prioridad === 'urgente' ? { prioridad: 'urgente' } : {}) });
+  if (!b.titulo.trim()) { toast('Falta qué hay que hacer'); capaActual.querySelector('[data-campo="titulo"]').focus(); return; }
+  if (!linkPendiente()) return;
+  const { grupos, solo } = bolPedido(b), n = docentesPedido(b).length;
+  if (!n) { toast('Elegí quién la hace'); return; }
+  const v = b.vinculo || {};
+  const t = { autor: U.id, titulo: b.titulo.trim(), texto: b.texto.trim(), avisoId: v.tipo === 'aviso' ? v.id : null, tareaId: v.tipo === 'tarea' ? v.id : null, vence: b.vence || null, venceHora: (b.vence && b.venceHora) || null, entrega: 'boletin', revisan: ['autor'], grupos, para: [], recordados: {}, entregados: {}, prioridad: b.prioridad, ...vinculoT(v) };
+  // Si se eligieron personas, el pedido queda en sus áreas de cada grupo (y sigue al grupo si cambia quién la tiene)
+  if (solo) t.partes = grupos.flatMap(g => Object.entries(AREAS_GRUPO[g]).filter(([, n]) => solo.includes(n)).map(([area]) => `${g}|${area}`));
+  if (pendAdj.pub.length) t.adjuntos = pendAdj.pub.slice();
+  const id = S.nuevaTarea(t);
+  pendAdj.pub = [];
   cerrarHoja(true); sonar('ascenso'); vibrar('exito');
-  vista.recien = id; vista.bolSeg = id; irA('pendientes');
-  toast(`Boletín pedido a ${docentesBol(gs).length} docentes`);
+  vista.recien = id; irA('pendientes');
+  toast(`Tarea asignada a ${n} ${n === 1 ? 'docente' : 'docentes'}`);
 }
 
 // ---------- Documentos: la familia pide una constancia; Administración la manda en PDF ----------
@@ -1975,8 +2126,8 @@ function abrirNotificaciones() {
     <p class="seccion" style="margin:4px 0 0">Qué recibir</p>
     ${fila('ajuste-r', ICONO.megafono, 'Avisos', ajuste('rAvisos')).replace('data-acc="ajuste-r"', 'data-acc="ajuste-r" data-id="rAvisos"')}
     ${fila('ajuste-r', ICONO.check, 'Tareas', ajuste('rTareas')).replace('data-acc="ajuste-r"', 'data-acc="ajuste-r" data-id="rTareas"')}
-    ${fila('ajuste-r', ICONO.mensaje, 'Mensajes', ajuste('rMensajes'), !!P.maqueta).replace('data-acc="ajuste-r"', 'data-acc="ajuste-r" data-id="rMensajes"')}
-    ${P.maqueta ? fila('ajuste-r', ICONO.reloj || ICONO.campana, 'Lo que no es urgente, en un resumen a las 18:00', ajuste('resumen'), false).replace('data-acc="ajuste-r"', 'data-acc="ajuste-r" data-id="resumen"') : ''}
+    ${fila('ajuste-r', ICONO.mensaje, 'Mensajes', ajuste('rMensajes')).replace('data-acc="ajuste-r"', 'data-acc="ajuste-r" data-id="rMensajes"')}
+    ${fila('ajuste-r', ICONO.reloj || ICONO.campana, 'Lo que no es urgente, en un resumen a las 18:00', ajuste('resumen'), false).replace('data-acc="ajuste-r"', 'data-acc="ajuste-r" data-id="resumen"')}
     <button class="boton boton-fantasma" data-acc="cerrar">Listo</button></div>`;
   const abierta = capaActual && capaActual.querySelector('.notif-hoja');
   if (abierta) capaActual.querySelector('.modal').innerHTML = '<div class="hoja-asa"></div>' + html;
@@ -2019,7 +2170,7 @@ function misComunicaciones(gs) {
     l.push({ tipo: 'aviso', id: a.id, titulo: a.titulo, fecha: a.fecha, total: s.total, si: a.accion ? s.si : s.leyeron, verbo: VERBO[a.accion || 'leer'], faltan: s.faltan.length, sinLeer: s.leyeron < s.total, ico: icoAviso(a) });
   }
   for (const t of S.estado().tareas) {
-    if (t.autor !== U.id) continue;
+    if (t.autor !== U.id || deEquipo(t)) continue; // las del equipo se siguen en Tareas del equipo
     const ks = t.para.filter(k => !k.startsWith('f:') || S.familia(k.slice(2)).alumnos.some(x => gs.includes(x.grupo)));
     if (!ks.length) continue;
     const h = ks.filter(k => t.hechas[k]).length;
@@ -2073,8 +2224,8 @@ function pantallaAulaDocente() {
 }
 // Lo del aula va arriba; el papeleo con el equipo va en Herramientas, como en Oficina
 const AULA_HERRAMIENTAS = {
-  boletines: { txt: 'Boletines', ico: 'documento', ir: () => pantallaBoletines(),
-    sub: () => U.grupos.some(g => grupoPorId(g).docente === U.nombre) ? 'Tu grupo, tu parte y la aprobación' : 'Tu parte de cada curso' }
+  tareas: { txt: 'Tareas del equipo', ico: 'tarea', ir: () => pantallaTareasEquipo(),
+    sub: () => { const n = tareasEquipo().reduce((x, t) => x + paraRevisar(t).length + misPartes(t).filter(p => S.etapa(t, p).etapa === 'hacer').length, 0); return n ? `${n} te ${n === 1 ? 'toca' : 'tocan'}` : 'Por hacer, para revisar y listo'; } }
 };
 const barraAula = () => `<div class="dia-barra"><button class="boton-icono" data-acc="aula-sub-volver" aria-label="Volver">${ICONO.atras}</button><span>MI AULA</span></div>`;
 // El listado de alumnos del grupo, por apellido
@@ -2088,15 +2239,14 @@ function pantallaAlumnosAula(g) {
       <div style="height:4px"></div>
     </div>`);
 }
-// ---------- Oficina: Dirección, Comunicación, Administración. Igual que Mi aula, con sus herramientas abajo ----------
 const OFI_HERRAMIENTAS = {
   comunicacion: { txt: 'Comunicar', sub: 'Avisos por nivel y grupo', ico: 'megafono', ir: () => pantallaComunicacion(), roles: ['direccion', 'comunicacion'] },
-  seguimiento: { txt: 'Seguimiento', sub: 'Lectura, eventos y ausencias', ico: 'seguimiento', ir: () => pantallaSeguimiento(), roles: ['direccion', 'comunicacion', 'secretaria'] },
-  boletines: { txt: 'Boletines', sub: 'Revisar y aprobar', ico: 'documento', ir: () => pantallaBoletines(), roles: ['direccion'] },
+  seguimiento: { txt: 'Seguimiento', sub: 'Lectura, tareas y ausencias', ico: 'seguimiento', ir: () => pantallaSeguimiento(), roles: ['direccion', 'comunicacion', 'secretaria'] },
   pagos: { txt: 'Pagos', sub: 'Cuotas del mes', ico: 'pagos', ir: () => pantallaPagos(), roles: ['administracion'] },
   recibos: { txt: 'Recibos', sub: 'Los emitidos', ico: 'recibo', ir: () => pantallaRecibos(), roles: ['administracion'] },
   ruteo: { txt: 'Quién recibe', sub: 'A qué sección llega cada tipo', ico: 'mensaje', ir: () => pantallaRuteo(), roles: ['gestion'] },
   perfiles: { txt: 'Perfiles', sub: 'Las personas y su sección', ico: 'perfil', ir: () => pantallaPerfiles(), roles: ['gestion'] },
+  alumnos: { txt: 'Alumnos', sub: 'El legajo de cada alumno', ico: 'aula', ir: () => pantallaAlumnosOfi(), roles: ['direccion', 'administracion'] },
   anio: { txt: 'Año escolar', get sub() { return `${S.anio()} · ${S.estado().familias.reduce((t, f) => t + f.alumnos.length, 0)} alumnos`; }, ico: 'calendario', ir: () => pantallaAnioEscolar(), roles: ['gestion'] }
 };
 function pantallaOficina() {
@@ -2115,6 +2265,25 @@ function pantallaOficina() {
       <div style="height:4px"></div>
     </div>
     <button class="boton-publicar ancho" data-acc="nuevo">${ICONO.mas} Nuevo</button>`);
+}
+// Dirección y Administración: los cursos y el legajo de cada alumno (cada uno ve su parte)
+function pantallaAlumnosOfi() {
+  if (vista.aeG && grupoPorId(vista.aeG)) {
+    const g = vista.aeG, al = S.alumnos(g);
+    return montar(`
+    <div class="dia-barra"><button class="boton-icono" data-acc="ae-volver" aria-label="Volver">${ICONO.atras}</button><span>ALUMNOS</span></div>
+    <header class="cab"><div><h1>${esc(grupoPorId(g).nombre)}</h1><p class="cab-sub">${esc(grupoPorId(g).docente)} · ${al.length} alumnos</p></div></header>
+    <div class="desplaza">
+      ${al.map(a => { const f = famDeAlumno(a); return `<button class="rk-fila" data-acc="ae-alumno" data-f="${f.id}" data-n="${esc(a.nombre.split(' ')[0])}">${avIni(a.nombre, 40, 'redondo')}<span class="rk-txt"><b>${esc(a.nombre)}</b><small>${esc(primerContacto(f))}</small></span><span class="rk-chev">${ICONO.chevron}</span></button>`; }).join('') || '<p class="dia-vacio">Todavía no hay alumnos en este curso.</p>'}
+      <div style="height:4px"></div>
+    </div>`);
+  }
+  montar(`
+    <header class="cab"><div><p class="etiqueta">OFICINA</p><h1>Alumnos</h1><p class="cab-sub">El legajo de cada alumno</p></div></header>
+    <div class="desplaza">
+      ${porNivel(g => `<button class="rk-fila" data-acc="ae-grupo" data-g="${g.id}">${ficha('T', 40, ICONO.aula)}<span class="rk-txt"><b>${esc(g.nombre)}</b><small>${esc(g.docente)} · ${S.alumnos(g.id).length} alumnos</small></span><span class="rk-chev">${ICONO.chevron}</span></button>`)}
+      <div style="height:4px"></div>
+    </div>`);
 }
 // ---------- Gestión: las personas y su sección, y a qué sección llega cada tipo de pedido ----------
 const SEC_RECIBEN = ['direccion', 'secretaria', 'comunicacion', 'administracion'];
@@ -2217,10 +2386,21 @@ function pantallaAnioGrupo(g) {
     <div class="dia-barra"><button class="boton-icono" data-acc="ae-volver" aria-label="Volver">${ICONO.atras}</button><span>AÑO ESCOLAR</span></div>
     <header class="cab"><div><h1>${esc(grupoPorId(g).nombre)}</h1><p class="cab-sub">${esc(grupoPorId(g).docente)} · ${al.length} alumnos</p></div></header>
     <div class="desplaza">
+      <p class="seccion">Docentes</p>
+      <div class="lista" style="gap:6px">${(AREAS_GRUPO[g] ? Object.entries(AREAS_GRUPO[g]) : [['', grupoPorId(g).docente]]).map(([area, n]) => `<button class="rk-fila" data-acc="ae-area" data-g="${g}" data-a="${area}">${avIni(n, 40, 'redondo')}<span class="rk-txt"><b>${esc(n)}</b><small>${area ? esc(AREAS[area]) : 'A cargo'}</small></span><span class="rk-chev">${ICONO.chevron}</span></button>`).join('')}</div>
+      <p class="seccion">Alumnos</p>
       ${al.map(a => { const f = famDeAlumno(a); return `<button class="rk-fila" data-acc="ae-alumno" data-f="${f.id}" data-n="${esc(a.nombre.split(' ')[0])}">${avIni(a.nombre, 40, 'redondo')}<span class="rk-txt"><b>${esc(a.nombre)}</b><small>${esc(primerContacto(f))}</small></span>${chipFam(f) || `<span class="rk-chev">${ICONO.chevron}</span>`}</button>`; }).join('') || '<p class="dia-vacio">Todavía no hay alumnos en este curso.</p>'}
       <button class="boton boton-secundario" data-acc="ae-alta" data-g="${g}">${ICONO.mas} Agregar alumno</button>
       <div style="height:4px"></div>
     </div>`);
+}
+// Quién tiene un área en el grupo: se elige de la lista. Lo pendiente le pasa a la persona nueva; lo hecho queda de quien lo hizo.
+function abrirArea(g, area) {
+  const actual = area ? AREAS_GRUPO[g][area] : grupoPorId(g).docente;
+  abrirHoja(`<div class="form pub-form" data-hoja-area="${g}|${area}">
+    <div class="barra-arriba"><h2 style="margin:0;font-size:22px;font-weight:900">${area ? esc(AREAS[area]) : 'A cargo'}</h2><small class="cab-sub" style="margin-top:-8px">${esc(grupoPorId(g).nombre)}</small></div>
+    <div class="lista" style="gap:6px">${S.docentesTodos().map(n => `<button class="rk-fila" data-acc="ae-area-ok" data-g="${g}" data-a="${area}" data-n="${esc(n)}">${avIni(n, 40, 'redondo')}<span class="rk-txt"><b>${esc(n)}</b></span>${n === actual ? chipEstado('Ahora', 'bien') : ''}</button>`).join('')}</div>
+  </div>`, { alCerrar: () => refrescar() });
 }
 // La ficha de un alumno: su curso y los contactos de su familia. La maestra la ve sin poder cambiarla.
 function abrirAlumnoAE(fid, nombre) {
@@ -2233,10 +2413,35 @@ function abrirAlumnoAE(fid, nombre) {
     ${edita ? `<label class="campo"><span>Curso</span><select data-ae-curso="1" data-f="${fid}" data-n="${esc(nombre)}">${GRUPOS.map(x => `<option value="${x.id}" ${x.id === a.grupo ? 'selected' : ''}>${esc(x.nombre)}</option>`).join('')}</select></label>` : ''}
     <p class="seccion">Contactos</p>
     <div class="lista" style="gap:6px">${S.contactos(f).map(filaC).join('') || '<p class="dia-vacio">Sin contactos.</p>'}</div>
+    ${seccionesLegajo(f, a)}
     ${edita ? `<div class="centro-chico"><button class="ver-todos" data-acc="ae-contacto" data-f="${fid}" data-n="${esc(nombre)}">${icoChico(ICONO.mas)}Agregar contacto</button></div>
     <div class="centro-chico"><button class="ver-todos" data-acc="ae-baja" data-f="${fid}" data-n="${esc(nombre)}">Dar de baja</button></div>` : ''}
     <div class="barra-abajo"><button class="boton boton-primario" data-acc="cerrar">${ICONO.check} Listo</button></div>
   </div>`, { alCerrar: () => refrescar() });
+}
+// El legajo del alumno: cada uno ve solo lo suyo. Docentes y Dirección: ausencias, boletines e informes. Administración: pagos y recibos.
+function seccionesLegajo(f, a) {
+  const k = `${f.id}:${a.nombre}`, ve = U.rol === 'docente' || areaU() === 'direccion', admin = areaU() === 'administracion';
+  let h = '';
+  if (ve) {
+    const aus = S.ausencias().filter(r => r.familia === f.id && (r.alumnos || [{ nombre: a.nombre, grupo: r.grupo }]).some(x => x.nombre === a.nombre));
+    const bols = S.boletines().filter(b => (b.grupos || []).includes(a.grupo));
+    h += `<p class="seccion">Ausencias · ${aus.length}</p>
+      <div class="lista" style="gap:6px">${aus.map(r => filaAusencia(r, 'propia')).join('') || '<p class="dia-vacio">Ninguna este año.</p>'}</div>
+      <p class="seccion">Boletines</p>
+      <div class="lista" style="gap:6px">${bols.map(b => { const areas = Object.keys(AREAS_GRUPO[a.grupo] || {}), n = areas.filter(ar => S.nota(b, a.grupo, ar, k).e).length;
+        return `<button class="rk-fila" data-acc="bol-ver" data-id="${b.id}" data-g="${a.grupo}" data-k="${esc(k)}">${fichaTipo('tramite', 40)}<span class="rk-txt"><b>${esc(b.titulo)}</b><small>${n} de ${areas.length} áreas cargadas</small></span>${n === areas.length ? chipEstado('Completo', 'bien') : chipEstado(`${n} de ${areas.length}`)}</button>`; }).join('') || '<p class="dia-vacio">Ninguno todavía.</p>'}</div>
+      <p class="seccion">Informes</p>
+      <p class="dia-vacio">Ninguno todavía.</p>`;
+  }
+  if (admin) {
+    const ps = S.pagosDe(f.id), recs = ps.filter(p => p.estado === 'pagado');
+    h += `<p class="seccion">Pagos</p>
+      <div class="lista" style="gap:6px">${ps.slice(0, 6).map(p => `<button class="pago-fila" data-acc="${p.estado === 'pagado' ? 'ver-recibo' : 'registrar'}" data-id="${p.id}">${fichaTipo('aviso', 38)}<div><b>Cuota de ${esc(fMesCorto(p.mes).toLowerCase())}</b><small>${p.estado === 'pagado' ? esc(p.medio) : 'Sin pagar'}</small></div><div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex:none"><span class="monto">${pesos(p.monto)}</span>${p.estado === 'pagado' ? chipEstado('Pagada', 'bien') : chipEstado('Pendiente', 'pend')}</div></button>`).join('') || '<p class="dia-vacio">Sin cuotas.</p>'}</div>
+      <p class="seccion">Recibos · ${recs.length}</p>
+      <div class="lista" style="gap:6px">${recs.slice(0, 6).map(p => `<button class="rk-fila" data-acc="ver-recibo" data-id="${p.id}">${ficha('T', 40, ICONO.recibo)}<span class="rk-txt"><b>N.º ${String(p.recibo).padStart(6, '0')}</b><small>${esc(cap(fMesCorto(p.mes)))} · ${esc(fDiaCorto(p.pagadoEl))}</small></span><span class="rk-chev">${ICONO.chevron}</span></button>`).join('') || '<p class="dia-vacio">Ninguno todavía.</p>'}</div>`;
+  }
+  return h;
 }
 // Un contacto: lo que se carga es su mail, y solo con ese mail puede entrar
 const bc2 = { fid: null, id: null, al: '', nombre: '', vinculo: 'Mamá', mail: '', tel: '' };
@@ -2298,12 +2503,12 @@ function leerPlanilla(txt) {
   });
 }
 const PLANILLA_EJEMPLO = `Nombre;Apellido;Curso;Contacto;Vínculo;Mail;Teléfono
-Lola;Martínez;Sala 4;Carla Martínez;Mamá;carla.martinez@ejemplo.com;099 123 456
-Lola;Martínez;Sala 4;Diego Martínez;Papá;diego.martinez@ejemplo.com;098 222 111
+Lola;Martínez;Inicial 4;Carla Martínez;Mamá;carla.martinez@ejemplo.com;099 123 456
+Lola;Martínez;Inicial 4;Diego Martínez;Papá;diego.martinez@ejemplo.com;098 222 111
 Bruno;Martínez;3° A;Carla Martínez;Mamá;carla.martinez@ejemplo.com;099 123 456
-Julia;Rossi;Sala 4;Paula Rossi;Mamá;paula.rossi@ejemplo.com;091 444 555
+Julia;Rossi;Inicial 4;Paula Rossi;Mamá;paula.rossi@ejemplo.com;091 444 555
 Simón;Laborde;1° A;Andrés Laborde;Papá;andres.laborde@ejemplo.com;094 555 120
-;Suárez;Sala 4;Ana Suárez;Mamá;ana.suarez@ejemplo.com;097 111 222
+;Suárez;Inicial 4;Ana Suárez;Mamá;ana.suarez@ejemplo.com;097 111 222
 Clara;Bentos;7° A;Inés Bentos;Mamá;ines.bentos@ejemplo.com;099 888 777
 Ignacio;Rey;2° Año;Laura Rey;Mamá;laura.rey;093 456 789`;
 let previa = [];
@@ -2426,7 +2631,7 @@ function recordarAvance(tipo, id) {
   const x = misComunicaciones(gs).find(y => y.tipo === tipo && y.id === id);
   if (tipo === 'aviso') S.recordar(id, x.faltan);
   else if (tipo === 'tramite') S.recordarTarea(id);
-  else S.recordarMensaje(id);
+  else { const el = new Date().toISOString(); S.estado().consultas.filter(c => (c.lote || c.id) === id).forEach(c => { c.recordada = el; }); S.guardar(); }
   sonar('fija'); toast(`Recordatorio enviado a ${x.faltan === 1 ? 'quien falta' : x.faltan}`);
 }
 
@@ -2495,8 +2700,8 @@ function abrirNuevoFamilia() {
   dibujarPublicar();
 }
 // Lo propio de Retiro y Ausencia: arranca en hoy, sin hora y con las dos líneas vacías
-const preVacio = () => ({ rDia: hoyIso(), rHora: '', rQuien: '', rTexto: '' });
-const esPre = t => t === 'retiro' || t === 'ausencia';
+const preVacio = () => ({ rDia: hoyIso(), rHasta: hoyIso(), rHora: '', rQuien: '', rTexto: '' });
+const esPre = t => t === 'retiro' || t === 'ausencia' || t === 'compra';
 // Retiro y Ausencia viven adentro de Aviso como formularios ya armados: forma(b) dice cuál está elegido
 const forma = b => (b.tipo === 'aviso' && esPre(b.forma) ? b.forma : null);
 function entrarForma(b, v) {
@@ -2507,7 +2712,7 @@ function entrarForma(b, v) {
   destPorDefecto(b);
 }
 // Retiro y Ausencia no se eligen: el tipo ya sabe a quién va (lo decide Gestión). La familia suma la docente de cada hijo.
-const clavePre = b => (forma(b) === 'retiro' ? 'retiro' : U.rol === 'familia' ? 'ausFam' : 'ausPer');
+const clavePre = b => (forma(b) === 'retiro' ? 'retiro' : forma(b) === 'compra' ? 'compra' : U.rol === 'familia' ? 'ausFam' : 'ausPer');
 function destPorDefecto(b) {
   const secs = rut(clavePre(b)).map(s => ({ tipo: 'seccion', s }));
   b.dests = U.rol === 'familia' ? [...new Set(b.rHijos)].map(g => ({ tipo: 'docente', grupo: g })).concat(secs) : secs;
@@ -2567,7 +2772,9 @@ function enviarPre(b) {
   const fam = U.rol === 'familia', aus = forma(b) === 'ausencia';
   const foco = k => { const i = capaActual.querySelector(`[data-campo="${k}"]`); if (i) i.focus(); };
   if (!linkPendiente()) return;
-  if (!b.rDia) { toast('Falta el día'); foco('rDia'); return; }
+  if (forma(b) === 'compra') return enviarCompra(b, foco);
+  if (!b.rDia) { toast(aus ? 'Falta desde cuándo' : 'Falta el día'); foco('rDia'); return; }
+  if (aus && b.rHasta && b.rHasta < b.rDia) { toast('Hasta tiene que ser el mismo día o después'); foco('rHasta'); return; }
   if (!aus && b.rDia < hoyIso()) { toast('Elegí un día de hoy en adelante'); foco('rDia'); return; }
   if (!aus && !b.rHora) { toast('Falta la hora'); foco('rHora'); return; }
   if (!aus && !b.rQuien.trim()) { toast('Falta quién lo retira'); foco('rQuien'); return; }
@@ -2582,7 +2789,7 @@ function enviarPre(b) {
     datos = { familia: f.id, alumnos: al, alumno: unirY(al.map(x => x.nombre)), grupo: al[0].grupo };
   } else datos = { familia: null, autorId: U.id, autor: U.nombre, alumnos: [], alumno: '', grupo: null };
   const adj = pendAdj.pub.length ? { adjuntos: pendAdj.pub.slice() } : {};
-  const id = S.nuevoRetiro({ clase: aus ? 'ausencia' : 'retiro', ...datos, dia: b.rDia, hora: b.rHora || '', quien: aus ? '' : b.rQuien.trim(), texto: aus ? b.rTexto.trim() : '', dests, ...adj });
+  const id = S.nuevoRetiro({ clase: aus ? 'ausencia' : 'retiro', ...datos, dia: b.rDia, hora: aus ? '' : b.rHora || '', ...(aus && b.rHasta && b.rHasta > b.rDia ? { hasta: b.rHasta } : {}), quien: aus ? '' : b.rQuien.trim(), texto: aus ? b.rTexto.trim() : '', dests, ...adj });
   if (!id) { toast('Los adjuntos pesan demasiado para la demo. Probá con menos o más livianos.', 3600); return; }
   pendAdj.pub = [];
   cerrarHoja(true); sonar('sello'); vibrar('exito');
@@ -2591,10 +2798,26 @@ function enviarPre(b) {
   toast(`Listo. ${quienesPre(r)} ya lo ${dests.length > 1 ? 'tienen' : 'tiene'}.`);
 }
 
+function enviarCompra(b, foco) {
+  if (!b.rDia || b.rDia < hoyIso()) { toast('Elegí para cuándo'); foco('rDia'); return; }
+  if (!b.rTexto.trim()) { toast('Falta qué hace falta'); foco('rTexto'); return; }
+  destPorDefecto(b);
+  const dests = b.dests.slice();
+  if (!dests.length) { toast('Nadie recibe esto todavía. Lo define Gestión.'); return; }
+  const adj = pendAdj.pub.length ? { adjuntos: pendAdj.pub.slice() } : {};
+  const id = S.nuevoRetiro({ clase: 'compra', familia: null, autorId: U.id, autor: U.nombre, alumnos: [], alumno: '', grupo: null, dia: b.rDia, hora: '', quien: '', texto: b.rTexto.trim(), dests, ...adj });
+  if (!id) { toast('Los adjuntos pesan demasiado para la demo. Probá con menos o más livianos.', 3600); return; }
+  pendAdj.pub = [];
+  cerrarHoja(true); sonar('sello'); vibrar('exito');
+  vista.recien = id; irA('pendientes');
+  const r = S.retiro(id);
+  toast(enPlazo(r) ? `Listo. ${quienesPre(r)} ya lo tiene.` : `Le llegó a ${quienesPre(r)}, pero con menos de 10 días hábiles no se puede aprobar.`, 3600);
+}
+
 function abrirNuevo() {
   if (U.rol === 'familia') return abrirNuevoFamilia();
   abrirPublicar();
-  Object.assign(borrador, { unificado: true, eligiendo: false, busca: '', panel: null, tipo: 'aviso', familias: [], equipo: [], alc: U.rol === 'docente' ? { tipo: 'grupo', id: grupoActivo() } : { tipo: 'todos' }, vence: isoDiaRel(2), tareaOn: false, tareaTitulo: '', tareaTexto: '', tareaVence: '', eligiendoTarea: null, tareaExistente: null, vinculo: null, venceHora: '', destacado: false, dias: [], turnoMin: '15' });
+  Object.assign(borrador, { unificado: true, eligiendo: false, busca: '', panel: null, tipo: 'aviso', familias: [], equipo: [], alc: U.rol === 'docente' ? { tipo: 'grupo', id: grupoActivo() } : { tipo: 'todos' }, vence: '', tareaOn: false, tareaTitulo: '', tareaTexto: '', tareaVence: '', eligiendoTarea: null, tareaExistente: null, vinculo: null, venceHora: '', destacado: false, dias: [], turnoMin: '15', entrega: 'hecho', plantilla: null, docs: [], forma: null });
   dibujarPublicar();
 }
 // Una sola pantalla para componer, para todo el personal. La docente escribe a su grupo;
@@ -2624,6 +2847,15 @@ function paraDe(b) {
     const nombres = unirY(ds.map(d => d.nom));
     const cabe = nombres.length <= 24;
     return { uno: cabe ? nombres : `${ds.length} destinatarios`, sub: (cabe && ds.filter(d => d.tipo === 'docente').map(d => d.sub).join(' · ')) || ds.map(d => d.nom).join(', '), av: ficha('T', 40, ICONO.grupo), enviar: cabe ? nombres : `${ds.length} destinatarios` };
+  }
+  if (esBoletin(b) && (b.docs || []).length) {
+    const ds = b.docs;
+    return { uno: ds.length === 1 ? ds[0] : `${ds.length} docentes`, sub: ds.length === 1 ? 'Su parte de cada alumno' : ds.map(nomCorto).join(', '), av: avIni(ds[0], 40, 'redondo'), enviar: ds.length === 1 ? ds[0] : `${ds.length} docentes` };
+  }
+  if (esBoletin(b)) {
+    const ds = docentesPedido(b), n = ds.length, txt = `${n} ${n === 1 ? 'docente' : 'docentes'}`;
+    const nom = b.alc.tipo === 'todos' ? 'Todo el colegio' : b.alc.tipo === 'nivel' ? nivelPorId(b.alc.id).nombre : grupoPorId(b.alc.id).nombre;
+    return { uno: `${nom} · ${txt}`, sub: n > 6 ? 'Cada uno su área' : ds.map(nomCorto).join(', '), av: ficha('T', 40, b.alc.tipo === 'todos' ? ICONO.edificio : ICONO.grupo), enviar: txt };
   }
   if (b.equipo.length) {
     const us = b.equipo.map(id => USUARIOS.find(u => u.id === id));
@@ -2658,9 +2890,10 @@ function dibujarNuevo() {
   // Adentro de Aviso, los formularios ya armados: la familia elige Retiro o Ausencia; el personal puede marcar Ausencia (la suya). Lo pre armado va sin Urgente
   const tipos = fam ? [['consulta', 'Mensaje'], ['aviso', 'Aviso']] : [['aviso', 'Aviso'], ['tramite', 'Tarea'], ['consulta', 'Mensaje']];
   const bol = esBoletin(b);
-  const formas = b.tipo === 'tramite' && areaU() === 'direccion' ? `<div class="opciones"><button class="opcion ${bol ? 'sel' : ''}" data-acc="nv-boletin" aria-pressed="${bol}">${bol ? ICONO.check : ''}Boletín</button></div>` : b.tipo !== 'aviso' ? '' : fam
+  // Toda tarea es igual: quien la recibe la marca Hecha y quien la pidió la aprueba o pide corrección
+  const formas = b.tipo !== 'aviso' ? '' : fam
     ? `<div class="opciones" style="flex-wrap:nowrap">${[['retiro', 'Retiro'], ['ausencia', 'Ausencia']].map(([v, t]) => `<button class="opcion ${forma(b) === v ? 'sel' : ''}" data-acc="nv-forma" data-v="${v}" aria-pressed="${forma(b) === v}" style="flex:1 1 0;min-width:0;justify-content:center">${esc(t)}</button>`).join('')}</div>`
-    : `<div class="opciones"><button class="opcion ${pre ? 'sel' : ''}" data-acc="nv-forma" data-v="ausencia" aria-pressed="${pre}">${pre ? ICONO.check : ''}Mi ausencia</button></div>`;
+    : `<div class="opciones">${[['ausencia', 'Mi ausencia'], ['compra', 'Compra']].map(([v, t]) => { const on = forma(b) === v; return `<button class="opcion ${on ? 'sel' : ''}" data-acc="nv-forma" data-v="${v}" aria-pressed="${on}">${on ? ICONO.check : ''}${t}</button>`; }).join('')}</div>`;
   const para = pd.fijo ? `<div class="rk-fila" style="cursor:default">${pd.av}<span class="rk-txt"><b>${esc(pd.uno)}</b><small>Para · ${esc(pd.sub)}</small></span></div>`
     : `<button class="rk-fila" data-acc="nv-para">${pd.av}<span class="rk-txt"><b>${esc(pd.uno)}</b><small>${tar ? 'Quién la hace' : 'Para'} · ${esc(pd.sub)}</small></span><span class="rk-chev">${ICONO.chevron}</span></button>`;
   const ph = { aviso: ['Título', 'Lo que las familias tienen que saber'], tramite: ['Qué hay que hacer', 'Detalle (opcional)'], consulta: ['Asunto', fam ? 'Lo que querés decir' : 'Lo que la familia tiene que saber'] }[b.tipo] || ['', ''];
@@ -2675,7 +2908,10 @@ function dibujarNuevo() {
     fichas.push(['tarea', ic('documento'), 'Tarea', !!b.tareaExistente || (b.tareaOn && !tareaVacia(b))]);
   }
   if (b.tipo === 'tramite') {
-    fichas.push(['vence', ic('calendario'), b.vence ? (b.venceHora ? fechaCorta(b.vence, b.venceHora) : 'Para el ' + fDiaCorto(b.vence)) : 'Para cuándo', !!b.vence]);
+    // Las mismas fichas que en Aviso: la fecha se ve igual y "Entrega" cambia el botón que ve quien la hace
+    fichas.push(['vence', ic('calendario'), b.vence ? fechaCorta(b.vence, b.venceHora) : 'Fecha', !!b.vence]);
+    // Qué hay que hacer: Hecho o Boletín
+    fichas.push(['entrega', ic('mano'), bol ? 'Boletín' : 'Hecho', true]);
     fichas.push(['vinculo', ic('link'), 'Vincular', !!b.vinculo]);
   }
   // Mensaje no tiene fecha ni pedido: en lugar de un clip suelto, una fila ancha como los campos, con lo adjuntado debajo
@@ -2706,7 +2942,8 @@ function dibujarNuevo() {
       <label class="campo"><span>Para cuándo</span><input type="date" data-campo="tareaVence" value="${b.tareaVence || (b.esEvento && b.dia) || b.vence}" min="${hoyIso()}"></label>
       <div class="centro-chico" style="gap:20px;flex-wrap:wrap"><button class="ver-todos" data-acc="nv-tex-abrir" data-v="aviso">Usar una tarea que ya existe</button><button class="ver-todos" data-acc="nv-quitar" data-v="tarea">Sin tarea</button></div>`,
     vence: () => `<div class="fila-2"><label class="campo"><span>Día</span><input type="date" data-campo="vence" value="${b.vence}" min="${hoyIso()}"></label>
-      <label class="campo"><span>Hora (opcional)</span><input type="time" data-campo="venceHora" value="${esc(b.venceHora || '')}"></label></div>`
+      <label class="campo"><span>Hora</span><input type="time" data-campo="venceHora" value="${esc(b.venceHora || '')}"></label></div>${quitar('vence', 'Sin fecha')}`,
+    entrega: () => `<div class="opciones" style="flex-wrap:nowrap"><button class="opcion ${!bol ? 'sel' : ''}" data-acc="nv-ent" data-v="hecho" style="flex:1 1 0;min-width:0;justify-content:center;padding:0 6px">Hecho</button>${puedeBoletin() ? `<button class="opcion ${bol ? 'sel' : ''}" data-acc="nv-bol" style="flex:1 1 0;min-width:0;justify-content:center;padding:0 6px">Boletín</button>` : ''}</div>`
   };
   // Una tarea que ya existe se adjunta tal cual: se ve como ficha, no se copia en los campos
   // En Aviso, la tarea que ya existe va adentro del aviso. En Tarea, lo vinculado (un aviso u otra tarea) queda como ficha debajo
@@ -2720,14 +2957,14 @@ function dibujarNuevo() {
       ${fam || pre ? '' : `<div style="display:flex;gap:8px">${b.tipo === 'aviso' ? `<button class="opcion ${b.destacado ? 'sel' : ''}" data-acc="nv-destacado" aria-pressed="${!!b.destacado}">${ICONO.estrella}Destacado</button>` : ''}<button class="opcion urgente ${urg ? 'sel' : ''}" data-acc="nv-urgente" aria-pressed="${urg}">${ICONO.alerta}Urgente</button></div>`}</div>
     ${tipos.length ? `<div class="seg">${tipos.map(([k, t]) => `<button class="${b.tipo === k ? 'sel' : ''}" data-acc="pub" data-k="tipo" data-v="${k}" style="display:flex;align-items:center;justify-content:center;gap:6px">${tipos.length < 4 ? fichaTipo(k, 20) : ''}${t}</button>`).join('')}</div>` : ''}
     ${formas}
-    ${bol ? '' : para}
-    ${bol ? formBoletin(b) : pre ? formPre(b, adjMsj) : `<label class="campo"><input data-campo="titulo" maxlength="80" placeholder="${ph[0]}" aria-label="${ph[0]}" value="${esc(b.titulo)}"></label>
+    ${para}
+    ${pre ? formPre(b, adjMsj) : `<label class="campo"><input data-campo="titulo" maxlength="80" placeholder="${ph[0]}" aria-label="${ph[0]}" value="${esc(b.titulo)}"></label>
     <label class="campo"><textarea data-campo="texto" maxlength="600" placeholder="${ph[1]}" aria-label="${ph[1]}">${esc(b.texto)}</textarea></label>
     ${fila}
     ${tex ? adjunta(tex) : ''}${vin}
-    ${panel}`}
+    ${panel}${bol && !panel ? '<div class="centro-chico"><button class="ver-todos" data-acc="bol-diseno">Ver cómo lo completan</button></div>' : ''}`}
     <div class="barra-abajo">
-      <button class="boton boton-primario" data-acc="pub-enviar">${ICONO.enviar} Enviar a ${bol ? docentesBol(b.bGrupos).length + ' docentes' : esc(pd.enviar)}</button></div>
+      <button class="boton boton-primario" data-acc="pub-enviar">${ICONO.enviar} Enviar a ${esc(pd.enviar)}</button></div>
   </div>`;
   const abierta = capaActual && capaActual.querySelector('.pub-form');
   if (abierta) { const m = capaActual.querySelector('.modal'); const y = m.scrollTop; m.innerHTML = '<div class="hoja-asa"></div>' + html; m.scrollTop = y; }
@@ -2743,18 +2980,31 @@ function adjunta(t) {
 }
 // Retiro y Ausencia pre armados: (familia) qué hijos, día y hora, dos líneas para escribir y adjuntar como en Mensaje
 function formPre(b, adj) {
+  if (forma(b) === 'compra') return `<label class="campo"><span>Para cuándo</span><input type="date" data-campo="rDia" value="${b.rDia}" min="${hoyIso()}"></label>
+    <label class="campo"><textarea data-campo="rTexto" maxlength="240" rows="2" style="min-height:0" placeholder="Qué hace falta&#10;Cantidad, detalle" aria-label="Qué hace falta">${esc(b.rTexto)}</textarea></label>
+    ${adj()}`;
   const aus = forma(b) === 'ausencia';
   const f = U.rol === 'familia' ? S.familia(U.familia) : null;
   const hijos = f && f.alumnos.length > 1 ? `<div class="opciones" style="flex-wrap:nowrap">${f.alumnos.map(x => { const on = b.rHijos.includes(x.grupo); return `<button class="opcion ${on ? 'sel' : ''}" data-acc="nv-hijo" data-v="${x.grupo}" aria-pressed="${on}" style="flex:1 1 0;min-width:0;justify-content:center">${on ? ICONO.check : ''}${esc(x.nombre)}</button>`; }).join('')}</div>` : '';
   const [k, ph, et] = aus ? ['rTexto', 'Motivo (opcional)&#10;Algo más que quieras contar', 'Motivo'] : ['rQuien', 'Quién lo retira&#10;Algo más, si hace falta', 'Quién lo retira'];
   return `${hijos}
-    <div class="fila-2"><label class="campo"><span>Día</span><input type="date" data-campo="rDia" value="${b.rDia}"${aus ? '' : ` min="${hoyIso()}"`}></label>
-      <label class="campo"><span>${aus ? 'Hora (opcional)' : 'Hora'}</span><input type="time" data-campo="rHora" value="${esc(b.rHora)}"></label></div>
+    ${aus ? `<div class="fila-2"><label class="campo"><span>Desde</span><input type="date" data-campo="rDia" value="${b.rDia}"></label>
+      <label class="campo"><span>Hasta</span><input type="date" data-campo="rHasta" value="${b.rHasta || b.rDia}" min="${b.rDia}"></label></div>`
+    : `<div class="fila-2"><label class="campo"><span>Día</span><input type="date" data-campo="rDia" value="${b.rDia}" min="${hoyIso()}"></label>
+      <label class="campo"><span>Hora</span><input type="time" data-campo="rHora" value="${esc(b.rHora)}"></label></div>`}
     <label class="campo"><textarea data-campo="${k}" maxlength="240" rows="2" style="min-height:0" placeholder="${ph}" aria-label="${et}">${esc(b[k])}</textarea></label>
     ${adj()}`;
 }
-// Lo vinculado a una tarea (un aviso u otra tarea): una ficha con su X, como en Aviso
+// Lo vinculado a una tarea: un aviso, otra tarea, una persona del equipo o un grupo de alumnos
+const nomUsr = id => (USUARIOS.find(x => x.id === id) || {}).nombre || '';
+const vinculoT = v => (v.tipo === 'persona' || v.tipo === 'grupo' ? { vinculo: { tipo: v.tipo, id: v.id } } : {});
+const nomVinculo = v => (v.tipo === 'persona' ? nomUsr(v.id) : grupoPorId(v.id).nombre);
+const datoVinculo = t => (t.vinculo && (t.vinculo.tipo === 'persona' ? nomUsr(t.vinculo.id) : grupoPorId(t.vinculo.id)) ? `<div class="det-dato"><i>${ICONO.link}</i>Sobre ${esc(nomVinculo(t.vinculo))}${t.vinculo.tipo === 'grupo' ? ` · ${S.alumnos(t.vinculo.id).length} alumnos` : ''}</div>` : '');
 function fichaVinculo(v) {
+  if (v.tipo === 'persona' || v.tipo === 'grupo') {
+    const per = v.tipo === 'persona';
+    return `<div class="rk-fila">${per ? avIni(nomUsr(v.id), 40, 'redondo') : ficha('T', 40, ICONO.grupo)}<span class="rk-txt"><b>${esc(nomVinculo(v))}</b><small>${per ? 'Persona vinculada' : `Grupo vinculado · ${S.alumnos(v.id).length} alumnos`}</small></span><button class="boton-icono quitar" data-acc="nv-vin-quitar" aria-label="Quitar lo vinculado">${ICONO.cerrar}</button></div>`;
+  }
   const x = v.tipo === 'aviso' ? S.aviso(v.id) : S.tarea(v.id);
   if (!x) return '';
   return `<div class="rk-fila">${fichaTipo(v.tipo === 'aviso' ? 'aviso' : 'tramite', 40)}<span class="rk-txt"><b>${esc(x.titulo)}</b><small>${v.tipo === 'aviso' ? 'Aviso vinculado' : 'Tarea vinculada'}</small></span><button class="boton-icono quitar" data-acc="nv-vin-quitar" aria-label="Quitar lo vinculado">${ICONO.cerrar}</button></div>`;
@@ -2770,7 +3020,11 @@ function dibujarVincular(b) {
   const html = `<div class="form pub-form">
     <div class="barra-arriba">
     <h2 style="margin:0;font-size:22px;font-weight:900">Vincular</h2>
-    <label class="campo"><input data-nv-busca type="search" placeholder="Buscar aviso o tarea" value="${esc(b.busca || '')}"></label></div>
+    <label class="campo"><input data-nv-busca type="search" placeholder="Buscar" value="${esc(b.busca || '')}"></label></div>
+    <p class="seccion" style="margin:4px 2px 0">Grupos de alumnos</p>
+    <div class="lista" style="gap:6px">${GRUPOS.filter(g => U.rol !== 'docente' || U.grupos.includes(g.id)).map(g => `<button class="rk-fila" data-acc="nv-vin" data-t="grupo" data-id="${g.id}" data-txt="${esc(g.nombre.toLowerCase())}">${ficha('T', 40, ICONO.grupo)}<span class="rk-txt"><b>${esc(g.nombre)}</b><small>${S.alumnos(g.id).length} alumnos</small></span></button>`).join('')}</div>
+    <p class="seccion" style="margin:4px 2px 0">Personas</p>
+    <div class="lista" style="gap:6px">${equipoU().map(u => `<button class="rk-fila" data-acc="nv-vin" data-t="persona" data-id="${u.id}" data-txt="${esc((u.nombre + ' ' + u.cargo).toLowerCase())}">${avIni(u.nombre, 40, 'redondo')}<span class="rk-txt"><b>${esc(u.nombre)}</b><small>${esc(u.cargo)}</small></span></button>`).join('')}</div>
     <p class="seccion" style="margin:4px 2px 0">Avisos</p>
     <div class="lista" style="gap:6px">${avs.map(a => fila('nv-vin', 'aviso', a, textoAlcance(a.alcance))).join('') || '<p class="dia-vacio">No hay avisos.</p>'}</div>
     <p class="seccion" style="margin:4px 2px 0">Tareas</p>
@@ -2787,7 +3041,7 @@ function dibujarVincular(b) {
 // Usar una tarea que ya existe: se adjunta la misma tarea y se manda a quienes elegiste ahora
 function tareasExistentes() {
   const vistas = new Set();
-  return S.tareasPara(U).slice().reverse().filter(t => t.titulo && !vistas.has(t.titulo.trim().toLowerCase()) && vistas.add(t.titulo.trim().toLowerCase()));
+  return S.tareasPara(U).slice().reverse().filter(t => t.titulo && t.entrega !== 'boletin' && !vistas.has(t.titulo.trim().toLowerCase()) && vistas.add(t.titulo.trim().toLowerCase()));
 }
 function dibujarExistentes(b) {
   const ts = tareasExistentes();
@@ -2808,28 +3062,34 @@ function dibujarExistentes(b) {
 // Selector de destinatarios: buscador, "Todo el grupo" y una fila por familia
 function dibujarPara(b) {
   const doc = U.rol === 'docente';
+  // Por alumno: cursos o docentes, nunca familias
+  const bol = esBoletin(b), docsBol = bol ? docentesBol(GRUPOS_BOL) : null;
   const marca = (sel, t = 'Elegida') => (sel ? `<span class="rk-estado bien">${ICONO.check}${t}</span>` : '');
-  const nada = !b.familias.length && !b.equipo.length;
+  const nada = !b.familias.length && !b.equipo.length && !(bol && b.docs.length);
   const varios = doc && U.grupos.length > 1;
   const fams = doc ? (varios ? S.estado().familias.filter(f => f.alumnos.some(x => U.grupos.includes(x.grupo))) : famsDeGrupo(b.alc.id)) : S.estado().familias;
   const todoSel = nada && (doc || b.alc.tipo === 'todos');
   const todo = doc
     ? `${U.grupos.length > 1 ? `<div class="opciones">${U.grupos.map(g => `<button class="opcion ${b.alc.id === g ? 'sel' : ''}" data-acc="nv-alc" data-t="grupo" data-v="${g}">${esc(grupoPorId(g).nombre)}</button>`).join('')}</div>` : ''}
       <button class="rk-fila" data-acc="nv-todo">${ficha('T', 40, ICONO.grupo)}<span class="rk-txt"><b>Todo el grupo</b><small>${esc(grupoPorId(b.alc.id).nombre)} · ${famsDeGrupo(b.alc.id).length} familias</small></span>${marca(todoSel, 'Elegido')}</button>`
-    : `<button class="rk-fila" data-acc="nv-todo">${ficha('T', 40, ICONO.edificio)}<span class="rk-txt"><b>Todo el colegio</b><small>${fams.length} familias</small></span>${marca(todoSel, 'Elegido')}</button>
+    : `<button class="rk-fila" data-acc="nv-todo">${ficha('T', 40, ICONO.edificio)}<span class="rk-txt"><b>Todo el colegio</b><small>${bol ? docsBol.length + ' docentes' : fams.length + ' familias'}</small></span>${marca(todoSel, 'Elegido')}</button>
       <p class="seccion" style="margin:4px 2px 0">Un nivel o un grupo</p>
       <div class="opciones">${[...NIVELES.map(n => ['nivel', n.id, n.nombre]), ...GRUPOS.map(g => ['grupo', g.id, g.nombre])].map(([t, id, nom]) => `<button class="opcion ${nada && b.alc.tipo === t && b.alc.id === id ? 'sel' : ''}" data-acc="nv-alc" data-t="${t}" data-v="${id}">${esc(nom)}</button>`).join('')}</div>`;
   const soloEq = forma(b) === 'ausencia';
-  const equipo = b.tipo === 'tramite' || soloEq ? `<p class="seccion" style="margin:4px 2px 0">${soloEq ? 'Del equipo' : 'O alguien del equipo'}${b.equipo.length ? ` <b>${b.equipo.length}</b>` : ''}</p>
+  // Por alumno: los docentes, cada uno con sus áreas y cursos
+  const areasDe = n => unirY([...new Set(GRUPOS_BOL.flatMap(g => Object.entries(AREAS_GRUPO[g]).filter(([, q]) => q === n).map(([a]) => AREAS[a])))]);
+  const equipo = bol ? `<p class="seccion" style="margin:4px 2px 0">O algunos docentes${b.docs.length ? ` <b>${b.docs.length}</b>` : ''}</p>
+    <div class="lista" style="gap:6px">${docsBol.slice().sort((x, y) => x.localeCompare(y)).map(n => `<button class="rk-fila" data-acc="nv-doc" data-id="${esc(n)}" data-txt="${esc((n + ' ' + areasDe(n)).toLowerCase())}">${avIni(n, 40, 'redondo')}<span class="rk-txt"><b>${esc(n)}</b><small>${esc(areasDe(n))}</small></span>${marca(b.docs.includes(n))}</button>`).join('')}</div>`
+    : b.tipo === 'tramite' || soloEq ? `<p class="seccion" style="margin:4px 2px 0">${soloEq ? 'Del equipo' : 'O alguien del equipo'}${b.equipo.length ? ` <b>${b.equipo.length}</b>` : ''}</p>
     <div class="lista" style="gap:6px">${equipoU().map(u => `<button class="rk-fila" data-acc="nv-eq" data-id="${u.id}" data-txt="${esc((u.nombre + ' ' + u.cargo).toLowerCase())}">${avIni(u.nombre, 40, 'redondo')}<span class="rk-txt"><b>${esc(u.nombre)}</b><small>${esc(u.cargo)}</small></span>${marca(b.equipo.includes(u.id))}</button>`).join('')}</div>` : '';
-  const listo = nada ? 'Listo' : soloEq ? `Listo · ${b.equipo.length} ${b.equipo.length === 1 ? 'persona' : 'personas'}` : b.equipo.length ? `Listo · ${b.equipo.length} ${b.equipo.length === 1 ? 'persona' : 'personas'}` : `Listo · ${b.familias.length} ${b.familias.length === 1 ? 'familia' : 'familias'}`;
+  const listo = nada ? 'Listo' : bol ? `Listo · ${b.docs.length} ${b.docs.length === 1 ? 'docente' : 'docentes'}` : soloEq ? `Listo · ${b.equipo.length} ${b.equipo.length === 1 ? 'persona' : 'personas'}` : b.equipo.length ? `Listo · ${b.equipo.length} ${b.equipo.length === 1 ? 'persona' : 'personas'}` : `Listo · ${b.familias.length} ${b.familias.length === 1 ? 'familia' : 'familias'}`;
   const html = `<div class="form pub-form">
     <div class="barra-arriba">
     <h2 style="margin:0;font-size:22px;font-weight:900">${b.tipo === 'tramite' ? 'Quién la hace' : 'Para'}</h2>
     <label class="campo"><input data-nv-busca type="search" placeholder="Buscar por nombre o apellido" value="${esc(b.busca || '')}"></label></div>
     ${soloEq ? '' : todo}
     ${equipo}
-    ${soloEq ? '' : `<p class="seccion" style="margin:4px 2px 0">O algunas familias${b.familias.length ? ` <b>${b.familias.length}</b>` : ''}</p>
+    ${soloEq || bol ? '' : `<p class="seccion" style="margin:4px 2px 0">O algunas familias${b.familias.length ? ` <b>${b.familias.length}</b>` : ''}</p>
     <div class="lista" style="gap:6px">${fams.map(f => `<button class="rk-fila" data-acc="nv-fam" data-id="${f.id}" data-txt="${esc((nombreAlU(f) + ' ' + f.nombre).toLowerCase())}">${avIni(f.nombre, 40, 'redondo')}<span class="rk-txt"><b>${esc(nombreAlU(f))}</b><small>${esc(f.nombre)}${doc && !varios ? '' : ' · ' + esc([...new Set(f.alumnos.filter(x => !doc || U.grupos.includes(x.grupo)).map(x => grupoPorId(x.grupo).nombre))].join(', '))}</small></span>${marca(b.familias.includes(f.id))}</button>`).join('')}</div>`}
     <p class="dia-vacio" data-nv-nada style="display:none">No hay nadie con ese nombre.</p>
     <div class="barra-abajo">
@@ -2842,7 +3102,7 @@ function dibujarPara(b) {
 }
 function filtrarPara() {
   const q = (borrador.busca || '').trim().toLowerCase();
-  const filas = capaActual ? [...capaActual.querySelectorAll('[data-acc="nv-fam"], [data-acc="nv-eq"], [data-acc="nv-tex"], [data-acc="nv-vin"]')] : [];
+  const filas = capaActual ? [...capaActual.querySelectorAll('[data-acc="nv-fam"], [data-acc="nv-eq"], [data-acc="nv-doc"], [data-acc="nv-tex"], [data-acc="nv-vin"]')] : [];
   let n = 0;
   for (const f of filas) { const ok = !q || f.dataset.txt.includes(q); f.style.display = ok ? '' : 'none'; if (ok) n++; }
   const nada = capaActual && capaActual.querySelector('[data-nv-nada]');
@@ -2865,7 +3125,7 @@ function enviarNuevo() {
   if (b.tipo === 'aviso' && !tex && b.tareaOn && !b.tareaTitulo.trim()) { toast('Falta qué hay que hacer en la tarea'); b.panel = 'tarea'; dibujarPublicar(); const i = capaActual.querySelector('[data-campo="tareaTitulo"]'); if (i) i.focus(); return; }
   if (b.tipo === 'tramite') {
     const v = b.vinculo || {};
-    const t = { autor: U.id, titulo: b.titulo.trim(), texto: b.texto.trim(), avisoId: v.tipo === 'aviso' ? v.id : null, tareaId: v.tipo === 'tarea' ? v.id : null, vence: b.vence || null, venceHora: (b.vence && b.venceHora) || null, para: b.equipo.length ? b.equipo.map(id => 'u:' + id) : fams.map(id => 'f:' + id), prioridad: b.prioridad };
+    const t = { autor: U.id, titulo: b.titulo.trim(), texto: b.texto.trim(), avisoId: v.tipo === 'aviso' ? v.id : null, tareaId: v.tipo === 'tarea' ? v.id : null, vence: b.vence || null, venceHora: (b.vence && b.venceHora) || null, para: b.equipo.length ? b.equipo.map(id => 'u:' + id) : fams.map(id => 'f:' + id), prioridad: b.prioridad, entrega: 'hecho', revisan: ['autor'], ...vinculoT(v) };
     if (pendAdj.pub.length) t.adjuntos = pendAdj.pub.slice();
     const id = S.nuevaTarea(t);
     pendAdj.pub = [];
@@ -2972,6 +3232,8 @@ function soltarTareaVacia(b) { if (b.tareaOn && tareaVacia(b)) b.tareaOn = false
 document.addEventListener('input', ev => {
   const k = ev.target.dataset && ev.target.dataset.campo;
   if (k) borrador[k] = ev.target.value;
+  // Ausencia: si "Desde" pasa a "Hasta", Hasta lo acompaña
+  if (k === 'rDia' && capaActual) { const h = capaActual.querySelector('[data-campo="rHasta"]'); if (h) { h.min = ev.target.value; if (!borrador.rHasta || borrador.rHasta < ev.target.value) { borrador.rHasta = ev.target.value; h.value = ev.target.value; } } }
   const ag = ev.target.dataset && ev.target.dataset.ag;
   if (ag != null && borrador.dias && borrador.dias[+ag]) borrador.dias[+ag][ev.target.dataset.k] = ev.target.value;
 });
@@ -3004,10 +3266,10 @@ const motivo = r => primeraLinea(r.texto) || 'Sin motivo';
 function filaAusencia(r, modo) {
   const ico = fichaTipo('ausencia');
   const et = r.visto ? 'Enterado' : modo ? 'Esperando' : 'Sin ver';
-  if (modo === 'familia') return filaBandeja('retiro', r.id, ico, r.alumno, `${diaTxt(r.dia)} · ${motivo(r)}`, et, false, !!r.visto);
-  if (modo === 'propia') return filaBandeja('retiro', r.id, ico, diaTxt(r.dia), motivo(r), et, false, !!r.visto);
+  if (modo === 'familia') return filaBandeja('retiro', r.id, ico, r.alumno, `${rangoAus(r)} · ${motivo(r)}`, et, false, !!r.visto);
+  if (modo === 'propia') return filaBandeja('retiro', r.id, ico, rangoAus(r), motivo(r), et, false, !!r.visto);
   const de = r.familia ? `${apellido(S.familia(r.familia))} · ${[...new Set(r.alumnos.map(x => grupoPorId(x.grupo).nombre))].join(', ')}` : (USUARIOS.find(u => u.id === r.autorId) || {}).cargo || 'Equipo';
-  return filaBandeja('retiro', r.id, ico, r.familia ? r.alumno : r.autor, `${diaTxt(r.dia)} · ${de}`, et, false, !!r.visto);
+  return filaBandeja('retiro', r.id, ico, r.familia ? r.alumno : r.autor, `${rangoAus(r)} · ${de}`, et, false, !!r.visto);
 }
 function pantallaSeguimiento() {
   vista.seg = vista.seg || 'avisos';
@@ -3034,10 +3296,12 @@ function pantallaSeguimiento() {
       ${segs.map(([a, s]) => `<button class="seg-fila" data-acc="seguimiento-aviso" data-id="${a.id}">
         <div class="seg-top">${icoAviso(a)}<div><b>${esc(a.titulo)}</b><span class="aviso-meta">${esc(textoAlcance(a.alcance))} · ${esc(hace(a.fecha))}${S.estado().recordatorios[a.id] ? ' · recordado' : ''}</span></div></div>
         <div class="barra-doble">${barras(a, s)}</div></button>`).join('')}`;
+  } else if (vista.seg === 'tareas') {
+    cuerpo = cuerpoTareasEquipo();
   } else if (vista.seg === 'ausencias') {
     // Ausencias de alumnos y del personal, de la más nueva a la más vieja
     const l = S.ausencias().filter(r => (r.familia ? !gr || r.alumnos.some(x => gr.includes(x.grupo)) : !gr) && r.dia >= isoDiaRel(-30));
-    const n = (desde, hasta = desde) => l.filter(r => r.dia >= desde && r.dia <= hasta).length;
+    const n = (desde, hasta = desde) => l.filter(r => (r.hasta || r.dia) >= desde && r.dia <= hasta).length;
     cuerpo = `
       <div class="stats" style="--n:3">
         <div class="stat"><span>Hoy</span><b>${n(hoyIso())}</b></div>
@@ -3060,7 +3324,7 @@ function pantallaSeguimiento() {
   }
   montar(`
     <header class="cab"><div><p class="etiqueta">${gr ? 'TU GRUPO · ' + esc(grupoPorId(gr[0]).nombre.toUpperCase()) : 'TODO EL COLEGIO'}</p><h1>Seguimiento</h1></div></header>
-    <div class="seg"><button class="${vista.seg === 'avisos' ? 'sel' : ''}" data-acc="seg-filtro" data-id="avisos">Lectura</button><button class="${vista.seg === 'eventos' ? 'sel' : ''}" data-acc="seg-filtro" data-id="eventos">Eventos</button><button class="${vista.seg === 'ausencias' ? 'sel' : ''}" data-acc="seg-filtro" data-id="ausencias">Ausencias</button></div>
+    <div class="seg"><button class="${vista.seg === 'avisos' ? 'sel' : ''}" data-acc="seg-filtro" data-id="avisos">Lectura</button><button class="${vista.seg === 'eventos' ? 'sel' : ''}" data-acc="seg-filtro" data-id="eventos">Eventos</button><button class="${vista.seg === 'tareas' ? 'sel' : ''}" data-acc="seg-filtro" data-id="tareas">Tareas</button><button class="${vista.seg === 'ausencias' ? 'sel' : ''}" data-acc="seg-filtro" data-id="ausencias">Ausencias</button></div>
     <div class="desplaza">${cuerpo}</div>`);
 }
 function abrirSeguimientoAviso(id, filtro = 'faltan') {
@@ -3275,8 +3539,8 @@ const ACC = {
   ajustes: () => abrirAjustes(),
   'ajuste-sonidos': () => { cambiarAjuste('sonidos', !ajuste('sonidos')); sonar('interruptor', ajuste('sonidos')); abrirAjustes(); },
   notificaciones: () => { vibrar('tap'); abrirNotificaciones(); },
-  'ajuste-urg': () => { cambiarAjuste('urgSonido', !ajuste('urgSonido')); sonar('interruptor', ajuste('urgSonido')); abrirNotificaciones(); if (U) P.activarPush(U.id); },
-  'ajuste-r': d => { cambiarAjuste(d.id, !ajuste(d.id)); sonar('interruptor', ajuste(d.id)); abrirNotificaciones(); if (U) P.activarPush(U.id); },
+  'ajuste-urg': () => { cambiarAjuste('urgSonido', !ajuste('urgSonido')); sonar('interruptor', ajuste('urgSonido')); abrirNotificaciones(); },
+  'ajuste-r': d => { cambiarAjuste(d.id, !ajuste(d.id)); sonar('interruptor', ajuste(d.id)); abrirNotificaciones(); },
   'ajuste-avisos': () => {
     if (P.maqueta) { cambiarAjuste('pushDemo', !ajuste('pushDemo')); sonar('interruptor', ajuste('pushDemo')); abrirNotificaciones(); campanaAlDia(); if (ajuste('pushDemo')) toast('Listo: este teléfono recibe las notificaciones'); return; }
     const on = ajuste('avisos') && P.permiso() === 'granted';
@@ -3308,7 +3572,56 @@ const ACC = {
   'pub-link': () => { borrador.linkAbierto = !borrador.linkAbierto; dibujarPublicar(); const i = capaActual && capaActual.querySelector('[data-campo="linkUrl"]'); if (i) i.focus(); },
   'pub-link-ok': () => agregarLink(),
   tarea: d => abrirTarea(d.id),
-  'tarea-filtro': d => { filtroTarea.id = d.id; filtroTarea.f = d.f; abrirTarea(d.id); },
+  'tarea-filtro': d => { filtroTarea[d.id] = d.f; vibrar('tap'); abrirTarea(d.id); },
+  'ed-abrir': d => { const x = datoEd(d.t, d.id); if (!x) return; vista.edit = { tipo: d.t, id: d.id, modo: d.m, ...x }; vibrar('tap'); reabrirEd(d.t, d.id); const i = capaActual && capaActual.querySelector('[data-ed="titulo"]'); if (i) i.focus(); },
+  'ed-cancelar': () => { const e = vista.edit; vista.edit = null; if (e) reabrirEd(e.tipo, e.id); },
+  'ed-guardar': () => {
+    const e = vista.edit; if (!e) return;
+    if (!e.titulo.trim()) { toast('Falta el título'); return; }
+    if (e.tipo !== 'tarea' && !e.texto.trim()) { toast('Falta el texto'); return; }
+    S.editarEnviado(e.tipo, e.id, e.titulo.trim(), e.texto.trim());
+    vista.edit = null; sonar('sello'); vibrar('exito'); toast('Guardado. Se ve como editado.');
+    reabrirEd(e.tipo, e.id);
+  },
+  'ed-borrar-ok': () => {
+    const e = vista.edit; if (!e) return;
+    S.borrarEnviado(e.tipo, e.id);
+    vista.edit = null; cerrarHoja(); insignias(); sonar('fija'); vibrar('tap');
+    toast(`Borraste ${QUE_ED[e.tipo]}`); refrescar();
+  },
+  parte: d => abrirParteT(d.id),
+  'parte-entregar': (d, el) => entregarParteUI(d.id, el),
+  'parte-deshacer': (d, el) => { const { t, p } = deIdParte(d.id); if (!p || !S.deshacerParte(t.id, p.id)) { toast('Ya la empezaron a revisar'); return; } insignias(); vibrar('tap'); if (t.entrega === 'boletin') abrirParte(`${t.id}|${p.id}`); else reabrirDesde(el); },
+  'parte-recordar': (d, el) => { const { t, p } = deIdParte(d.id); S.recordarPartes(t.id, [p.id]); sonar('fija'); toast(`Le recordamos a ${nomCorto(p.quien)}`); reabrirDesde(el); },
+  'parte-aprobar': d => {
+    const { t, p } = deIdParte(d.id);
+    if (!p || !S.aprobarParte(t.id, p.id, U.nombre)) return;
+    insignias(); sonar('sello'); vibrar('exito');
+    const e = S.etapa(t, p);
+    toast(e.etapa === 'listo' ? `Aprobada. ${t.entrega === 'boletin' ? AREAS[p.area] : nomCorto(p.quien)} quedó lista` : `Aprobada. Ahora la revisa ${nomCorto(S.revisaAhora(t, p))}`);
+    if (siguienteRevision(t)) return;
+    cerrarHoja(true);
+    if (t.entrega === 'boletin') { if (S.grupoCompleto(t, p.g)) vista.festejoT = t.id + p.g; abrirCursoBol(t.id, p.g); }
+    else { if (S.cuentas(t).listo === S.cuentas(t).total) vista.festejoT = t.id; abrirTarea(t.id); }
+  },
+  'parte-devolver': d => {
+    const { t, p } = deIdParte(d.id);
+    if (pendDevolver.id === d.id) pendDevolver.id = null; else { pendDevolver.id = d.id; pendDevolver.txt = ''; }
+    if (t.entrega === 'boletin') abrirParte(`${t.id}|${p.id}`); else abrirParteT(d.id);
+    const ta = capaActual && capaActual.querySelector('[data-devolver]'); if (ta) ta.focus();
+  },
+  'parte-devolver-ok': d => {
+    const { t, p } = deIdParte(d.id), txt = (pendDevolver.txt || '').trim();
+    if (!txt) { toast('Escribí qué hay que cambiar'); return; }
+    if (!S.devolverParte(t.id, p.id, U.nombre, txt)) return;
+    pendDevolver.id = null; insignias(); sonar('fija'); vibrar('tap');
+    toast(`Le pediste la corrección a ${nomCorto(p.quien)}`);
+    if (siguienteRevision(t)) return;
+    cerrarHoja(true);
+    if (t.entrega === 'boletin') abrirCursoBol(t.id, p.g); else abrirTarea(t.id);
+  },
+  'bol-curso': d => { cerrarHoja(true); abrirCursoBol(d.id, d.g); },
+  'bol-aprobar-curso': d => aprobarCursoBol(d.id, d.g),
   'tarea-nueva': d => abrirNuevaTarea(d.aviso || null),
   'tarea-hecha': (d, el) => {
     S.marcarTarea(d.id, S.claveDe(U), true); vista.recien = d.id; insignias(); sonar('sello'); vibrar('exito'); toast('Listo, quedó hecha');
@@ -3323,7 +3636,8 @@ const ACC = {
   'ta-enviar': () => enviarTarea(),
   retiro: d => abrirRetiro(d.id),
   'retiro-visto': (d, el) => {
-    const r = S.verRetiro(d.id, U.nombre); vista.recien = d.id; insignias(); sonar('sello'); vibrar('exito'); toast(`Listo. ${r && r.autor ? r.autor.split(' ')[0] : 'La familia'} ya sabe que lo viste.`);
+    const r0 = S.retiro(d.id), ap = !!(r0 && esCompra(r0) && enPlazo(r0));
+    const r = S.verRetiro(d.id, U.nombre, ap); vista.recien = d.id; insignias(); sonar('sello'); vibrar('exito'); toast(`Listo. ${r && r.autor ? r.autor.split(' ')[0] : 'La familia'} ya sabe que ${ap ? 'la aprobaste' : 'lo viste'}.`);
     if (capaActual && el.closest('.capa')) abrirRetiro(d.id); else refrescar();
   },
   'cc-abrir-respuesta': () => { const c = capaActual && capaActual.querySelector('.cc-respuesta'); if (c) { c.hidden = false; c.style.display = ''; const t = c.querySelector('textarea'); if (t) t.focus(); } const b = capaActual && capaActual.querySelector('.cc-botones'); if (b) b.style.display = 'none'; },
@@ -3380,6 +3694,7 @@ const ACC = {
     if (b.panel === 'tarea') soltarTareaVacia(b);
     b.panel = b.panel === d.v ? null : d.v;
     if (b.panel === 'fecha') b.esEvento = true;
+    if (b.panel === 'vence' && !b.vence) b.vence = isoDiaRel(2);
     if (b.panel === 'tarea') b.tareaOn = true;
     dibujarPublicar();
   },
@@ -3393,7 +3708,7 @@ const ACC = {
   'nv-vin': d => { const b = borrador; b.vinculo = { tipo: d.t, id: d.id }; b.eligiendoTarea = null; b.panel = null; dibujarPublicar(); },
   'nv-vin-quitar': () => { borrador.vinculo = null; dibujarPublicar(); },
   'nv-tex-quitar': () => { const b = borrador; b.tareaExistente = null; dibujarPublicar(); },
-  'nv-quitar': d => { const b = borrador; if (d.v === 'fecha') b.esEvento = false; if (d.v === 'tarea') { b.tareaOn = false; b.tareaTitulo = ''; b.tareaTexto = ''; b.tareaExistente = null; } b.panel = null; dibujarPublicar(); },
+  'nv-quitar': d => { const b = borrador; if (d.v === 'fecha') b.esEvento = false; if (d.v === 'vence') { b.vence = ''; b.venceHora = ''; } if (d.v === 'tarea') { b.tareaOn = false; b.tareaTitulo = ''; b.tareaTexto = ''; b.tareaExistente = null; } b.panel = null; dibujarPublicar(); },
   'nv-destacado': () => { const b = borrador; b.destacado = !b.destacado; dibujarPublicar(); if (b.destacado) toast('Destacado: aparece arriba en el Inicio de quien lo recibe hasta que responda.', 3600); },
   'nv-urgente': () => { const b = borrador; b.prioridad = b.prioridad === 'urgente' ? 'info' : 'urgente'; dibujarPublicar(); if (b.prioridad === 'urgente') toast('Urgente: suena aunque tengan los avisos en silencio. Usalo solo para lo que no puede esperar.', 3600); },
   'nv-para': () => { const b = borrador; if (b.panel === 'adj' && !linkPendiente()) return; if (b.panel === 'tarea') { soltarTareaVacia(b); b.panel = null; } b.eligiendo = true; b.busca = ''; dibujarPublicar(); },
@@ -3404,8 +3719,9 @@ const ACC = {
     dibujarPublicar();
   },
   'nv-listo': () => { if (U.rol === 'familia' && !borrador.dests.length) { toast('Elegí de qué se trata'); return; } borrador.eligiendo = false; dibujarPublicar(); const m = capaActual && capaActual.querySelector('.modal'); if (m) m.scrollTop = 0; },
-  'nv-todo': () => { const b = borrador; b.familias = []; b.equipo = []; b.alc = U.rol === 'docente' ? { tipo: 'grupo', id: b.alc.id } : { tipo: 'todos' }; dibujarPublicar(); },
-  'nv-alc': d => { const b = borrador; b.familias = []; b.equipo = []; b.alc = { tipo: d.t, id: d.v }; dibujarPublicar(); },
+  'nv-todo': () => { const b = borrador; b.familias = []; b.equipo = []; b.docs = []; b.alc = U.rol === 'docente' ? { tipo: 'grupo', id: b.alc.id } : { tipo: 'todos' }; dibujarPublicar(); },
+  'nv-alc': d => { const b = borrador; b.familias = []; b.equipo = []; b.docs = []; b.alc = { tipo: d.t, id: d.v }; dibujarPublicar(); },
+  'nv-doc': d => { const b = borrador, ds = b.docs; b.docs = ds.includes(d.id) ? ds.filter(x => x !== d.id) : [...ds, d.id]; dibujarPublicar(); },
   'nv-eq': d => { const b = borrador; b.familias = []; b.equipo = b.equipo.includes(d.id) ? b.equipo.filter(x => x !== d.id) : [...b.equipo, d.id]; dibujarPublicar(); },
   'nv-pide': d => {
     const b = borrador; b.accion = d.v;
@@ -3438,7 +3754,7 @@ const ACC = {
     const v = d.v, b = borrador;
     // El personal sale de su ausencia al cambiar de tipo. La familia, al pasar a Aviso, arranca en Retiro (o en el que tenía)
     if (d.k === 'tipo' && b.tipo !== v) {
-      if (U.rol !== 'familia') { if (forma(b) === 'ausencia') b.equipo = []; b.forma = null; }
+      if (U.rol !== 'familia') { if (forma(b) === 'ausencia') b.equipo = []; b.forma = null; if (b.plantilla) { b.plantilla = null; b.docs = []; if (b.titulo === tituloBoletinNuevo()) b.titulo = ''; } }
       else if (v === 'aviso') entrarForma(b, b.forma || 'retiro');
       else if (forma(b)) b.dests = [...new Set(b.rHijos)].map(g => ({ tipo: 'docente', grupo: g }));
     }
@@ -3446,21 +3762,21 @@ const ACC = {
     b[d.k] = d.k === 'esEvento' || d.k === 'tareaOn' ? v === 'true' : (v === '' ? null : v); if (d.k === 'alcTipo') b.alcId = v === 'nivel' ? 'pri' : v === 'grupo' ? GRUPOS[0].id : null; dibujarPublicar();
   },
   // Formularios ya armados de Aviso: la familia elige uno; el personal prende o apaga su ausencia
-  'nv-boletin': () => {
-    const b = borrador;
-    if (b.forma === 'boletin') { b.forma = null; b.titulo = ''; } else { b.forma = 'boletin'; b.titulo = tituloBoletinNuevo(); b.bGrupos = GRUPOS_BOL.slice(); b.vence = b.vence || isoDiaRel(7); }
-    b.panel = null; dibujarPublicar();
+  // Boletín: cambia a quién va (docentes, cada uno su área)
+  'nv-bol': () => {
+    const b = borrador; if (b.plantilla === 'boletin') return;
+    b.plantilla = 'boletin'; b.docs = []; b.familias = []; b.equipo = [];
+    if (!b.titulo.trim()) b.titulo = tituloBoletinNuevo();
+    b.panel = null; vibrar('tap'); sonar('fija'); dibujarPublicar();
   },
-  'nv-bol-nivel': d => { const b = borrador, gs = GRUPOS_BOL.filter(g => grupoPorId(g).nivel === d.v), on = gs.every(g => b.bGrupos.includes(g)); if (on && b.bGrupos.length === gs.length) return; b.bGrupos = on ? b.bGrupos.filter(g => !gs.includes(g)) : [...new Set([...b.bGrupos, ...gs])]; vibrar('tap'); dibujarPublicar(); },
-  'nv-bol-grupo': d => { const b = borrador; if (b.bGrupos.includes(d.v)) { if (b.bGrupos.length === 1) return; b.bGrupos = b.bGrupos.filter(g => g !== d.v); } else b.bGrupos = [...b.bGrupos, d.v]; dibujarPublicar(); },
+  'nv-ent': d => { const b = borrador; if (b.plantilla === 'boletin') { b.plantilla = null; b.docs = []; if (b.titulo === tituloBoletinNuevo()) b.titulo = ''; } b.entrega = d.v; vibrar('tap'); dibujarPublicar(); },
   'bol-diseno': () => {
-    const g = borrador.bGrupos[0] || GRUPOS_BOL[0], al = S.alumnos(g)[0];
+    const g = bolPedido(borrador).grupos[0] || GRUPOS_BOL[0], al = S.alumnos(g)[0];
     const notas = {}; Object.keys(AREAS_GRUPO[g]).forEach((area, i) => { notas[`${g}|${area}|${al.k}`] = { e: ESCALA[i % ESCALA.length], t: 'Acá va lo que escribe el docente de esta área.' }; });
     abrirHoja(`<div class="det">${htmlBoletin({ titulo: borrador.titulo || tituloBoletinNuevo(), notas }, g, al)}<button class="boton boton-fantasma" data-acc="bol-diseno-volver">Volver</button></div>`);
   },
   'bol-diseno-volver': () => dibujarPublicar(),
-  'boletin-parte': d => { vista.bolLista = null; abrirParte(d.id); },
-  'boletin-seguir': d => { vista.bolSeg = d.id; irA('boletines'); },
+
   'bol-ir': d => irAlumnoBol(d.id, +d.i),
   'bol-lista': d => { vista.bolLista = vista.bolLista === d.id ? null : d.id; abrirParte(d.id); },
   'bol-escala': d => {
@@ -3473,27 +3789,23 @@ const ACC = {
     const { b, g, area } = deParte(d.id);
     const f = S.faltanNotas(b, g, area);
     if (f.length) { toast(f.length === 1 ? `Falta ${f[0].nombre}` : `Faltan ${f.length} alumnos. Te llevo al primero.`); vista.bolLista = null; abrirParte(d.id, S.alumnos(g).findIndex(x => x.k === f[0].k)); return; }
-    S.areaLista(b.id, g, area); sonar('sello'); vibrar('exito'); toast('Listo, tu parte quedó entregada'); abrirParte(d.id);
+    guardarTextoBol(d.id);
+    const e = S.entregarParte(b.id, `${g}|${area}`); sonar(e && e.etapa === 'listo' ? 'ascenso' : 'sello'); vibrar('exito'); insignias();
+    toast(e && e.etapa === 'revisar' ? `Hecha. La revisa ${nomCorto(S.revisaAhora(b, S.parteDe(b, `${g}|${area}`)))}` : 'Listo, tu parte quedó hecha');
+    cerrarHoja(true); abrirParteT(idParte(b, S.parteDe(b, `${g}|${area}`)));
   },
-  'bol-reabrir': d => { const { b, g, area } = deParte(d.id); S.reabrirArea(b.id, g, area); abrirParte(d.id); },
+  'bol-abrir': d => { vista.bolLista = null; cerrarHoja(true); abrirParte(d.id); },
+  'bol-tarea': d => { const { t, p } = deIdParte(d.id); if (t && p) guardarTextoBol(`${t.id}|${p.id}`); cerrarHoja(true); abrirParteT(d.id); },
   'bol-ver': d => abrirBoletinAlumno(d.id, d.g, d.k, d.aviso || null),
   'bol-rev': d => abrirRevision(d.id, d.g, +d.i || 0),
   'bol-entregar': d => entregarBoletin(d.id, d.g),
   'bol-pdf': d => exportarBoletin(d.id, d.g, d.k || null),
   'bol-recordar': d => {
-    const b = S.boletin(d.id), falt = Object.keys(AREAS_GRUPO[d.g]).filter(area => !S.areaHecha(b, d.g, area));
-    S.recordarBoletin(d.id, falt.map(area => `${d.g}|${area}`)); sonar('fija'); vibrar('tap');
-    toast(`Le recordamos a ${unirY(falt.map(area => AREAS_GRUPO[d.g][area].split(' ')[0]))}`); refrescar();
+    const b = S.boletin(d.id), ps = S.partesTarea(b).filter(p => p.g === d.g && S.etapa(b, p).etapa === 'hacer');
+    S.recordarPartes(d.id, ps.map(p => p.id)); sonar('fija'); vibrar('tap');
+    toast(`Le recordamos a ${unirY(ps.map(p => nomCorto(p.quien)))}`); abrirCursoBol(d.id, d.g);
   },
-  'bol-recordar-grupo': d => { S.recordarBoletin(d.id, [`${d.g}|grupo`]); sonar('fija'); vibrar('tap'); toast(`Le recordamos a ${docGrupo(d.g).split(' ')[0]}`); refrescar(); },
-  'boletin-grupo': d => { const [bid, g] = d.id.split('|'); vista.bolSeg = bid; vista.bolG = g; irA('boletines'); },
-  'bol-ok-grupo': d => {
-    if (!esDocGrupo(d.g) || !S.aprobarGrupo(d.id, d.g, U.nombre)) return;
-    sonar('sello'); vibrar('exito'); toast('Aprobado. Ahora lo revisa Dirección'); abrirRevision(d.id, d.g, revBol[d.id + d.g] || 0);
-  },
-  'bol-g': d => { vista.bolG = d.g; sonar('pestana'); refrescar(); },
-  'bol-g-volver': () => { vista.bolG = null; refrescar(); },
-  'bol-filtro': d => { vista.bolFiltro = d.id; vibrar('tap'); refrescar(); },
+  'boletin-grupo': d => { const [bid, g] = d.id.split('|'); abrirCursoBol(bid, g); },
   'rut-abrir': d => abrirRuteo(d.id),
   'rut-sec': d => {
     const sel = rut(d.k);
@@ -3506,6 +3818,13 @@ const ACC = {
   'per-abrir': d => abrirPerfil(d.id),
   'ae-grupo': d => { vista.aeG = d.g; sonar('pestana'); refrescar(); },
   'ae-volver': () => { vista.aeG = null; refrescar(); },
+  'ae-area': d => abrirArea(d.g, d.a || ''),
+  'ae-area-ok': d => {
+    const actual = d.a ? AREAS_GRUPO[d.g][d.a] : grupoPorId(d.g).docente;
+    if (d.n === actual) { cerrarHoja(); return; }
+    S.asignar(d.g, d.a || null, d.n); cerrarHoja(true); sonar('fija'); vibrar('exito');
+    toast(`${d.a ? AREAS[d.a] : 'El grupo'} de ${grupoPorId(d.g).nombre}: ahora ${d.n}`); refrescar();
+  },
   'ae-alumno': d => abrirAlumnoAE(d.f, d.n),
   'ae-ejemplo': () => abrirPrevia(leerPlanilla(PLANILLA_EJEMPLO)),
   'ae-sumar': () => sumarPrevia(),
@@ -3557,7 +3876,6 @@ const ACC = {
     S.agregarPersona(bp.nombre.trim(), bp.area); sonar('sello'); vibrar('exito');
     cerrarHoja(); toast(`${bp.nombre.trim().split(' ')[0]} quedó en ${secTxt(bp.area)}`);
   },
-  'bol-seg': d => { vista.bolSeg = d.id; vista.bolG = null; refrescar(); },
   'nv-forma': d => {
     const b = borrador;
     if (U.rol !== 'familia' && forma(b) === d.v) { b.forma = null; b.equipo = []; } else entrarForma(b, d.v);
@@ -3620,9 +3938,21 @@ window.addEventListener('enterado:sin-guardar', () => toast('No se pudo guardar.
 window.addEventListener('enterado:turno-ocupado', () => toast('Ese horario lo acaba de tomar otra familia. Elegí otro.', 3600));
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') traer(); });
 setInterval(() => { if (document.visibilityState === 'visible') traer(); }, 20000);
-function abrirDesdeUrl(url) {
-  try { const id = new URL(url, location.href).searchParams.get('aviso'); if (id && U && S.aviso(id)) abrirAviso(id); } catch (e) { /* nada */ }
+// Tocar una notificación abre lo que avisa.
+async function abrirDesdeUrl(url) {
+  try {
+    const q = new URL(url, location.href).searchParams;
+    const k = ['aviso', 'tarea', 'mensaje', 'retiro'].find(x => q.get(x));
+    if (!k || !U) return;
+    const id = q.get(k);
+    const hay = () => k === 'aviso' ? S.aviso(id) : k === 'tarea' ? S.tarea(id) : k === 'mensaje' ? S.consulta(id) : S.retiro(id);
+    if (!hay()) await traer();
+    if (!hay()) return;
+    if (k === 'aviso') abrirAviso(id); else if (k === 'tarea') abrirTarea(id); else if (k === 'mensaje') abrirConsulta(id); else abrirRetiro(id);
+  } catch (e) { /* nada */ }
 }
+if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', ev => { if (ev.data && ev.data.tipo === 'abrir') abrirDesdeUrl(ev.data.url); });
 P.registrar();
 await S.cargar();
 iniciarSesion();
+if (/[?&](aviso|tarea|mensaje|retiro)=/.test(location.search)) { const u = location.href; history.replaceState(null, '', location.pathname); abrirDesdeUrl(u); }

@@ -4,7 +4,8 @@ import { endpoint, sql } from './_lib/db.js';
 
 export async function leerEstado() {
   const q = sql();
-  const [meta] = await q`SELECT valor FROM meta WHERE clave = 'sembrado'`;
+  // Sin datos, o con los de antes de la versión 4 (Secundaria, sin compras ni legajos): la app vuelve a sembrar los de ejemplo
+  const [meta] = await q`SELECT valor FROM meta WHERE clave = 'datos-v4'`;
   if (!meta) return null;
   const [familias, avisos, lecturas, pagos, recordatorios, consultas, mensajes, tareas, hechas, retiros, rachas, v2, contactos, boletines, metas] = await q.transaction([
     // Alumnos de este año; los que se dieron de baja aparte (una familia sin ninguno queda como ex familia)
@@ -26,7 +27,7 @@ export async function leerEstado() {
     q`SELECT 1 FROM meta WHERE clave = 'datos-v2'`,
     q`SELECT id, familia_id, nombre, vinculo, mail, tel, estado, invitada_el FROM contactos WHERE quitado IS NULL ORDER BY n`,
     q`SELECT datos FROM boletines ORDER BY creada, id`,
-    q`SELECT clave, valor FROM meta WHERE clave IN ('ruteo', 'areas', 'personas', 'datos-v3')`
+    q`SELECT clave, valor FROM meta WHERE clave IN ('ruteo', 'areas', 'personas', 'legajos', 'asig')`
   ], { readOnly: true });
   const iso = d => (d ? new Date(d).toISOString() : null);
   // Los campos nuevos viven en 'extra': se suman al objeto sin pisar las columnas
@@ -86,7 +87,7 @@ export async function leerEstado() {
     return con(o, t.extra);
   });
   E.retiros = retiros.map(r => con({ id: r.id, familia: r.familia_id, alumno: r.alumno, grupo: r.grupo_id, dia: r.dia, hora: r.hora, quien: r.quien,
-    nota: r.nota, creada: iso(r.creada), visto: r.visto_el ? { el: iso(r.visto_el), quien: r.visto_quien } : null }, r.extra));
+    nota: r.nota, creada: iso(r.creada), visto: r.visto_el ? { el: iso(r.visto_el), quien: r.visto_quien, ...(r.extra && r.extra.aprobada ? { aprobada: true } : {}) } : null }, r.extra));
   E.rachas = {};
   for (const r of rachas) E.rachas[r.perfil_id] = { n: r.n, ultimo: r.ultimo };
   // Boletines, secciones (a quién llega cada pedido) y el año lectivo (en noviembre y diciembre ya se prepara el que viene)
@@ -97,9 +98,8 @@ export async function leerEstado() {
   E.personas = (mt.personas || []).filter(p => !p.quitada);
   const hoy = new Date();
   E.anio = hoy.getMonth() >= 10 ? hoy.getFullYear() + 1 : hoy.getFullYear();
-  if (!mt["datos-v3"]) E.completar3 = true;
-  // Base con datos de antes de la versión 2: la app suma lo que falta (perfiles, familias y ejemplos nuevos) sin borrar nada
-  if (!v2.length) E.completar = true;
+  E.legajos = mt.legajos || {};
+  if (mt.asig && Object.keys(mt.asig).length) E.asig = mt.asig;
   return E;
 }
 

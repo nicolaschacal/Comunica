@@ -1,7 +1,7 @@
 // POST /api/accion { tipo, ... } → guarda en la base lo que se hizo en la app (la app ya lo muestra sin esperar).
 // Publicar un aviso además manda la notificación push a quienes les llega.
 import { endpoint, sql, ErrorHttp, fecha, texto, J } from './_lib/db.js';
-import { avisarPerfiles, perfilesDeAviso, mensajeDeAviso, perfilesDeTarea, mensajeDeTarea, perfilesDeConsulta, mensajeDeConsulta, perfilesDeRetiro, mensajeDeRetiro } from './_lib/push.js';
+import { avisarPerfiles, perfilesDeAviso, mensajeDeAviso, perfilesDeTarea, mensajeDeTarea, perfilesDeConsulta, mensajeDeConsulta, perfilesDeRetiro, mensajeDeRetiro, perfilesDeNombres } from './_lib/push.js';
 
 const id = v => { const s = String(v || ''); if (!/^[\w-]{1,80}$/.test(s)) throw new ErrorHttp(400, 'id-invalido'); return s; };
 const dia = v => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null);
@@ -27,7 +27,7 @@ function insertarAvisos(q, avisos) {
 function insertarResto(q, E, mensajes, hechas) {
   const consultas = (E.consultas || []).map(x => ({ ...x, extra: extra(x, 'consulta') }));
   const tareas = (E.tareas || []).map(t => ({ ...t, extra: extra(t, 'tarea') }));
-  const retiros = (E.retiros || []).map(r => ({ ...r, extra: extra(r, 'retiro') }));
+  const retiros = (E.retiros || []).map(r => ({ ...r, extra: { ...extra(r, 'retiro'), ...(r.visto && r.visto.aprobada ? { aprobada: true } : {}) } }));
   return [
     q`INSERT INTO consultas (id, de, familia_id, grupo_id, destino, aviso_id, tema, doc, asunto, texto, adjunto, el, enterado, cerrada, visto, extra)
       SELECT id, de, familia, grupo, destino, "avisoId", tema, doc, asunto, texto, adjunto, el,
@@ -47,8 +47,8 @@ const insertarPerfiles = (q, perfiles) => q`INSERT INTO perfiles (id, rol, nombr
 const filasContactos = fams => fams.flatMap(f => (f.contactos || []).map(c => ({ id: c.id, familia_id: f.id, nombre: c.nombre, vinculo: c.vinculo || null, mail: c.mail, tel: c.tel || '', estado: c.estado === 'activa' ? 'activa' : 'invitada', invitada_el: c.invitadaEl || null })));
 const insertarContactos = (q, filas) => q`INSERT INTO contactos (id, familia_id, nombre, vinculo, mail, tel, estado, invitada_el) SELECT id, familia_id, nombre, vinculo, mail, tel, estado, invitada_el FROM jsonb_to_recordset(${J(filas)}::jsonb) AS x(id text, familia_id text, nombre text, vinculo text, mail text, tel text, estado text, invitada_el timestamptz) WHERE EXISTS (SELECT 1 FROM familias WHERE id = x.familia_id) ON CONFLICT (id) DO NOTHING`;
 const insertarBoletines = (q, bs) => q`INSERT INTO boletines (id, datos, creada) SELECT x.datos ->> 'id', x.datos, COALESCE((x.datos ->> 'creada')::timestamptz, now()) FROM jsonb_array_elements(${J(bs || [])}::jsonb) AS x(datos) ON CONFLICT (id) DO NOTHING`;
-const SECCIONES = ['direccion', 'secretaria', 'comunicacion', 'administracion', 'gestion'];
-const RUTEO_TIPOS = ['retiro', 'ausFam', 'ausPer', 'consulta', 'pago'];
+const SECCIONES = ['direccion', 'secretaria', 'comunicacion', 'administracion', 'compras', 'gestion'];
+const RUTEO_TIPOS = ['retiro', 'ausFam', 'ausPer', 'consulta', 'pago', 'compra'];
 // El ruteo de fábrica: la app lo manda al sembrar o completar
 const ruteoValido = r => Object.fromEntries(RUTEO_TIPOS.map(k => [k, (Array.isArray((r || {})[k]) ? r[k] : []).map(String).filter(x => SECCIONES.includes(x))]));
 
@@ -125,7 +125,9 @@ async function sembrar(c) {
     q`INSERT INTO meta (clave, valor) VALUES ('sembrado', ${J({ el: new Date().toISOString(), dia: c.dia || null })}::jsonb) ON CONFLICT (clave) DO UPDATE SET valor = EXCLUDED.valor`,
     q`INSERT INTO meta (clave, valor) VALUES ('datos-v2', ${J({ el: new Date().toISOString() })}::jsonb) ON CONFLICT (clave) DO NOTHING`,
     q`INSERT INTO meta (clave, valor) VALUES ('ruteo', ${J(ruteoValido(E.ruteo))}::jsonb), ('areas', '{}'::jsonb), ('personas', '[]'::jsonb) ON CONFLICT (clave) DO UPDATE SET valor = EXCLUDED.valor`,
-    q`INSERT INTO meta (clave, valor) VALUES ('datos-v3', ${J({ el: new Date().toISOString() })}::jsonb) ON CONFLICT (clave) DO NOTHING`
+    q`INSERT INTO meta (clave, valor) VALUES ('datos-v3', ${J({ el: new Date().toISOString() })}::jsonb) ON CONFLICT (clave) DO NOTHING`,
+    // Versión 4: Inicial 1 a 5 y Primaria 1° a 6°, compras, tareas de equipo con el boletín cargado en el legajo de cada alumno
+    q`INSERT INTO meta (clave, valor) VALUES ('legajos', ${J(E.legajos || {})}::jsonb), ('asig', '{}'::jsonb), ('datos-v4', ${J({ el: new Date().toISOString() })}::jsonb) ON CONFLICT (clave) DO UPDATE SET valor = EXCLUDED.valor`
   ]);
   return { ok: true };
 }
@@ -184,6 +186,14 @@ const parteBoletin = (b, parte, clave, valor) => sql()`UPDATE boletines SET dato
 const clave = (...p) => p.map(x => String(x || '')).join('|').slice(0, 200);
 const area = v => { const s = String(v || ''); if (!/^[a-z]{1,30}$/.test(s)) throw new ErrorHttp(400, 'area-invalida'); return s; };
 const contacto = c => ({ nombre: texto(String(c.nombre || '').trim(), 120), vinculo: texto(c.vinculo || 'Contacto', 40), mail: texto(String(c.mail || '').trim().toLowerCase(), 120), tel: texto(c.tel || '', 40) });
+
+// Una tarea con sus datos para la notificación
+async function tareaPush(tid) {
+  const [t] = await sql()`SELECT id, autor, titulo, texto, para, extra FROM tareas WHERE id = ${tid}`;
+  return t || null;
+}
+const nombres = v => (Array.isArray(v) ? v : []).map(x => texto(String(x), 120)).filter(Boolean).slice(0, 200);
+const TABLA_EDITAR = { aviso: 'avisos', tarea: 'tareas', consulta: 'consultas' };
 
 const ACCIONES = {
   sembrar,
@@ -287,14 +297,39 @@ const ACCIONES = {
   // ---------- Tareas ----------
   async tarea(c) {
     const t = c.tarea || {};
-    const para = (Array.isArray(t.para) ? t.para : []).map(String).filter(k => /^[fu]:[\w-]+$/.test(k)).slice(0, 200);
+    const para = (Array.isArray(t.para) ? t.para : []).map(String).filter(k => /^[fu]:[\w-]+$/.test(k) || /^n:[^\n]{1,120}$/.test(k)).slice(0, 200);
     const ex = extra(t, 'tarea');
     const [nuevo] = await sql()`INSERT INTO tareas (id, autor, titulo, texto, aviso_id, vence, para, creada, extra)
       VALUES (${id(t.id)}, ${id(t.autor)}, ${texto(t.titulo, 200)}, ${texto(t.texto, 2000) || ''}, ${t.avisoId ? id(t.avisoId) : null}, ${dia(t.vence)}, ${para}, ${fecha(t.creada)}, ${J(ex)}::jsonb)
       ON CONFLICT (id) DO NOTHING RETURNING id`;
     let push = 0;
-    if (nuevo) { const k = { ...t, para, extra: ex }; push = await avisarPerfiles(await perfilesDeTarea(k), mensajeDeTarea(k)); }
+    if (nuevo) { const k = { ...t, para, extra: ex }; push = await avisarPerfiles(await perfilesDeTarea(k, nombres(c.avisar)), mensajeDeTarea(k)); }
     return { ok: true, push };
+  },
+  // Una parte de una tarea cambia de etapa (Por hacer → Para revisar → Listo, o vuelve con un comentario)
+  async tareaParte(c) {
+    const tid = id(c.id), pid = texto(String(c.pid || ''), 200), e = c.e || {};
+    if (!pid) throw new ErrorHttp(400, 'parte-invalida');
+    const q = sql();
+    const listo = e.etapa === 'listo';
+    await q.transaction([
+      q`UPDATE tareas SET extra = jsonb_set(extra, '{est}', COALESCE(extra -> 'est', '{}'::jsonb) || jsonb_build_object(${pid}::text, ${J(e)}::jsonb)) WHERE id = ${tid}`,
+      listo ? q`INSERT INTO tarea_hechas (tarea_id, clave, el) SELECT ${tid}, ${pid}, ${fecha(e.el)} WHERE EXISTS (SELECT 1 FROM tareas WHERE id = ${tid}) ON CONFLICT DO NOTHING`
+        : q`DELETE FROM tarea_hechas WHERE tarea_id = ${tid} AND clave = ${pid}`
+    ]);
+    let push = 0;
+    const t = await tareaPush(tid);
+    if (t && Array.isArray(c.avisar) && c.avisar.length) {
+      const m = mensajeDeTarea(t);
+      m.titulo = (e.etapa === 'revisar' ? 'Para revisar: ' : listo ? 'Lista: ' : e.devuelta ? 'Para corregir: ' : 'Tarea: ') + t.titulo;
+      if (e.devuelta && e.devuelta.texto) m.cuerpo = String(e.devuelta.texto).slice(0, 140);
+      push = await avisarPerfiles(await perfilesDeNombres(nombres(c.avisar)), m);
+    }
+    return { ok: true, push };
+  },
+  async tareaEntregado(c) {
+    await sql()`UPDATE tareas SET extra = jsonb_set(extra, '{entregados}', COALESCE(extra -> 'entregados', '{}'::jsonb) || jsonb_build_object(${id(c.g)}::text, ${J({ el: fecha((c.x || {}).el), avisoId: (c.x || {}).avisoId ? id(c.x.avisoId) : null })}::jsonb)) WHERE id = ${id(c.id)}`;
+    return { ok: true };
   },
   async tareaMarcar(c) {
     const clave = String(c.clave || '');
@@ -304,7 +339,49 @@ const ACCIONES = {
     return { ok: true };
   },
   async tareaRecordar(c) {
-    await sql()`UPDATE tareas SET recordada = ${fecha(c.el)} WHERE id = ${id(c.id)}`;
+    const el = fecha(c.el), tid = id(c.id);
+    const pids = (Array.isArray(c.pids) ? c.pids : []).map(x => String(x).slice(0, 200)).slice(0, 300);
+    await sql()`UPDATE tareas SET recordada = ${el}, extra = jsonb_set(extra, '{recordados}', COALESCE(extra -> 'recordados', '{}'::jsonb) || (SELECT COALESCE(jsonb_object_agg(k, ${el}::text), '{}'::jsonb) FROM unnest(${pids}::text[]) k)) WHERE id = ${tid}`;
+    let push = 0;
+    const t = await tareaPush(tid);
+    if (t) {
+      const m = { ...mensajeDeTarea(t), titulo: 'Recordatorio: ' + t.titulo };
+      push = await avisarPerfiles(nombres(c.avisar).length ? await perfilesDeNombres(nombres(c.avisar)) : await perfilesDeTarea(t), m);
+    }
+    return { ok: true, push };
+  },
+  // ---------- Editar y borrar lo que uno mandó ----------
+  // Lo editado le vuelve a llegar a los mismos, con la misma etiqueta (reemplaza la notificación anterior)
+  async editar(c) {
+    const tabla = TABLA_EDITAR[c.tipo];
+    if (!tabla) throw new ErrorHttp(400, 'tipo-invalido');
+    const q = sql(), xid = id(c.id), tit = texto(c.titulo, 200), tx = texto(c.texto, 5000) || '', el = fecha(c.el);
+    if (!tit) throw new ErrorHttp(400, 'falta-titulo');
+    const ed = J({ editado: el });
+    let push = 0;
+    if (c.tipo === 'aviso') {
+      const [a] = await q`UPDATE avisos SET titulo = ${tit}, texto = ${tx}, extra = extra || ${ed}::jsonb WHERE id = ${xid} RETURNING id, autor, titulo, texto, alcance, prioridad, extra`;
+      if (a) { const m = mensajeDeAviso(a); m.titulo = 'Editado: ' + a.titulo; push = await avisarPerfiles(await perfilesDeAviso(a), m); }
+    } else if (c.tipo === 'tarea') {
+      const [t] = await q`UPDATE tareas SET titulo = ${tit}, texto = ${tx}, extra = extra || ${ed}::jsonb WHERE id = ${xid} RETURNING id, autor, titulo, texto, para, extra`;
+      if (t) {
+        const m = { ...mensajeDeTarea(t), titulo: 'Editado: ' + t.titulo };
+        push = await avisarPerfiles(await perfilesDeTarea(t, nombres(c.avisar)), m);
+      }
+    } else {
+      const cs = await q`UPDATE consultas SET asunto = ${tit}, texto = ${tx}, extra = extra || ${ed}::jsonb
+        WHERE id = ${xid} OR (extra ->> 'lote' IS NOT NULL AND extra ->> 'lote' = (SELECT extra ->> 'lote' FROM consultas WHERE id = ${xid}))
+        RETURNING id, de, familia_id AS familia, grupo_id AS grupo, destino, asunto, extra`;
+      for (const k of cs) push += await avisarPerfiles(await perfilesDeConsulta(k, k.de), { ...mensajeDeConsulta(k, tx), titulo: 'Editado: ' + k.asunto });
+    }
+    return { ok: true, push };
+  },
+  async borrar(c) {
+    const xid = id(c.id), q = sql();
+    if (c.tipo === 'aviso') await q`DELETE FROM avisos WHERE id = ${xid}`;
+    else if (c.tipo === 'tarea') await q`DELETE FROM tareas WHERE id = ${xid}`;
+    else if (c.tipo === 'consulta') await q`DELETE FROM consultas WHERE id = ${xid} OR (extra ->> 'lote' IS NOT NULL AND extra ->> 'lote' = (SELECT extra ->> 'lote' FROM consultas WHERE id = ${xid}))`;
+    else throw new ErrorHttp(400, 'tipo-invalido');
     return { ok: true };
   },
   // ---------- Retiros ----------
@@ -318,9 +395,17 @@ const ACCIONES = {
     if (nuevo) push = await avisarPerfiles(await perfilesDeRetiro(r), mensajeDeRetiro(r));
     return { ok: true, push };
   },
+  // Compra: quien la recibe la aprueba (si se pidió con 10 días hábiles o más) y le llega a quien la pidió
   async retiroVisto(c) {
-    await sql()`UPDATE retiros SET visto_el = ${fecha(c.el)}, visto_quien = ${texto(c.quien, 120)} WHERE id = ${id(c.id)} AND visto_el IS NULL`;
-    return { ok: true };
+    const ap = c.aprobada === true;
+    const [r] = await sql()`UPDATE retiros SET visto_el = ${fecha(c.el)}, visto_quien = ${texto(c.quien, 120)}, extra = CASE WHEN ${ap} THEN extra || '{"aprobada": true}'::jsonb ELSE extra END
+      WHERE id = ${id(c.id)} AND visto_el IS NULL RETURNING id, dia::text AS dia, extra`;
+    let push = 0;
+    if (r && ap && r.extra && r.extra.autorId) {
+      const t = String(r.extra.texto || '').split('\n')[0];
+      push = await avisarPerfiles([String(r.extra.autorId)], { titulo: 'Compra aprobada: ' + t, cuerpo: `La aprobó ${texto(c.quien, 120)}.`, tag: 'retiro-' + r.id, url: '/?retiro=' + encodeURIComponent(r.id), urgente: false });
+    }
+    return { ok: true, push };
   },
   // ---------- Secciones (Gestión) ----------
   async ruteo(c) {
@@ -359,10 +444,31 @@ const ACCIONES = {
     await sql()`INSERT INTO boletines (id, datos, creada) VALUES (${datos.id}, ${J(datos)}::jsonb, ${fecha(b.creada)}) ON CONFLICT (id) DO NOTHING`;
     return { ok: true };
   },
+  // Lo cargado en un boletín vive en el legajo del alumno: legajos[alumno][tarea][área]
   async boletinNota(c) {
-    const n = c.nota || {};
-    await parteBoletin(c.id, 'notas', clave(id(c.g), area(c.area), texto(c.k, 160)), { e: texto(n.e, 30) || undefined, t: texto(n.t, 2000) || undefined });
+    const n = c.nota || {}, k = texto(String(c.k || ''), 160), tid = id(c.id), ar = area(c.area);
+    if (!k) throw new ErrorHttp(400, 'falta-alumno');
+    const nota = { ...(n.e ? { e: texto(n.e, 30) } : {}), ...(n.t ? { t: texto(n.t, 2000) } : {}) };
+    await sql()`INSERT INTO meta (clave, valor) VALUES ('legajos', jsonb_build_object(${k}::text, jsonb_build_object(${tid}::text, jsonb_build_object(${ar}::text, ${J(nota)}::jsonb))))
+      ON CONFLICT (clave) DO UPDATE SET valor = meta.valor || jsonb_build_object(${k}::text, COALESCE(meta.valor -> ${k}::text, '{}'::jsonb)
+        || jsonb_build_object(${tid}::text, COALESCE(meta.valor -> ${k}::text -> ${tid}::text, '{}'::jsonb) || jsonb_build_object(${ar}::text, ${J(nota)}::jsonb)))`;
     return { ok: true };
+  },
+  // Gestión cambia quién tiene un área en un grupo (o quién está a cargo). Lo pendiente pasa a esa persona y le llega.
+  async asignar(c) {
+    const g = id(c.g), nom = texto(String(c.nombre || '').trim(), 120), ar = c.area ? area(c.area) : null;
+    if (!nom) throw new ErrorHttp(400, 'falta-nombre');
+    const q = sql();
+    const dato = ar ? { areas: { [ar]: nom } } : { docente: nom };
+    await q.transaction([
+      q`INSERT INTO meta (clave, valor) VALUES ('asig', jsonb_build_object(${g}::text, ${J(dato)}::jsonb))
+        ON CONFLICT (clave) DO UPDATE SET valor = meta.valor || jsonb_build_object(${g}::text, COALESCE(meta.valor -> ${g}::text, '{}'::jsonb) || ${J(ar ? {} : dato)}::jsonb
+          || CASE WHEN ${!!ar} THEN jsonb_build_object('areas', COALESCE(meta.valor -> ${g}::text -> 'areas', '{}'::jsonb) || ${J(dato.areas || {})}::jsonb) ELSE '{}'::jsonb END)`,
+      ar ? q`SELECT 1` : q`UPDATE grupos SET docente = ${nom} WHERE id = ${g}`,
+      q`UPDATE perfiles SET grupos = array_append(grupos, ${g}) WHERE rol = 'docente' AND nombre = ${nom} AND NOT (${g} = ANY(grupos))`
+    ]);
+    const push = await avisarPerfiles(await perfilesDeNombres([nom]), { titulo: `Te asignaron ${ar ? texto(c.areaTxt || ar, 40) + ' en ' : ''}${texto(c.grupo || g, 40)}`, cuerpo: 'Lo que estaba pendiente ahí te queda a vos.', tag: 'tarea-asig-' + g, url: '/', urgente: false });
+    return { ok: true, push };
   },
   async boletinHecho(c) { await parteBoletin(c.id, 'hechos', clave(id(c.g), area(c.area)), new Date().toISOString()); return { ok: true }; },
   async boletinReabrir(c) {

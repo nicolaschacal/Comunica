@@ -8,35 +8,34 @@ export const INSTITUCION = { nombre: 'Colegio Demo', corto: 'Demo' };
 
 export const NIVELES = [
   { id: 'ini', nombre: 'Inicial' },
-  { id: 'pri', nombre: 'Primaria' },
-  { id: 'sec', nombre: 'Secundaria' }
+  { id: 'pri', nombre: 'Primaria' }
 ];
 
 export const GRUPOS = [
-  { id: 's4', nombre: 'Sala 4', nivel: 'ini', docente: 'Valeria Ortiz' },
-  { id: 's5', nombre: 'Sala 5', nivel: 'ini', docente: 'Paula Giménez' },
+  { id: 's1', nombre: 'Inicial 1', nivel: 'ini', docente: 'Camila Ferreira' },
+  { id: 's2', nombre: 'Inicial 2', nivel: 'ini', docente: 'Daniela Pintos' },
+  { id: 's3', nombre: 'Inicial 3', nivel: 'ini', docente: 'Verónica Luna' },
+  { id: 's4', nombre: 'Inicial 4', nivel: 'ini', docente: 'Valeria Ortiz' },
+  { id: 's5', nombre: 'Inicial 5', nivel: 'ini', docente: 'Paula Giménez' },
   { id: '1a', nombre: '1° A', nivel: 'pri', docente: 'Marcela Díaz' },
   { id: '2a', nombre: '2° A', nivel: 'pri', docente: 'Florencia Rey' },
   { id: '3a', nombre: '3° A', nivel: 'pri', docente: 'Laura Méndez' },
   { id: '4a', nombre: '4° A', nivel: 'pri', docente: 'Natalia Cuello' },
   { id: '5a', nombre: '5° A', nivel: 'pri', docente: 'Ricardo Mena' },
-  { id: '6a', nombre: '6° A', nivel: 'pri', docente: 'Jorge Silva' },
-  { id: '1s', nombre: '1° Año', nivel: 'sec', docente: 'Ana Castro' },
-  { id: '2s', nombre: '2° Año', nivel: 'sec', docente: 'Hernán Olivera' },
-  { id: '3s', nombre: '3° Año', nivel: 'sec', docente: 'Silvia Rocha' },
-  { id: '4s', nombre: '4° Año', nivel: 'sec', docente: 'Diego Ferreira' }
+  { id: '6a', nombre: '6° A', nivel: 'pri', docente: 'Jorge Silva' }
 ];
 
 // Las secciones del personal. Cada tipo de pedido llega solo a la sección que Gestión eligió; nadie elige a quién va.
-export const SECCIONES = { direccion: 'Dirección', secretaria: 'Secretaría', comunicacion: 'Comunicación', administracion: 'Administración', gestion: 'Gestión' };
+export const SECCIONES = { direccion: 'Dirección', secretaria: 'Secretaría', comunicacion: 'Comunicación', administracion: 'Administración', compras: 'Compras', gestion: 'Gestión' };
 export const RUTEO_TIPOS = [
   { k: 'retiro', txt: 'Retiros y permisos' },
   { k: 'ausFam', txt: 'Ausencias de alumnos' },
   { k: 'ausPer', txt: 'Ausencias del personal' },
   { k: 'consulta', txt: 'Consultas generales' },
-  { k: 'pago', txt: 'Pagos y cuotas' }
+  { k: 'pago', txt: 'Pagos y cuotas' },
+  { k: 'compra', txt: 'Solicitudes de compra' }
 ];
-export const RUTEO_INICIAL = { retiro: ['secretaria'], ausFam: ['secretaria'], ausPer: ['secretaria', 'administracion'], consulta: ['comunicacion'], pago: ['administracion'] };
+export const RUTEO_INICIAL = { retiro: ['secretaria'], ausFam: ['secretaria'], ausPer: ['secretaria', 'administracion'], consulta: ['comunicacion'], pago: ['administracion'], compra: ['compras'] };
 
 // Los perfiles de prueba (login simulado)
 export const USUARIOS = [
@@ -48,10 +47,16 @@ export const USUARIOS = [
     desc: 'Decide lo que hay que aprobar, como los boletines, y sigue todo.' },
   { id: 'comunicacion', rol: 'direccion', area: 'comunicacion', etiqueta: 'Comunicación', nombre: 'Valeria Costa', cargo: 'Comunicación', grupos: GRUPOS.map(g => g.id), color: '#5B8DEF',
     desc: 'Publica los avisos del colegio y responde las consultas generales.' },
-  { id: 'secretaria', rol: 'direccion', area: 'secretaria', etiqueta: 'Secretaría', nombre: 'Lucía Ferrer', cargo: 'Secretaría', grupos: GRUPOS.map(g => g.id), color: '#1FB59A',
+  { id: 'secretaria', rol: 'direccion', area: 'secretaria', etiqueta: 'Secretaría', nombre: 'Lucía Ferrer', cargo: 'Secretaría escolar', grupos: GRUPOS.map(g => g.id), color: '#1FB59A',
     desc: 'Recibe retiros, permisos y ausencias de alumnos y del personal.' },
-  { id: 'admin', rol: 'admin', area: 'administracion', nombre: 'Carla Suárez', cargo: 'Administración', grupos: [], color: '#FF8A5B',
+  { id: 'secadmin', rol: 'direccion', area: 'secretaria', etiqueta: 'Secretaría', nombre: 'Mónica Torres', cargo: 'Secretaría administrativa', grupos: GRUPOS.map(g => g.id), color: '#5B8DEF',
+    desc: 'Lleva los trámites y las ausencias del personal.' },
+  { id: 'admin', rol: 'admin', area: 'administracion', nombre: 'Carla Suárez', cargo: 'Contable', grupos: [], color: '#FF8A5B',
     desc: 'Registra pagos de cuotas, emite recibos y recuerda vencimientos.' },
+  { id: 'contable', rol: 'admin', area: 'administracion', nombre: 'Gustavo Ríos', cargo: 'Contable', grupos: [], color: '#8B6CF6',
+    desc: 'Sigue las cuotas y los recibos junto a Carla.' },
+  { id: 'compras', rol: 'admin', area: 'compras', etiqueta: 'Compras', nombre: 'Patricia Olivera', cargo: 'Compras', grupos: [], color: '#1FB59A',
+    desc: 'Recibe las solicitudes de compra y las aprueba.' },
   { id: 'gestion', rol: 'direccion', area: 'gestion', etiqueta: 'Gestión', nombre: 'Sergio Vidal', cargo: 'Gestión', grupos: GRUPOS.map(g => g.id), color: '#8B6CF6',
     desc: 'Gestiona los perfiles y decide a qué sección llega cada tipo.' },
   { id: 'familia', rol: 'familia', nombre: 'Familia Pereira', cargo: 'Mariana y Pablo Pereira', grupos: ['3a', 's5'], color: '#1FB59A', familia: 'f-pereira',
@@ -74,7 +79,7 @@ function azarSemilla(semilla) {
   return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
 }
 
-const FAMILIAS_POR_GRUPO = 8;
+const FAMILIAS_POR_GRUPO = 10;
 
 export function construirFamilias() {
   const r = azarSemilla(7);
@@ -82,29 +87,17 @@ export function construirFamilias() {
     { nombre: 'Sofía', grupo: '3a' }, { nombre: 'Tomás', grupo: 's5' }
   ] }];
   let k = 0;
-  for (const g of GRUPOS.filter(x => !GRUPOS_NUEVOS.includes(x.id))) {
+  for (const g of GRUPOS) {
     const ya = familias.filter(f => f.alumnos.some(a => a.grupo === g.id)).length;
     for (let i = ya; i < FAMILIAS_POR_GRUPO; i++) {
-      const ap = APELLIDOS[k % APELLIDOS.length];
+      const ap = APELLIDOS[k % APELLIDOS.length] + (k >= APELLIDOS.length ? ' ' + APELLIDOS[(k * 7 + 3) % APELLIDOS.length] : '');
       const nom = NOMBRES[Math.floor(r() * NOMBRES.length)];
       familias.push({ id: 'f' + (++k), nombre: 'Familia ' + ap, alumnos: [{ nombre: nom, grupo: g.id }] });
     }
   }
-  // 3° A con un grupo real de 30 familias, para ver cómo se elige a quién escribir
-  const r2 = azarSemilla(11);
-  for (let i = 0; familias.filter(f => f.alumnos.some(a => a.grupo === '3a')).length < 30; i++) {
-    familias.push({ id: 'f3a-' + (i + 1), nombre: 'Familia ' + APELLIDOS[30 + i], alumnos: [{ nombre: NOMBRES[Math.floor(r2() * NOMBRES.length)], grupo: '3a' }] });
-  }
-  familias.push(...familiasNuevas());
   return familias;
 }
-// Los grupos que se sumaron después (2°, 4° y 5°): sus familias tienen ids propios para no pisar a las que ya había
-const GRUPOS_NUEVOS = ['2a', '4a', '5a', '2s', '3s'];
-export function familiasNuevas() {
-  const r = azarSemilla(31);
-  return GRUPOS_NUEVOS.flatMap((g, j) => Array.from({ length: FAMILIAS_POR_GRUPO }, (_, i) => ({ id: `fn-${g}-${i + 1}`,
-    nombre: 'Familia ' + APELLIDOS[(j * FAMILIAS_POR_GRUPO + i + 17) % APELLIDOS.length], alumnos: [{ nombre: NOMBRES[Math.floor(r() * NOMBRES.length)], grupo: g }] })));
-}
+export const familiasNuevas = () => [];
 
 // Fechas relativas a hoy (yyyy-mm-dd en hora local)
 export function isoDia(d) {
@@ -162,12 +155,12 @@ export function avisosIniciales() {
     { id: 'a9', titulo: 'Día sin clases: jornada docente', texto: 'Ese día no hay clases en ningún nivel por la jornada de planificación docente.',
       autor: 'direccion', fecha: haceHoras(200), alcance: { tipo: 'todos' }, prioridad: 'info', accion: 'enterado',
       evento: { dia: diaHabil(5), hora: null, fin: null, lugar: 'Todo el colegio' } },
-    { id: 'a10', titulo: 'Fiesta de cumpleaños del mes en Sala 5', texto: 'Festejamos a los cumpleañeros del mes. Pueden mandar algo para compartir.',
+    { id: 'a10', titulo: 'Fiesta de cumpleaños del mes en Inicial 5', texto: 'Festejamos a los cumpleañeros del mes. Pueden mandar algo para compartir.',
       autor: 'direccion', fecha: haceHoras(36), alcance: { tipo: 'grupo', id: 's5' }, prioridad: 'info', accion: 'confirmar',
-      evento: { dia: diaHabil(3), hora: '10:30', fin: '11:30', lugar: 'Sala 5' } },
-    { id: 'a11', titulo: 'Prueba escrita de 4° Año', texto: 'Matemática, temas de las unidades 4 y 5.',
-      autor: 'direccion', fecha: haceHoras(60), alcance: { tipo: 'grupo', id: '4s' }, prioridad: 'info', accion: 'enterado',
-      evento: { dia: diaHabil(3), hora: '08:00', fin: '09:30', lugar: 'Aula de 4° Año' } },
+      evento: { dia: diaHabil(3), hora: '10:30', fin: '11:30', lugar: 'Salón de Inicial 5' } },
+    { id: 'a11', titulo: 'Prueba de Matemática de 5° A', texto: 'Temas de las unidades 4 y 5.',
+      autor: 'direccion', fecha: haceHoras(60), alcance: { tipo: 'grupo', id: '5a' }, prioridad: 'info', accion: 'enterado',
+      evento: { dia: diaHabil(3), hora: '08:00', fin: '09:30', lugar: 'Aula de 5° A' } },
     { id: 'a13', titulo: 'Feria de ciencias: elegir el proyecto', texto: 'Cada equipo elige su proyecto para la feria. Lo vemos en clase el jueves.',
       autor: 'docente', autorId: 'ciencias', fecha: haceHoras(28), alcance: { tipo: 'grupo', id: '6a' }, prioridad: 'info', accion: 'enterado', evento: null },
     { id: 'a14', titulo: 'Traer una lupa para Ciencias', texto: 'El martes observamos hojas e insectos en el patio. Si tienen una lupa en casa, que la traigan con nombre.',
@@ -176,13 +169,13 @@ export function avisosIniciales() {
     { id: 'a15', titulo: 'Visita al laboratorio de la UTU', texto: 'Visitamos el laboratorio de química. Salimos 13:30 y volvemos 16:00. Necesitamos la autorización de cada familia.',
       autor: 'docente', autorId: 'ciencias', fecha: haceHoras(220), alcance: { tipo: 'grupo', id: '6a' }, prioridad: 'info', accion: 'autorizar',
       evento: { dia: diaHabil(8), hora: '13:30', fin: '16:00', lugar: 'UTU' } },
-    { id: 'a12', titulo: 'Olvido de abrigos', texto: 'Quedaron varios abrigos sin nombre en Secundaria. Están en la portería hasta el fin de semana.',
-      autor: 'direccion', fecha: haceHoras(12), alcance: { tipo: 'nivel', id: 'sec' }, prioridad: 'info', accion: 'enterado', evento: null },
+    { id: 'a12', titulo: 'Olvido de abrigos', texto: 'Quedaron varios abrigos sin nombre en Inicial. Están en la portería hasta el fin de semana.',
+      autor: 'direccion', fecha: haceHoras(12), alcance: { tipo: 'nivel', id: 'ini' }, prioridad: 'info', accion: 'enterado', evento: null },
     { id: 'a-acomp', titulo: 'Reunión de acompañamiento', texto: 'Cada familia tiene 15 minutos con la maestra para conversar sobre cómo va el año. Elijan su horario. Si ninguno les sirve, escríbanme.',
       autor: 'docente', fecha: haceHoras(4), alcance: { tipo: 'grupo', id: '3a' }, prioridad: 'info', accion: 'agendar', destacado: true,
       agenda: { min: 15, dias: [{ dia: diaHabil(3), desde: '17:00', hasta: '19:00' }, { dia: diaHabil(4), desde: '17:00', hasta: '19:00' }, { dia: diaHabil(5), desde: '08:00', hasta: '10:00' }] },
       evento: { dia: diaHabil(3), hora: '17:00', fin: '19:00', lugar: 'Aula de 3° A' } },
-    { id: 'a-acomp5', titulo: 'Reunión de acompañamiento', texto: 'Cada familia tiene 10 minutos con la maestra de Sala 5. Elijan su horario.',
+    { id: 'a-acomp5', titulo: 'Reunión de acompañamiento', texto: 'Cada familia tiene 10 minutos con la maestra de Inicial 5. Elijan su horario.',
       autor: 'direccion', fecha: haceHoras(3), alcance: { tipo: 'grupo', id: 's5' }, prioridad: 'info', accion: 'agendar', destacado: true,
       agenda: { min: 10, dias: [{ dia: diaHabil(4), desde: '08:00', hasta: '09:30' }, { dia: diaHabil(6), desde: '13:00', hasta: '14:00' }] },
       evento: { dia: diaHabil(4), hora: '08:00', fin: '09:30', lugar: 'Salón de Inicial' } },
@@ -297,7 +290,7 @@ export function consultasIniciales(familias) {
   const h = n => new Date(Date.now() - n * 3600e3).toISOString();
   const [f3a1, f3a2, f3a3] = del('3a');
   const [fs5] = del('s5');
-  const fsec = del('4s')[0];
+  const fsec = del('5a')[0];
   const nov = mesesCuota().slice(-2)[0];
   const novTxt = nov.fecha.toLocaleDateString('es-UY', { month: 'long' }).toLowerCase();
   const novMonto = '$ ' + (CUOTA * familias.find(f => f.id === 'f-pereira').alumnos.length).toLocaleString('es-UY');
@@ -321,7 +314,7 @@ export function consultasIniciales(familias) {
     { id: 'c5', de: 'personal', familia: f3a3.id, grupo: '3a', destino: 'docente', avisoId: null, tema: 'pedido',
       asunto: 'Autorización firmada de la salida', texto: 'Hola. Necesito que me manden firmada la autorización de la salida antes del jueves. Gracias.',
       el: h(30), respuestas: [{ de: 'familia', texto: 'Perfecto, mañana la manda en la mochila.', el: h(22) }], enterado: false, cerrada: { el: h(21) }, visto: { familia: h(22), personal: h(21) } },
-    { id: 'c6', de: 'familia', familia: fsec.id, grupo: '4s', destino: 'comunicacion', avisoId: 'a1', tema: 'comunicado',
+    { id: 'c6', de: 'familia', familia: fsec.id, grupo: '5a', destino: 'comunicacion', avisoId: 'a1', tema: 'comunicado',
       asunto: 'Paro: ¿hay transporte escolar?', texto: 'Por el paro de mañana, ¿el transporte escolar igual pasa a las 15:00?',
       el: h(1.5), respuestas: [], enterado: false, cerrada: null, visto: {} },
     { id: 'c7', de: 'familia', familia: fs5.id, grupo: 's5', destino: 'comunicacion', avisoId: 'a10', tema: 'comunicado',
@@ -339,7 +332,7 @@ export function consultasIniciales(familias) {
     { id: 'c11', de: 'familia', familia: 'f-pereira', grupo: 's5', destino: 'administracion', avisoId: null, tema: 'documento', doc: 'Constancia de inscripción',
       asunto: 'Constancia de inscripción · Tomás', texto: 'Para la mutualista. Gracias.',
       el: h(75), respuestas: [{ de: 'personal', texto: 'Acá la tienen. Queda también en su Legajo.', el: h(70),
-        adjunto: { tipo: 'pdf', nombre: 'Constancia de inscripción · Tomás.pdf', url: constancia('Constancia de inscripción', 'Tomás Pereira', 'Sala 5 · Inicial') } }],
+        adjunto: { tipo: 'pdf', nombre: 'Constancia de inscripción · Tomás.pdf', url: constancia('Constancia de inscripción', 'Tomás Pereira', 'Inicial 5') } }],
       enterado: false, cerrada: { el: h(70) }, visto: { familia: h(60), personal: h(70) } }
   ];
 }
@@ -372,8 +365,27 @@ export function tareasIniciales(familias) {
     { id: 't4', autor: 'docente', titulo: 'Reservar el ómnibus para la salida al museo', texto: 'Somos 26 con las dos acompañantes.', avisoId: 'a2', vence: diaHabil(1),
       para: ['u:direccion'], hechas: { 'u:direccion': h(15) }, creada: h(19) },
     { id: 't5', autor: 'ciencias', titulo: 'Traer el cuaderno de laboratorio firmado', texto: 'Con la firma de un adulto en la primera hoja.', avisoId: null, vence: diaHabil(3),
-      para: fs6.map(f => 'f:' + f.id), hechas: Object.fromEntries(fs6.slice(0, 3).map(f => ['f:' + f.id, h(20)])), creada: h(30) }
-  ];
+      para: fs6.map(f => 'f:' + f.id), hechas: Object.fromEntries(fs6.slice(0, 3).map(f => ['f:' + f.id, h(20)])), creada: h(30) },
+    planificacionInicial(),
+    boletinInicial(familias)
+  ].map(t => ({ entrega: 'hecho', revisan: [], est: {}, ...t }));
+}
+// Una tarea de equipo con archivo: Dirección pide la planificación y la revisa. Una parte en cada etapa.
+function planificacionInicial() {
+  const h = n => new Date(Date.now() - n * 3600e3).toISOString();
+  const plan = (quien, g) => ({ tipo: 'pdf', nombre: `Planificación ${g} · ${quien}.pdf`,
+    url: pdfSimple(`Planificación del 2° período · ${g}`, [`Docente: ${quien}`, '', '1. Temas de cada mes.', '2. Proyectos y evaluaciones.', '3. Salidas didácticas previstas.'], `${INSTITUCION.nombre} · documento de prueba`) });
+  const ok = (el, quien = 'Andrés Rivas') => [{ quien, el }];
+  return { id: 'tp1', autor: 'direccion', titulo: 'Entregar la planificación del 2° período', texto: 'En PDF, con los temas de cada mes y las salidas previstas.', avisoId: null, vence: diaHabil(4),
+    entrega: 'archivo', revisan: ['autor'], creada: h(50),
+    para: ['u:docente', 'u:ciencias', 'n:Florencia Rey', 'n:Ricardo Mena', 'n:Jorge Silva'],
+    est: {
+      'u:ciencias': { etapa: 'hacer', archivo: plan('Martín Lagos', 'Ciencias'), devuelta: { quien: 'Andrés Rivas', texto: 'Sumá las fechas de las salidas, así coordinamos el ómnibus.', el: h(6) } },
+      'n:Florencia Rey': { etapa: 'listo', paso: 1, el: h(20), entregada: h(30), archivo: plan('Florencia Rey', '2° A'), ok: ok(h(20)) },
+      'n:Ricardo Mena': { etapa: 'revisar', paso: 0, el: h(9), entregada: h(9), archivo: plan('Ricardo Mena', '5° A'), ok: [] },
+      'n:Jorge Silva': { etapa: 'revisar', paso: 0, el: h(3), entregada: h(3), archivo: plan('Jorge Silva', '6° A'), ok: [] }
+    },
+    hechas: { 'n:Florencia Rey': h(20) }, recordados: {} };
 }
 
 // Retiros de ejemplo: avisos de las familias sobre quién retira a un alumno
@@ -389,7 +401,7 @@ export function ausenciasIniciales(familias) {
   const fam = (id, f, g, n, texto, visto) => ({ id, clase: 'ausencia', familia: f.id, alumnos: al(f, g), alumno: al(f, g).map(a => a.nombre).join(' y '), grupo: g, dia: atras(n), hora: '', quien: '', texto,
     dests: [{ tipo: 'docente', grupo: g }, { tipo: 'seccion', s: 'secretaria' }], creada: h(n * 24 + 14), visto: visto ? { el: h(n * 24 + 12), quien: visto } : null });
   return [
-    fam('au1', fp, 's5', 4, 'Con fiebre, se queda en casa.', doc('s5')),
+    { ...fam('au1', fp, 's5', 4, 'Con fiebre, se queda en casa.', doc('s5')), hasta: atras(3) },
     fam('au2', f3[1], '3a', 1, 'Turno con el dentista.', doc('3a')),
     { ...fam('au3', f3[2], '3a', 0, 'Está resfriado.', null), creada: h(1) },
     { id: 'au4', clase: 'ausencia', familia: null, autorId: 'ciencias', autor: 'Martín Lagos', alumnos: [], alumno: '', grupo: null, dia: atras(6), hora: '', quien: '', texto: 'Trámite personal.',
@@ -400,7 +412,11 @@ export function retirosIniciales(familias) {
   const h = n => new Date(Date.now() - n * 3600e3).toISOString();
   const f = familias.find(x => x.id !== 'f-pereira' && x.alumnos.some(a => a.grupo === '3a'));
   return [
-    { id: 'r1', familia: f.id, alumno: f.alumnos[0].nombre, grupo: '3a', dia: diaRel(0), hora: '15:30', quien: 'Rosa, la abuela', nota: 'Tiene la cédula para mostrar en la puerta.', creada: h(2), visto: null }
+    { id: 'r1', familia: f.id, alumno: f.alumnos[0].nombre, grupo: '3a', dia: diaRel(0), hora: '15:30', quien: 'Rosa, la abuela', nota: 'Tiene la cédula para mostrar en la puerta.', creada: h(2), visto: null },
+    { id: 'cp1', clase: 'compra', familia: null, autorId: 'docente', autor: 'Laura Méndez', alumnos: [], alumno: '', grupo: null, dia: diaRel(21), hora: '', quien: '',
+      texto: 'Papel afiche y témperas para 3° A\n10 pliegos de afiche y 6 frascos de témpera.', dests: [{ tipo: 'seccion', s: 'compras' }], creada: h(3), visto: null },
+    { id: 'cp2', clase: 'compra', familia: null, autorId: 'ciencias', autor: 'Martín Lagos', alumnos: [], alumno: '', grupo: null, dia: diaRel(18), hora: '', quien: '',
+      texto: 'Lupas para Ciencias\n12 lupas de mano.', dests: [{ tipo: 'seccion', s: 'compras' }], creada: h(50), visto: { el: h(30), quien: 'Patricia Olivera', aprobada: true } }
   ];
 }
 
@@ -411,6 +427,9 @@ export const AREAS = { aula: 'Aula', ingles: 'Inglés', steam: 'STEAM', ciencias
 // Para la grilla, donde entra poco
 export const AREAS_CORTO = { aula: 'Aula', ingles: 'Inglés', steam: 'STEAM', ciencias: 'Cienc.', ef: 'E. F.', musica: 'Música', matematica: 'Mate', lengua: 'Lengua', historia: 'Hist.', biologia: 'Biol.' };
 export const AREAS_GRUPO = {
+  s1: { aula: 'Camila Ferreira', musica: 'Inés Rosas', ef: 'Gonzalo Viera' },
+  s2: { aula: 'Daniela Pintos', musica: 'Inés Rosas', ef: 'Gonzalo Viera' },
+  s3: { aula: 'Verónica Luna', musica: 'Inés Rosas', ef: 'Gonzalo Viera' },
   s4: { aula: 'Valeria Ortiz', musica: 'Inés Rosas', ef: 'Gonzalo Viera' },
   s5: { aula: 'Paula Giménez', ingles: 'Sofía Bentancor', musica: 'Inés Rosas', ef: 'Gonzalo Viera' },
   '1a': { aula: 'Marcela Díaz', ingles: 'Sofía Bentancor', ef: 'Gonzalo Viera' },
@@ -418,11 +437,7 @@ export const AREAS_GRUPO = {
   '3a': { aula: 'Laura Méndez', ingles: 'Sofía Bentancor', steam: 'Rodrigo Paz', ciencias: 'Martín Lagos', ef: 'Gonzalo Viera' },
   '4a': { aula: 'Natalia Cuello', ingles: 'Sofía Bentancor', steam: 'Rodrigo Paz', ef: 'Gonzalo Viera' },
   '5a': { aula: 'Ricardo Mena', ingles: 'Sofía Bentancor', steam: 'Rodrigo Paz', ef: 'Gonzalo Viera' },
-  '6a': { aula: 'Jorge Silva', ingles: 'Sofía Bentancor', steam: 'Rodrigo Paz', ciencias: 'Martín Lagos', ef: 'Gonzalo Viera' },
-  '1s': { matematica: 'Ana Castro', lengua: 'Pablo Núñez', historia: 'Elena Sosa', ingles: 'Sofía Bentancor', ef: 'Gonzalo Viera' },
-  '2s': { matematica: 'Hernán Olivera', lengua: 'Pablo Núñez', historia: 'Elena Sosa', ingles: 'Sofía Bentancor', ef: 'Gonzalo Viera' },
-  '3s': { matematica: 'Silvia Rocha', lengua: 'Pablo Núñez', biologia: 'Carmen Silva', ingles: 'Sofía Bentancor', ef: 'Gonzalo Viera' },
-  '4s': { matematica: 'Diego Ferreira', lengua: 'Pablo Núñez', biologia: 'Carmen Silva', ingles: 'Sofía Bentancor', ef: 'Gonzalo Viera' }
+  '6a': { aula: 'Jorge Silva', ingles: 'Sofía Bentancor', steam: 'Rodrigo Paz', ciencias: 'Martín Lagos', ef: 'Gonzalo Viera' }
 };
 // El veredicto: una escala fija y un texto libre
 export const ESCALA = ['Muy bueno', 'Bueno', 'Regular'];
@@ -443,27 +458,39 @@ const FRASES = {
   historia: ['Relaciona bien los procesos y las fechas.', 'Participa en los debates con buenos argumentos.', 'Puede estudiar con más constancia.'],
   biologia: ['Muy buen trabajo en el laboratorio.', 'Entiende los conceptos y los explica.', 'Debe entregar los informes a tiempo.']
 };
-// Un boletín en marcha: 1° A con todas las partes (lista para que Dirección la apruebe) y 3° A y 6° A
-// esperando a Laura y a Martín, que son los perfiles con los que se entra a probar.
-// Un boletín en marcha en todo el colegio, con cursos en cada paso: cargando, falta aprobar, para revisar y enviado.
-// 3° A y 6° A esperan a Laura y a Martín, que son los perfiles con los que se entra a probar.
-export function boletinesIniciales(familias) {
+// El boletín es una tarea de equipo con la plantilla de boletín. Dirección lo pide a todo el colegio;
+// cada docente manda su parte y la revisa Dirección. Hay cursos en cada etapa:
+// Sala 4 ya enviado; Sala 5 y 1° A listos para enviar; varios esperando a Dirección;
+// 3° A espera la parte de Laura y Martín tiene Ciencias de 6° A devuelta.
+function boletinInicial(familias) {
   const r = azarSemilla(23);
-  const notas = {}, hechos = {};
+  const notas = {}, est = {}, hechas = {};
   const hace = hs => new Date(Date.now() - hs * 3600e3).toISOString();
+  const doc = g => GRUPOS.find(x => x.id === g).docente;
+  const DIR = 'Andrés Rivas';
+  const cadena = () => [DIR];
   const cargar = (g, area, hasta = 1) => {
     const al = alumnosDeGrupo(familias, g);
     al.slice(0, Math.round(al.length * hasta)).forEach(a => { const i = Math.floor(r() * 3); notas[`${g}|${area}|${a.k}`] = { e: ESCALA[i], t: FRASES[area][i] }; });
-    if (hasta === 1) hechos[`${g}|${area}`] = hace(1 + Math.floor(r() * 30));
   };
-  const todo = g => Object.keys(AREAS_GRUPO[g]).forEach(area => cargar(g, area));
-  ['s4', 's5', '1a', '2a', '5a', '2s', '3s', '4s'].forEach(todo);
-  cargar('3a', 'ingles'); cargar('3a', 'ef'); cargar('3a', 'steam');
-  cargar('6a', 'aula'); cargar('6a', 'ingles'); cargar('6a', 'ef'); cargar('6a', 'steam');
-  cargar('4a', 'aula'); cargar('4a', 'ingles', 0.6); cargar('4a', 'steam', 0.3);
-  cargar('1s', 'matematica'); cargar('1s', 'lengua'); cargar('1s', 'ef'); cargar('1s', 'historia', 0.5);
-  const doc = g => GRUPOS.find(x => x.id === g).docente;
-  const okGrupo = Object.fromEntries(['s4', 's5', '1a', '4s'].map((g, i) => [g, { el: hace(2 + i * 3), quien: doc(g) }]));
-  return [{ id: 'b1', titulo: 'Boletín 1er período', creada: hace(72), autorId: 'direccion', limite: diaHabil(3), grupos: Object.keys(AREAS_GRUPO),
-    notas, hechos, recordados: { '1s|historia': hace(20), '4a|ingles': hace(5) }, entregados: { s4: { el: hace(1), avisoId: null } }, okGrupo }];
+  // etapa: 'revisar' en el paso dado, o 'listo'
+  const poner = (g, area, como, paso = 0) => {
+    cargar(g, area);
+    const ch = cadena(g, area), ent = hace(20 + Math.floor(r() * 30));
+    if (como === 'listo') { const el = hace(1 + Math.floor(r() * 10)); est[`${g}|${area}`] = { etapa: 'listo', paso: ch.length, el, entregada: ent, ok: ch.map(q => ({ quien: q, el })) }; hechas[`${g}|${area}`] = el; }
+    else { const p = Math.min(paso, ch.length - 1); est[`${g}|${area}`] = { etapa: 'revisar', paso: p, el: hace(2 + Math.floor(r() * 18)), entregada: ent, ok: ch.slice(0, p).map(q => ({ quien: q, el: hace(4) })) }; }
+  };
+  const todo = (g, como, paso) => Object.keys(AREAS_GRUPO[g]).forEach(area => poner(g, area, como, paso));
+  ['s4', 's5', '1a'].forEach(g => todo(g, 'listo'));
+  todo('s3', 'revisar', 1);
+  ['2a', '5a', 's1', 's2'].forEach(g => todo(g, 'revisar', 0));
+  ['ingles', 'ef', 'steam'].forEach(area => poner('3a', area, 'revisar', 0));
+  cargar('3a', 'ciencias', 0.4); cargar('3a', 'aula', 0.6);
+  ['aula', 'ingles', 'ef', 'steam'].forEach(area => poner('6a', area, 'revisar', 0));
+  cargar('6a', 'ciencias');
+  est['6a|ciencias'] = { etapa: 'hacer', devuelta: { quien: DIR, texto: 'Te quedaron dos textos muy parecidos. ¿Los revisás?', el: hace(5) } };
+  poner('4a', 'aula', 'revisar', 0); cargar('4a', 'ingles', 0.6); cargar('4a', 'steam', 0.3);
+  return { id: 'tb1', autor: 'direccion', titulo: 'Boletín 1er período', texto: 'Cada uno carga su área de cada curso: una escala y un texto por alumno.', avisoId: null, vence: diaHabil(3), creada: hace(72),
+    entrega: 'boletin', revisan: ['autor'], grupos: Object.keys(AREAS_GRUPO), para: [],
+    notas, est, hechas, recordados: { '4a|ingles': hace(5) }, entregados: { s4: { el: hace(1), avisoId: null } } };
 }

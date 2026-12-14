@@ -1,10 +1,13 @@
 // Estado de la app: vive en la base (Neon) y se lee con /api/estado. Acá queda una copia para mostrar todo
 // sin esperar: cada cambio se aplica en pantalla y se manda al servidor (/api/accion) en orden.
 // Si no hay conexión, se muestra la última copia guardada en el navegador.
-import { isoDia, RUTEO_INICIAL, SECCIONES, construirFamilias, familiasNuevas, avisosIniciales, lecturasIniciales, pagosIniciales, consultasIniciales, tareasIniciales, retirosIniciales, ausenciasIniciales, boletinesIniciales, alumnosDeGrupo, AREAS_GRUPO, USUARIOS, NIVELES, GRUPOS, alcanzaFamilia, gruposDeAlcance } from './datos.js';
+import { isoDia, RUTEO_INICIAL, SECCIONES, construirFamilias, familiasNuevas, avisosIniciales, lecturasIniciales, pagosIniciales, consultasIniciales, tareasIniciales, retirosIniciales, ausenciasIniciales, alumnosDeGrupo, AREAS, AREAS_GRUPO, USUARIOS, NIVELES, GRUPOS, alcanzaFamilia, gruposDeAlcance } from './datos.js';
 
-const CLAVE = 'enterado.cache.v2';
-const CLAVE_SESION = 'enterado.sesion';
+import * as P from './push.js';
+// El mismo código sirve para la maqueta (todo queda en el navegador) y para el sitio (todo va a la base)
+const MAQ = !!P.maqueta;
+const CLAVE = MAQ ? 'maqueta.cache.v22' : 'enterado.cache.v3';
+const CLAVE_SESION = MAQ ? 'maqueta.sesion' : 'enterado.sesion';
 const TOPE_ENVIO = 4e6; // el servidor acepta hasta ~4,5 MB por pedido
 let E = null;
 try { localStorage.removeItem('enterado.demo.v1'); } catch (e) { /* datos viejos de la demo local */ }
@@ -15,6 +18,7 @@ let enVuelo = 0;
 let cambios = 0; // cuenta los cambios propios, para no pisarlos con datos traídos antes de hacerlos
 const avisar = (nombre, detalle) => { try { window.dispatchEvent(new CustomEvent(nombre, { detail: detalle })); } catch (e) { /* nada */ } };
 async function pedir(datos, intentos = 2) {
+  if (MAQ) return { ok: true }; // maqueta: todo queda en este navegador
   for (let i = 0; ; i++) {
     try {
       const r = await fetch('/api/accion', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(datos) });
@@ -57,6 +61,7 @@ let sinConexion = false;
 export const conectado = () => !sinConexion;
 // Trae los datos del servidor. Devuelve true si cambiaron respecto de lo que se ve.
 export async function sincronizar() {
+  if (MAQ) { if (!E) { sembrarLocal(); return true; } return false; }
   if (enVuelo) return false; // hay cambios propios en camino: se espera a la próxima
   const antes = cambios;
   try {
@@ -66,11 +71,9 @@ export async function sincronizar() {
     sinConexion = false;
     if (enVuelo || cambios !== antes) return false;
     if (d.vacio) { sembrar(); return true; } // base nueva: se cargan los datos de ejemplo
-    // Base vieja: se suma lo que falta, primero lo de la versión 2 y después lo de la 3 (secciones, boletines, año escolar)
-    if ((d.completar || d.completar3) && !completando) { completando = true; (d.completar ? completar(d.estado) : Promise.resolve()).then(() => (d.completar3 ? completar3() : null)).then(() => sincronizar()).then(c => { if (c) avisar('enterado:datos'); }); }
+    normalizar(d.estado);
     if (E && igual(E, d.estado)) return false;
     E = d.estado;
-    if (!E.rachas) E.rachas = {};
     aplicarEquipo();
     guardar();
     return true;
@@ -80,47 +83,23 @@ export async function sincronizar() {
     return false;
   }
 }
-// Base con datos de antes de la versión 2: se suman los perfiles, familias y ejemplos nuevos, sin borrar ni pisar nada.
-// El mensaje de ejemplo de la cuota apunta a una cuota que esté pendiente en la base.
-let completando = false;
-function completar(base) {
-  const familias = construirFamilias();
-  const avisos = avisosIniciales();
-  const { pagos } = pagosIniciales(familias);
-  const consultas = consultasIniciales(familias);
-  const c12 = consultas.find(c => c.id === 'c12');
-  if (c12 && base && base.pagos) {
-    const pend = base.pagos.filter(p => p.familia === c12.familia && p.estado !== 'pagado').sort((a, b) => a.mes.localeCompare(b.mes));
-    const ya = base.pagos.find(p => p.familia === c12.familia && p.mes === c12.cobro);
-    if (ya && ya.estado === 'pagado') {
-      if (!pend.length) consultas.splice(consultas.indexOf(c12), 1);
-      else {
-        const p = pend[0], [y, m] = p.mes.split('-').map(Number);
-        const mes = new Date(y, m - 1, 1).toLocaleDateString('es-UY', { month: 'long' }).toLowerCase();
-        c12.cobro = p.mes; c12.asunto = `Cuota de ${mes}`;
-        c12.texto = `Hola. La cuota de ${mes} ($ ${p.monto.toLocaleString('es-UY')}) figura pendiente. Cuando la pagues, mandanos el comprobante por acá, como cualquier mensaje. Si tenés una duda, escribinos acá mismo.`;
-      }
-    }
-  }
-  const perfiles = perfilesBase();
-  return enviar('completar', { grupos: GRUPOS, perfiles, estado: { familias, avisos, lecturas: lecturasIniciales(avisos, familias), pagos, consultas, tareas: tareasIniciales(familias), retiros: retirosIniciales(familias) } });
+// Lo que llega de la base: lo que falta se completa igual que en el navegador
+function normalizar(x) {
+  if (!x.rachas) x.rachas = {};
+  x.legajos = x.legajos || {}; x.areas = x.areas || {}; x.personas = x.personas || [];
+  for (const t of x.tareas || []) if (!t.revisan || !t.revisan.length) t.revisan = ['autor'];
+  x.rut1 = x.ausSembradas = x.cont1 = x.leg1 = true;
 }
-// Versión 3: grupos y perfiles nuevos (Secretaría, Gestión), las familias de 2°, 4°, 5°, 2° Año y 3° Año, los contactos de cada familia,
-// las ausencias y el boletín de ejemplo y a qué sección llega cada pedido. Nada de lo que ya está se borra ni se pisa.
-function completar3() {
-  const familias = construirFamilias();
-  sembrarContactos(familias);
-  const avisos = avisosIniciales();
-  const { pagos } = pagosIniciales(familias);
-  return enviar('completar3', { grupos: GRUPOS, perfiles: perfilesBase(), ruteo: RUTEO_INICIAL,
-    estado: { familias, lecturas: lecturasIniciales(avisos, familias), pagos, retiros: ausenciasIniciales(familias), boletines: boletinesIniciales(familias) } });
-}
-const perfilesBase = () => USUARIOS.map(u => ({ id: u.id, rol: u.rol, nombre: u.nombre, cargo: u.cargo, grupos: u.grupos, familia: u.familia || null, area: u.area || null }));
 // Al abrir: si hay copia guardada se muestra ya y se actualiza por detrás (aviso 'enterado:datos' si cambió).
 export async function cargar() {
   const c = leerCache();
-  if (c) { E = c; if (!E.rachas) E.rachas = {}; aplicarEquipo(); sincronizar().then(cambio => { if (cambio) avisar('enterado:datos'); }); return E; }
-  await sincronizar();
+  if (!MAQ) {
+    if (c) { E = c; normalizar(E); aplicarEquipo(); sincronizar().then(cambio => { if (cambio) avisar('enterado:datos'); }); return E; }
+    await sincronizar();
+    return E;
+  }
+  if (c && c.dia === isoDia(new Date())) { E = c; if (!E.rachas) E.rachas = {}; if (!E.rut1) migrarRuteo(); if (!E.ausSembradas) { E.retiros.push(...ausenciasIniciales(E.familias)); E.ausSembradas = true; guardar(); } if (!E.anio) E.anio = anioInicial(); if (!E.cont1) { sembrarContactos(); E.cont1 = true; guardar(); } if (!E.leg1) aLegajo(); aplicarEquipo(); return E; }
+  sembrarLocal();
   return E;
 }
 // Secciones: cada tipo de pedido va a la sección que Gestión eligió. Lo viejo que iba a Dirección pasa a Secretaría o Comunicación.
@@ -147,15 +126,35 @@ function sembrarLocal() {
   const familias = construirFamilias();
   const avisos = avisosIniciales();
   const { pagos, proximoRecibo } = pagosIniciales(familias);
-  E = { version: 7, dia: isoDia(new Date()), familias, avisos, lecturas: lecturasIniciales(avisos, familias), pagos, proximoRecibo, recordatorios: {}, consultas: consultasIniciales(familias), tareas: tareasIniciales(familias), retiros: [...retirosIniciales(familias), ...ausenciasIniciales(familias)], boletines: boletinesIniciales(familias), bol6: true, anio: anioInicial(), ruteo: copiaRuteo(), areas: {}, personas: [], rut1: true, ausSembradas: true, rachas: {}, cont1: true };
+  E = { version: 7, dia: isoDia(new Date()), familias, avisos, lecturas: lecturasIniciales(avisos, familias), pagos, proximoRecibo, recordatorios: {}, consultas: consultasIniciales(familias), tareas: tareasIniciales(familias), retiros: [...retirosIniciales(familias), ...ausenciasIniciales(familias)], anio: anioInicial(), ruteo: copiaRuteo(), areas: {}, personas: [], rut1: true, ausSembradas: true, rachas: {}, cont1: true };
   sembrarContactos();
+  aLegajo();
   aplicarEquipo();
   guardar();
 }
+// Lo cargado vive en el legajo de cada alumno, no en la tarea. Y toda tarea se revisa: la revisa quien la pidió.
+function aLegajo() {
+  E.legajos = E.legajos || {};
+  for (const t of E.tareas) {
+    if (!t.revisan || !t.revisan.length) t.revisan = ['autor'];
+    for (const [key, n] of Object.entries(t.notas || {})) {
+      const [, area, ...resto] = key.split('|'), k = resto.join('|');
+      ((E.legajos[k] = E.legajos[k] || {})[t.id] = E.legajos[k][t.id] || {})[area] = n;
+    }
+    delete t.notas;
+  }
+  E.plantillas = E.plantillas || PLANTILLAS_INICIALES.map(x => ({ ...x }));
+  E.leg1 = true; guardar();
+}
+// Plantillas: tareas prediseñadas que arma Gestión. El boletín trae un campo por área; las de texto llenan qué hay que hacer.
+const PLANTILLAS_INICIALES = [{ id: 'boletin', nombre: 'Boletín', sub: 'Un campo por área, cada docente el suyo', boletin: true }];
+export const plantillas = () => E.plantillas || (E.plantillas = PLANTILLAS_INICIALES.map(x => ({ ...x })));
+export function nuevaPlantilla(nombre, texto) { const x = { id: 'pl' + Date.now().toString(36) + (SEQ++).toString(36), nombre, texto }; plantillas().push(x); guardar(); enviar('plantilla', { x }); return x.id; }
+export function quitarPlantilla(id) { E.plantillas = plantillas().filter(x => x.id !== id || x.boletin); guardar(); }
 // Datos de ejemplo con fechas de hoy, para todos: se arman acá (fechas locales) y se suben a la base.
 export function sembrar() {
   sembrarLocal();
-  const perfiles = perfilesBase();
+  const perfiles = USUARIOS.map(u => ({ id: u.id, rol: u.rol, nombre: u.nombre, cargo: u.cargo, grupos: u.grupos, familia: u.familia || null, area: u.area || null }));
   return enviar('sembrar', { dia: isoDia(new Date()), niveles: NIVELES, grupos: GRUPOS, perfiles, estado: E });
 }
 export function reiniciar() { try { localStorage.removeItem(CLAVE_BIENVENIDA); } catch (e) { /* nada */ } return sembrar(); }
@@ -178,7 +177,7 @@ export function sumarRacha(id) {
 export const rachaHoy = id => (E.rachas[id] && E.rachas[id].ultimo === isoDia(new Date()) ? E.rachas[id].n : 0);
 
 // ---------- Bienvenida (cuenta simulada + inducción), una vez por perfil ----------
-const CLAVE_BIENVENIDA = 'enterado.bienvenida';
+const CLAVE_BIENVENIDA = MAQ ? 'maqueta.bienvenida' : 'enterado.bienvenida';
 function bienvenidas() { try { return JSON.parse(localStorage.getItem(CLAVE_BIENVENIDA)) || {}; } catch (e) { return {}; } }
 export const bienvenidaVista = id => !!bienvenidas()[id];
 export function marcarBienvenida(id) { const b = bienvenidas(); b[id] = true; try { localStorage.setItem(CLAVE_BIENVENIDA, JSON.stringify(b)); } catch (e) { /* modo privado */ } }
@@ -360,39 +359,108 @@ export function marcarVisto(id, lado) {
   return true;
 }
 
-// ---------- Tareas: algo concreto que alguien tiene que hacer, a familias o entre el equipo ----------
-// para: claves 'f:<familia>' o 'u:<perfil del equipo>'. hechas: clave -> cuándo la marcó hecha.
+// ---------- Tareas: una sola forma para todo lo que alguien le pide a otro ----------
+// Cada tarea se reparte en partes: una por persona (o familia); en un boletín, una por curso y área.
+// Cada parte pasa por las mismas tres etapas: Por hacer → Para revisar → Listo.
+// Quién revisa lo elige quien la pide (revisan): 'autor', 'grupo' (la maestra del curso) o 'u:<perfil>', en ese orden.
+// Qué se entrega (entrega): 'hecho' (un toque), 'archivo' (imagen o PDF) o 'boletin' (la plantilla de boletín).
 export const claveDe = u => (u.rol === 'familia' ? 'f:' + u.familia : 'u:' + u.id);
 export const tarea = id => E.tareas.find(t => t.id === id);
+const ahora = () => new Date().toISOString();
+const nombreClave = k => (k.startsWith('f:') ? (E.familias.find(f => f.id === k.slice(2)) || {}).nombre || ''
+  : k.startsWith('u:') ? (USUARIOS.find(u => u.id === k.slice(2)) || {}).nombre || '' : k.slice(2));
+export function partesTarea(t) {
+  // Boletín: una parte por grupo y área. Le toca a quien tiene el área en ese grupo ahora; lo ya hecho queda de quien lo hizo.
+  if (t.entrega === 'boletin') return (t.grupos || []).flatMap(g => Object.entries(AREAS_GRUPO[g] || {}).map(([area, ahora]) => {
+    const id = `${g}|${area}`, e = (t.est || {})[id];
+    return { id, quien: e && e.etapa !== 'hacer' ? e.quien || ((ORIG.areas[g] || {})[area]) || ahora : ahora, g, area, ahora };
+  }).filter(p => (t.partes ? t.partes.includes(p.id) : !t.solo || t.solo.includes(p.ahora))));
+  return (t.para || []).map(k => ({ id: k, clave: k, quien: nombreClave(k) }));
+}
+export const parteDe = (t, pid) => partesTarea(t).find(p => p.id === pid) || null;
+export const esMiParte = (p, u) => (p.clave && p.clave[1] === ':' && (p.clave[0] === 'f' || p.clave[0] === 'u') ? p.clave === claveDe(u) : u.rol !== 'familia' && p.quien === u.nombre);
+const docenteDeGrupo = g => (GRUPOS.find(x => x.id === g) || {}).docente;
+// Los que revisan esta parte, en orden (nunca quien la hizo)
+export function revisores(t, p) {
+  const autor = USUARIOS.find(u => u.id === t.autor);
+  return (t.revisan || []).map(r => (r === 'grupo' ? docenteDeGrupo(p.g) : r === 'autor' ? autor && autor.nombre : (USUARIOS.find(u => 'u:' + u.id === r) || {}).nombre))
+    .filter((n, i, l) => n && n !== p.quien && l.indexOf(n) === i);
+}
+// En qué etapa está una parte. Lo viejo (solo "hechas") cuenta como Listo.
+export function etapa(t, p) {
+  const e = (t.est || {})[p.id];
+  if (e) return e;
+  if (t.hechas && t.hechas[p.id]) return { etapa: 'listo', el: t.hechas[p.id] };
+  return { etapa: 'hacer' };
+}
+// A quién le toca revisarla ahora (o null)
+export const revisaAhora = (t, p) => { const e = etapa(t, p); return e.etapa === 'revisar' ? revisores(t, p)[e.paso || 0] || null : null; };
+export function cuentas(t, ps = partesTarea(t)) {
+  const c = { hacer: 0, revisar: 0, listo: 0, total: ps.length };
+  for (const p of ps) c[etapa(t, p).etapa]++;
+  return c;
+}
+function fijar(t, pid, e) {
+  (t.est = t.est || {})[pid] = e;
+  t.hechas = t.hechas || {};
+  if (e.etapa === 'listo') t.hechas[pid] = e.el; else delete t.hechas[pid];
+  guardar();
+  // A quién le llega la notificación: a quien revisa ahora; con todo aprobado o devuelto, a quien la hizo; sin revisión, a quien la pidió
+  const p = parteDe(t, pid), autor = (USUARIOS.find(u => u.id === t.autor) || {}).nombre;
+  const avisar = !p ? [] : e.etapa === 'revisar' ? [revisores(t, p)[e.paso || 0]] : e.etapa === 'listo' ? [(e.ok || []).length ? p.quien : autor] : e.devuelta ? [p.quien] : [];
+  enviar('tareaParte', { id: t.id, pid, e, avisar: avisar.filter(Boolean) });
+  return e;
+}
+// Quien la hace la entrega: va a revisión, o directo a Listo si nadie revisa
+export function entregarParte(id, pid, archivo = null) {
+  const t = tarea(id), p = t && parteDe(t, pid);
+  if (!p) return null;
+  const antes = etapa(t, p), el = ahora(), rev = revisores(t, p);
+  const arch = archivo || antes.archivo || null;
+  return fijar(t, pid, { etapa: rev.length ? 'revisar' : 'listo', paso: 0, el, entregada: el, ok: [], quien: p.quien, ...(arch ? { archivo: arch } : {}) });
+}
+export function aprobarParte(id, pid, quien) {
+  const t = tarea(id), p = t && parteDe(t, pid);
+  if (!p || revisaAhora(t, p) !== quien) return null;
+  const e = etapa(t, p), el = ahora(), paso = (e.paso || 0) + 1, ok = [...(e.ok || []), { quien, el }];
+  return fijar(t, pid, paso >= revisores(t, p).length ? { ...e, etapa: 'listo', paso, ok, el } : { ...e, paso, ok });
+}
+// Vuelve a Por hacer con un comentario de quien revisa
+export function devolverParte(id, pid, quien, texto) {
+  const t = tarea(id), p = t && parteDe(t, pid);
+  if (!p || revisaAhora(t, p) !== quien) return null;
+  const e = etapa(t, p);
+  return fijar(t, pid, { etapa: 'hacer', ...(e.archivo ? { archivo: e.archivo } : {}), devuelta: { quien, texto, el: ahora() } });
+}
+// Quien la hizo la vuelve a abrir (antes de que nadie la apruebe)
+export function deshacerParte(id, pid) {
+  const t = tarea(id), p = t && parteDe(t, pid);
+  if (!p || (t.entregados || {})[p.g]) return null;
+  const e = etapa(t, p);
+  return fijar(t, pid, { etapa: 'hacer', ...(e.archivo ? { archivo: e.archivo } : {}) });
+}
+export function recordarPartes(id, pids) {
+  const t = tarea(id); if (!t) return;
+  const el = ahora(); t.recordados = t.recordados || {};
+  pids.forEach(pid => { t.recordados[pid] = el; }); t.recordada = el;
+  guardar(); enviar('tareaRecordar', { id, pids, el, avisar: [...new Set(pids.map(pid => (parteDe(t, pid) || {}).quien).filter(Boolean))] });
+}
+// Le llega a quien la pidió, a quien tiene una parte y a quien revisa
 export function tareasPara(u) {
-  const k = claveDe(u);
-  return E.tareas.filter(t => t.para.includes(k) || t.autor === u.id);
+  return E.tareas.filter(t => t.autor === u.id || partesTarea(t).some(p => esMiParte(p, u) || (u.rol !== 'familia' && revisores(t, p).includes(u.nombre))));
 }
 export function nuevaTarea(datos) {
   const id = 't' + Date.now().toString(36) + (SEQ++).toString(36);
-  const t = { id, creada: new Date().toISOString(), hechas: {}, avisoId: null, vence: null, texto: '', ...datos };
+  const t = { id, creada: ahora(), hechas: {}, est: {}, avisoId: null, vence: null, texto: '', para: [], entrega: 'hecho', revisan: ['autor'], ...datos };
   E.tareas.push(t);
   guardar();
-  enviar('tarea', { tarea: t });
+  enviar('tarea', { tarea: t, avisar: t.entrega === 'boletin' ? [...new Set(partesTarea(t).map(p => p.quien))] : [] });
   return id;
 }
-export function marcarTarea(id, clave, hecha) {
-  const t = tarea(id); if (!t) return t;
-  if (hecha) t.hechas[clave] = new Date().toISOString(); else delete t.hechas[clave];
-  guardar();
-  enviar('tareaMarcar', { id, clave, hecha: !!hecha, el: t.hechas[clave] || null });
-  return t;
-}
-export function recordarTarea(id) { const t = tarea(id); if (t) { t.recordada = new Date().toISOString(); guardar(); enviar('tareaRecordar', { id, el: t.recordada }); } return t; }
+// La familia (o alguien sin revisión) marca Hecho con un toque
+export function marcarTarea(id, clave, hecha) { return hecha ? entregarParte(id, clave) : deshacerParte(id, clave); }
+export function recordarTarea(id) { const t = tarea(id); if (t) recordarPartes(id, partesTarea(t).filter(p => etapa(t, p).etapa === 'hacer').map(p => p.id)); return t; }
 
-// Recordar un mensaje que mandaste a varias familias (mismo lote): queda la fecha en cada conversación
-export function recordarMensaje(lote) {
-  const el = new Date().toISOString();
-  const cs = E.consultas.filter(c => (c.lote || c.id) === lote);
-  cs.forEach(c => { c.recordada = el; });
-  guardar();
-  enviar('consultaRecordar', { ids: cs.map(c => c.id), el });
-}
 // ---------- Retiros: la familia avisa quién retira a su hijo y a qué hora ----------
 // Retiros y ausencias van juntos: los dos son una tarea pre armada que avisa la familia (o el personal, la ausencia)
 // ¿Le llega a esta persona? Por los destinatarios elegidos; los retiros viejos, al docente a cargo y a Dirección
@@ -421,41 +489,36 @@ export function nuevoRetiro(datos) {
   enviar('retiro', { retiro: r });
   return id;
 }
-export function verRetiro(id, quien) { const r = retiro(id); if (r && !r.visto) { r.visto = { el: new Date().toISOString(), quien }; guardar(); enviar('retiroVisto', { id, el: r.visto.el, quien }); } return r; }
+export function verRetiro(id, quien, aprobada) { const r = retiro(id); if (r && !r.visto) { r.visto = { el: new Date().toISOString(), quien, ...(aprobada ? { aprobada: true } : {}) }; guardar(); enviar('retiroVisto', { id, el: r.visto.el, quien, ...(aprobada ? { aprobada: true } : {}) }); } return r; }
 
-// ---------- Boletines ----------
-// Dirección los pide; cada docente carga solo su área (escala y texto) y la marca Hecha cuando no falta nadie.
-export const boletines = () => E.boletines || (E.boletines = []);
+// ---------- Boletines: una tarea más, con la plantilla de boletín ----------
+// Cada docente carga su área de cada curso (escala y texto) y la entrega. La revisa la maestra del grupo y después Dirección.
+// Cuando todas las partes de un curso están en Listo, sale el PDF y va a las familias como Aviso.
+export const boletines = () => E.tareas.filter(t => t.entrega === 'boletin');
 export const boletin = id => boletines().find(b => b.id === id);
 export const alumnos = g => alumnosDeGrupo(E.familias, g);
-export const nota = (b, g, area, k) => b.notas[`${g}|${area}|${k}`] || {};
+// El legajo de cada alumno guarda lo cargado: legajos[alumno][tarea][área]. (Una vista previa trae sus propias notas.)
+export const nota = (b, g, area, k) => (b.notas ? b.notas[`${g}|${area}|${k}`] : (((E.legajos || {})[k] || {})[b.id] || {})[area]) || {};
+export const legajo = k => (E.legajos || {})[k] || {};
 export const faltanNotas = (b, g, area) => alumnos(g).filter(a => { const n = nota(b, g, area, a.k); return !n.e || !(n.t || '').trim(); });
-export const areaHecha = (b, g, area) => !!b.hechos[`${g}|${area}`];
+export const areaHecha = (b, g, area) => etapa(b, { id: `${g}|${area}` }).etapa !== 'hacer';
+export const areaLista = (b, g, area) => etapa(b, { id: `${g}|${area}` }).etapa === 'listo';
 // Las partes que carga una persona: curso y área donde figura su nombre
-export const partesDe = (b, nombre) => b.grupos.flatMap(g => Object.entries(AREAS_GRUPO[g] || {}).filter(([, n]) => n === nombre).map(([area]) => ({ g, area })));
-export const grupoCompleto = (b, g) => Object.keys(AREAS_GRUPO[g] || {}).every(area => areaHecha(b, g, area));
-export function nuevoBoletin(datos) {
-  const id = 'b' + Date.now().toString(36) + (SEQ++).toString(36);
-  const b = { id, creada: new Date().toISOString(), notas: {}, hechos: {}, recordados: {}, entregados: {}, ...datos };
-  boletines().push(b); guardar(); enviar('boletin', { boletin: b });
-  return id;
-}
+export const partesDe = (b, nombre) => (b.grupos || []).flatMap(g => Object.entries(AREAS_GRUPO[g] || {}).filter(([, n]) => n === nombre).map(([area]) => ({ g, area })));
+export const grupoCompleto = (b, g) => Object.keys(AREAS_GRUPO[g] || {}).every(area => areaLista(b, g, area));
 export function ponerNota(id, g, area, k, campo, valor) {
   const b = boletin(id); if (!b || areaHecha(b, g, area)) return;
-  const n = b.notas[`${g}|${area}|${k}`] = { ...nota(b, g, area, k), [campo]: valor };
+  const L = (E.legajos = E.legajos || {}), del = ((L[k] = L[k] || {})[id] = L[k][id] || {});
+  const n = del[area] = { ...nota(b, g, area, k), [campo]: valor };
   guardar(); enviar('boletinNota', { id, g, area, k, nota: n });
 }
-export function areaLista(id, g, area) {
-  const b = boletin(id); if (!b || faltanNotas(b, g, area).length) return false;
-  b.hechos[`${g}|${area}`] = new Date().toISOString(); guardar(); enviar('boletinHecho', { id, g, area });
-  return true;
+// Mientras escribe: queda en el legajo sin guardar todavía
+export function notaEnCurso(id, g, area, k, campo, valor) {
+  const b = boletin(id); if (!b || areaHecha(b, g, area)) return;
+  const L = (E.legajos = E.legajos || {}), del = ((L[k] = L[k] || {})[id] = L[k][id] || {});
+  del[area] = { ...nota(b, g, area, k), [campo]: valor };
 }
-export function reabrirArea(id, g, area) { const b = boletin(id); if (b && !b.entregados[g]) { delete b.hechos[`${g}|${area}`]; if (b.okGrupo) delete b.okGrupo[g]; guardar(); enviar('boletinReabrir', { id, g, area }); } }
-export function recordarBoletin(id, claves) { const b = boletin(id); if (!b) return; const el = new Date().toISOString(); claves.forEach(c => { b.recordados[c] = el; }); guardar(); enviar('boletinRecordar', { id, claves, el }); }
-// Paso 2: la docente del grupo ve el boletín completo y lo aprueba. Recién ahí Dirección puede aprobar y enviar.
-export const okGrupo = (b, g) => (b.okGrupo || {})[g] || null;
-export function aprobarGrupo(id, g, quien) { const b = boletin(id); if (!b || !grupoCompleto(b, g) || b.entregados[g]) return false; (b.okGrupo = b.okGrupo || {})[g] = { el: new Date().toISOString(), quien }; guardar(); enviar('boletinOkGrupo', { id, g, quien }); return true; }
-export function marcarEntregado(id, g, avisoId) { const b = boletin(id); if (b) { b.entregados[g] = { el: new Date().toISOString(), avisoId }; guardar(); enviar('boletinEntregado', { id, g, avisoId, el: b.entregados[g].el }); } }
+export function marcarEntregado(id, g, avisoId) { const b = boletin(id); if (b) { const x = (b.entregados = b.entregados || {})[g] = { el: ahora(), avisoId }; guardar(); enviar('tareaEntregado', { id, g, x }); } }
 
 // ---------- Nuevo año escolar ----------
 // El año lectivo: en noviembre y diciembre ya se prepara el que viene
@@ -465,6 +528,14 @@ export const anio = () => E.anio || (E.anio = anioInicial());
 const ORIG = { docentes: Object.fromEntries(GRUPOS.map(g => [g.id, g.docente])), areas: JSON.parse(JSON.stringify(AREAS_GRUPO)),
   usuarios: Object.fromEntries(USUARIOS.map(u => [u.id, { grupos: u.grupos.slice(), cargo: u.cargo }])) };
 export const equipoOriginal = () => ORIG;
+// Gestión cambia quién tiene un área en un grupo (o quién está a cargo, si el grupo no tiene áreas). Lo que falta pasa a esa persona.
+export function asignar(g, area, nombre) {
+  const a = ((E.asig = E.asig || {})[g] = E.asig[g] || {});
+  if (area) (a.areas = a.areas || {})[area] = nombre; else a.docente = nombre;
+  aplicarEquipo(); guardar(); enviar('asignar', { g, area, nombre, grupo: (GRUPOS.find(x => x.id === g) || {}).nombre || '', areaTxt: area ? AREAS[area] || area : '' });
+}
+// Las personas que pueden tener un grupo o un área
+export const docentesTodos = () => [...new Set([...Object.values(ORIG.areas).flatMap(x => Object.values(x)), ...Object.values(ORIG.docentes), ...USUARIOS.filter(u => u.rol === 'docente').map(u => u.nombre)])].filter(Boolean).sort((a, b) => a.localeCompare(b));
 export function aplicarEquipo() {
   const asig = (E && E.asig) || {};
   for (const k of Object.keys(ORIG.areas)) AREAS_GRUPO[k] = { ...ORIG.areas[k], ...((asig[k] || {}).areas || {}) };
@@ -489,11 +560,11 @@ const MADRES = ['Mariana', 'Carolina', 'Lucía', 'Florencia', 'Natalia', 'Paula'
 const PADRES = ['Pablo', 'Martín', 'Diego', 'Federico', 'Gonzalo', 'Sebastián', 'Andrés', 'Rodrigo', 'Javier', 'Marcelo', 'Gustavo', 'Leandro'];
 const ascii = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z]/g, '');
 const telAzar = r => `09${1 + Math.floor(r() * 9)} ${String(100 + Math.floor(r() * 900))} ${String(100 + Math.floor(r() * 900))}`;
-function sembrarContactos(lista = [...E.familias, ...(E.exFamilias || [])]) {
+function sembrarContactos() {
   let x = 97;
   const r = () => { x = (x * 16807) % 2147483647; return x / 2147483647; };
   const cid = () => 'c' + Math.floor(r() * 1e9).toString(36);
-  for (const f of lista) {
+  for (const f of [...E.familias, ...(E.exFamilias || [])]) {
     if (f.contactos) continue;
     const ap = f.nombre.replace(/^Familia /, '');
     if (f.id === 'f-pereira') {
@@ -517,7 +588,7 @@ export function altaAlumno({ nombre, apellido, grupo, contacto }) {
   let f = familiaDeMail(contacto.mail), hermano = !!f;
   if (!f) { f = { id: 'fa' + Date.now().toString(36) + (SEQ++).toString(36), nombre: 'Familia ' + apellido.trim(), alumnos: [], contactos: [nuevoContacto(contacto)] }; E.familias.push(f); }
   f.alumnos.push({ nombre: nombre.trim(), grupo });
-  aplicarEquipo(); guardar(); enviar('alta', { familia: { id: f.id, nombre: f.nombre }, alumno: { nombre: nombre.trim(), grupo }, contacto: hermano ? null : f.contactos[0] });
+  aplicarEquipo(); guardar(); enviar('alta', { familia: f.id });
   return { familia: f, hermano };
 }
 export function bajaAlumno(famId, nombre) {
@@ -542,3 +613,25 @@ export function editarContacto(famId, id, c) {
 }
 export function quitarContacto(famId, id) { const f = familia(famId); if (f) { f.contactos = contactos(f).filter(c => c.id !== id); guardar(); enviar('contactoQuitar', { familia: famId, id }); } }
 export function reenviarInvitacion(famId, id) { const x = contactos(familia(famId)).find(y => y.id === id); if (x) { x.invitadaEl = new Date().toISOString(); guardar(); enviar('contactoReenviar', { id, el: x.invitadaEl }); } return x; }
+
+// ---------- Editar y borrar lo que uno mandó ----------
+// respuestas: cuántos ya respondieron (para avisar antes). Lo editado queda marcado.
+export function respuestasDe(tipo, id) {
+  if (tipo === 'aviso') return Object.values(E.lecturas[id] || {}).filter(r => r.resp || r.turno).length;
+  if (tipo === 'tarea') { const t = tarea(id); return t ? partesTarea(t).filter(p => etapa(t, p).etapa !== 'hacer' || etapa(t, p).devuelta).length : 0; }
+  const c = consulta(id); return c ? delLote(c).filter(x => (x.respuestas || []).length || x.enterado).length : 0;
+}
+const delLote = c => (c.lote ? E.consultas.filter(x => x.lote === c.lote) : [c]);
+export function editarEnviado(tipo, id, titulo, texto) {
+  const el = ahora();
+  const l = tipo === 'aviso' ? [aviso(id)] : tipo === 'tarea' ? [tarea(id)] : consulta(id) ? delLote(consulta(id)) : [];
+  for (const x of l.filter(Boolean)) { if (tipo === 'consulta') x.asunto = titulo; else x.titulo = titulo; x.texto = texto; x.editado = el; }
+  const t = tipo === 'tarea' ? tarea(id) : null;
+  guardar(); enviar('editar', { tipo, id, titulo, texto, el, avisar: t ? [...new Set(partesTarea(t).map(p => p.quien))] : [] });
+}
+export function borrarEnviado(tipo, id) {
+  if (tipo === 'aviso') { E.avisos = E.avisos.filter(a => a.id !== id); delete E.lecturas[id]; }
+  else if (tipo === 'tarea') E.tareas = E.tareas.filter(t => t.id !== id);
+  else { const c = consulta(id), ids = c ? delLote(c).map(x => x.id) : [id]; E.consultas = E.consultas.filter(x => !ids.includes(x.id)); }
+  guardar(); enviar('borrar', { tipo, id });
+}
