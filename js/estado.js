@@ -205,13 +205,16 @@ export const aviso = id => E.avisos.find(a => a.id === id);
 
 // Los avisos a personas del equipo no entran en los listados de familias: solo los ven quien lo mandó y quien lo recibe
 export function avisosOrdenados() { return [...E.avisos].filter(a => a.alcance.tipo !== 'equipo' && !a.forma).sort((a, b) => new Date(b.fecha) - new Date(a.fecha)); }
-const avisosEquipoDe = u => E.avisos.filter(a => a.alcance.tipo === 'equipo' && (a.alcance.ids.includes(u.id) || a.autorId === u.id));
+// Las personas del equipo que están en el Para de un aviso: solo equipo, o junto con familias
+export const eqIds = a => (a.alcance.tipo === 'equipo' ? a.alcance.ids : a.alcance.equipo || []);
+const avisosEquipoDe = u => E.avisos.filter(a => !a.forma && (eqIds(a).includes(u.id) || (a.alcance.tipo === 'equipo' && a.autorId === u.id)));
 
 // Avisos visibles para un usuario
 export function avisosPara(u) {
   if (u.rol === 'familia') { const f = familia(u.familia); return avisosOrdenados().filter(a => alcanzaFamilia(a, f)); }
   const l = u.rol === 'docente' ? avisosOrdenados().filter(a => gruposDeAlcance(a.alcance).some(g => u.grupos.includes(g))) : avisosOrdenados();
-  return [...l, ...avisosEquipoDe(u)].sort((a, b) => new Date(b.fecha) - new Date(a.fecha));
+  const ya = new Set(l.map(a => a.id));
+  return [...l, ...avisosEquipoDe(u).filter(a => !ya.has(a.id))].sort((a, b) => new Date(b.fecha) - new Date(a.fecha));
 }
 
 export function lectura(avisoId, famId) { return (E.lecturas[avisoId] || {})[famId] || null; }
@@ -259,7 +262,8 @@ export function destinatarios(a, grupos = null) {
 
 // Seguimiento de un aviso: cuántos leyeron y respondieron
 export function seguimiento(a, grupos = null) {
-  const dest = a.alcance.tipo === 'equipo' ? a.alcance.ids.map(id => ({ id: 'u:' + id })) : destinatarios(a, grupos);
+  // Con Agenda, las personas del equipo que están en el Para la comparten: no responden
+  const dest = a.alcance.tipo === 'equipo' ? a.alcance.ids.map(id => ({ id: 'u:' + id })) : [...destinatarios(a, grupos), ...(a.accion === 'agendar' ? [] : eqIds(a).map(id => ({ id: 'u:' + id })))];
   let leyeron = 0, respondieron = 0, si = 0, no = 0;
   const faltan = [];
   for (const f of dest) {

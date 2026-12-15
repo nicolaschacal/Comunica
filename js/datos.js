@@ -256,6 +256,8 @@ export function alcanzaFamilia(aviso, fam) {
   return fam.alumnos.some(a => gs.includes(a.grupo));
 }
 export function textoAlcance(alc) {
+  // Familias y personas del equipo juntas: "3er año y Laura Gómez"
+  if (alc.tipo !== 'equipo' && alc.equipo && alc.equipo.length) { const { equipo, ...fam } = alc; return `${textoAlcance(fam)} y ${textoAlcance({ tipo: 'equipo', ids: equipo })}`; }
   if (alc.tipo === 'equipo') return alc.ids.length === 1 ? ((USUARIOS.find(u => u.id === alc.ids[0]) || {}).nombre || '1 persona') : `${alc.ids.length} personas del equipo`;
   if (alc.familias && alc.tipo !== 'grupo') return `${alc.familias.length} ${alc.familias.length === 1 ? 'familia' : 'familias'}`;
   if (alc.tipo === 'todos') return 'Todo el colegio';

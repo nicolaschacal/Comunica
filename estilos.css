@@ -515,6 +515,7 @@ input, textarea, select { -webkit-user-select: text; user-select: text; font-fam
 .mapa { padding: calc(var(--seguro-arr) + 16px) 14px var(--nav-h); gap: 0; }
 .mapa .desplaza { margin: 0 -14px; padding: 4px 14px 16px; gap: 0; }
 .mapa-nav { display: flex; align-items: center; justify-content: center; gap: 6px; height: 36px; flex-shrink: 0; padding: 0 12px 6px; }
+.mundo-tarjeta + .mapa-nav { margin-top: 8px; }
 .mapa-nav .boton-icono { width: 36px; height: 36px; color: var(--tinta); border-radius: 12px; transition: transform .32s var(--resorte); }
 .mapa-nav .boton-icono svg { width: 20px; height: 20px; }
 .mapa-nav .boton-icono:active:not(:disabled) { transform: scale(.84); background: var(--niebla); }

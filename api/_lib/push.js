@@ -60,8 +60,10 @@ export async function perfilesDeAviso(a) {
     : alc.tipo === 'grupo' ? [{ id: String(alc.id) }]
     : alc.tipo === 'grupos' ? (Array.isArray(alc.ids) ? alc.ids : []).map(id => ({ id: String(id) }))
     : await sql()`SELECT id FROM grupos`;
+  // Para con familias y personas del equipo juntas: también a esas personas
+  const eq = (Array.isArray(alc.equipo) ? alc.equipo : []).map(String).filter(x => x !== autor);
   const ids = gs.map(g => g.id);
-  if (!ids.length) return [];
+  if (!ids.length) return eq;
   const fams = Array.isArray(alc.familias) ? alc.familias.map(String) : null;
   const filas = await sql()`
     SELECT p.id FROM perfiles p
@@ -69,7 +71,7 @@ export async function perfilesDeAviso(a) {
       AND ((p.rol = 'familia' AND p.familia_id IN (SELECT familia_id FROM alumnos WHERE grupo_id = ANY(${ids}) AND baja IS NULL)
             AND (${fams === null} OR p.familia_id = ANY(${fams || []})))
         OR (p.rol = 'docente' AND p.grupos && ${ids}::text[]))`;
-  return filas.map(f => f.id);
+  return [...new Set([...filas.map(f => f.id), ...eq])];
 }
 
 const corto = (t, n = 140) => { const c = String(t || '').replace(/\s+/g, ' ').trim(); return c.length > n ? c.slice(0, n - 1).trimEnd() + '…' : c; };
