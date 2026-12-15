@@ -54,7 +54,7 @@ export const USUARIOS = [
   { id: 'admin', rol: 'admin', area: 'administracion', nombre: 'Carla Suárez', cargo: 'Responsable de administración', grupos: [], color: '#FF8A5B',
     desc: 'Registra pagos de cuotas, emite recibos y recuerda vencimientos.' },
   { id: 'contable', rol: 'admin', area: 'administracion', nombre: 'Gustavo Ríos', cargo: 'Administrativo contable', grupos: [], color: '#8B6CF6',
-    desc: 'Sigue las cuotas y los recibos junto a Carla.' },
+    desc: 'Sigue las cuotas y los recibos junto a Carla, y liquida los sueldos con las ausencias del personal.' },
   { id: 'compras', rol: 'admin', area: 'compras', etiqueta: 'Compras', nombre: 'Patricia Olivera', cargo: 'Compras', grupos: [], color: '#1FB59A',
     desc: 'Recibe las solicitudes de compra y las aprueba.' },
   { id: 'gestion', rol: 'direccion', area: 'gestion', etiqueta: 'Gestión', nombre: 'Sergio Vidal', cargo: 'Gestión', grupos: GRUPOS.map(g => g.id), color: '#8B6CF6',
@@ -395,6 +395,9 @@ export function tareasIniciales(familias) {
     { id: 'tc1', autor: 'direccion', titulo: 'Publicar la campaña de inscripciones 2027', texto: 'En redes y en la web, con el formulario de inscripción.', avisoId: null, vence: diaRel(2),
       para: ['u:comunicacion'], hechas: {}, creada: h(40),
       est: { 'u:comunicacion': { etapa: 'revisar', paso: 0, el: h(2), entregada: h(2), ok: [], quien: 'Valeria Costa', archivo: { tipo: 'link', nombre: 'Publicación de la campaña', url: 'https://example.com/inscripciones-2027' } } } },
+    // Sueldos: una tarea más. Administración la pide a quien liquida, que mira las ausencias del personal en Reportes
+    { id: 'ts1', autor: 'admin', titulo: 'Liquidar los sueldos de diciembre', texto: 'Con las ausencias del personal del mes, que están en Reportes.', avisoId: null, vence: diaHabil(8),
+      para: ['u:contable'], hechas: {}, creada: h(6) },
     planAnualInicial()
   ].map(t => ({ entrega: 'hecho', revisan: ['autor'], est: {}, ...t }));
 }
