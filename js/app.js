@@ -5,7 +5,7 @@ import { INSTITUCION, NIVELES, GRUPOS, USUARIOS, grupoPorId, nivelPorId, textoAl
 import * as S from './estado.js';
 import { iniciarSonido, sonar } from './sonido.js';
 import { vibrar } from './haptica.js';
-import { ajuste, cambiarAjuste } from './ajustes.js';
+import { ajuste, cambiarAjuste, tema, cambiarTema } from './ajustes.js';
 import * as P from './push.js';
 import { pdfSimple, pdfBoletines } from './pdf.js';
 import { xlsx } from './xlsx.js';
@@ -2261,6 +2261,7 @@ function abrirAjustes() {
   const html = `<div class="form ajustes-hoja"><h2 style="margin:0;font-size:22px;font-weight:900">Ajustes</h2>
     ${fila('ajuste-sonidos', ICONO.campana, 'Sonidos', ajuste('sonidos'))}
     ${fila('ajuste-vibracion', ICONO.mano, 'Vibración', ajuste('vibracion'))}
+    <div class="campo"><span>Pantalla</span><div class="seg">${[['claro', 'Clara'], ['oscuro', 'Oscura'], ['auto', 'Automática']].map(([k, t]) => `<button class="${tema() === k ? 'sel' : ''}" data-acc="ajuste-tema" data-id="${k}">${t}</button>`).join('')}</div></div>
     <button class="boton boton-fantasma" data-acc="cerrar">Listo</button></div>`;
   const abierta = capaActual && capaActual.querySelector('.ajustes-hoja');
   if (abierta) capaActual.querySelector('.modal').innerHTML = '<div class="hoja-asa"></div>' + html;
@@ -4158,6 +4159,7 @@ const ACC = {
     cambiarAjuste('avisos', true);
     P.pedirPermiso(U.id).then(p => { if (p === 'granted') { P.activarPush(U.id); sonar('interruptor', true); } else { cambiarAjuste('avisos', false); if (p === 'denied') toast('Las notificaciones están bloqueadas. Activalas en los ajustes del navegador.', 3800); } if (capaActual && capaActual.querySelector('.notif-hoja')) abrirNotificaciones(); campanaAlDia(); });
   },
+  'ajuste-tema': d => { cambiarTema(d.id); sonar('interruptor'); abrirAjustes(); },
   'ajuste-vibracion': () => { cambiarAjuste('vibracion', !ajuste('vibracion')); vibrar('medio'); sonar('interruptor', ajuste('vibracion')); abrirAjustes(); },
   consulta: d => abrirConsulta(d.id),
   consultar: d => abrirNuevaConsulta({ aviso: d.aviso || null, grupo: d.grupo || null, destino: d.destino || null }),
