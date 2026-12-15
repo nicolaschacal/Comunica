@@ -22,6 +22,8 @@ body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none
 button { font-family: inherit; color: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 button:focus-visible { outline: 3px solid var(--R); outline-offset: 2px; }
 #app { max-width: 440px; margin: 0 auto; height: 100dvh; background: var(--papel); position: relative; overflow: hidden; }
+/* En el teléfono la franja de arriba (hora y batería) toma el fondo de la página: blanca como la app. */
+@media (max-width: 440px) { html, body { background: var(--papel); } }
 @media (min-width: 441px) { #app { box-shadow: 0 0 0 1px var(--linea), 0 20px 60px rgba(30,33,64,.08); } }
 
 .pantalla { position: relative; z-index: 1; height: 100%; display: flex; flex-direction: column; padding: calc(var(--seguro-arr) + 20px) 22px calc(var(--seguro-aba) + 24px); gap: 16px; overflow: hidden; background: var(--papel); }
