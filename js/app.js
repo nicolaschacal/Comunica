@@ -531,6 +531,8 @@ function pantallaInicio() {
   const sub = sem.hoy.length ? `Hoy: ${sem.hoy.map(a => a.titulo + (a.evento.hora ? ' · ' + a.evento.hora : '')).join(', ')}` : 'Hoy no hay nada en la agenda';
   const dias = S.rachaHoy(U.id);
   const hoyD = new Date();
+  // El + del Inicio: Aviso, Mensaje o Tarea, cada uno con lo que ya permite tu rol
+  const masInicio = puede('aviso') || puede('mensaje') || (U.rol !== 'familia' && puede('tarea'));
   montar(`
     <div class="desplaza">
       <header class="mundo-tarjeta inicio-tarjeta">
@@ -543,8 +545,9 @@ function pantallaInicio() {
       ${!pide.length && arriba.size ? '' : `<p class="seccion">Para vos${n ? ` <b>${n}</b>` : ''}</p>`}
       ${!pide.length && arriba.size ? '' : pide.length ? `<div class="lista">${pide.map(x => x.html).join('')}</div>${n > 3 ? `<div class="centro-chico"><button class="ver-todos" data-acc="ir-bandeja">Ver las ${todos.length} en la Bandeja</button></div>` : ''}`
         : `<div class="todo-listo"><span class="sello-ok">${ICONO.check}</span><b>Estás al día</b><p>${dias > 1 ? `Van ${dias} días seguidos sin nada pendiente.` : 'No queda nada por responder ni por leer.'}</p></div>`}
-      <div style="height:12px"></div>
-    </div>`, { clase: 'inicio', barra: true });
+      <div style="height:${masInicio ? 80 : 12}px"></div>
+    </div>
+    ${masInicio ? `<button class="boton-publicar redondo" data-acc="nuevo-inicio" aria-label="Nuevo">${ICONO.mas}</button>` : ''}`, { clase: 'inicio', barra: true });
   iniciarCarrusel();
   vista.semEntra = true;
   vista.recien = null;
@@ -3534,6 +3537,9 @@ function campoTitulo(b, ph) {
   return `<label class="campo"><input data-campo="titulo" maxlength="80" placeholder="${ph}" aria-label="${ph}" value="${esc(b.titulo)}"></label>
     ${ps.length ? `<div class="opciones" data-sug${b.titulo.trim() && ps.some(ve) ? '' : ' style="display:none"'}>${ps.map(p2 => `<button class="opcion" data-acc="nv-pre" data-id="${p2.id}"${ve(p2) ? '' : ' style="display:none"'}>${ICONO.check}${esc(p2.nombre)}</button>`).join('')}</div>` : ''}`;
 }
+// Los tipos que se eligen arriba. Desde el + del Inicio, el personal también puede pedir una Tarea
+const tiposNuevo = b => (U.rol === 'familia' ? [['consulta', 'Mensaje'], ['aviso', 'Aviso']] : b.soloTarea ? [] : [['aviso', 'Aviso'], ['consulta', 'Mensaje'], ...(b.conTarea ? [['tramite', 'Tarea']] : [])])
+  .filter(([k]) => puede(k === 'consulta' ? 'mensaje' : k === 'tramite' ? 'tarea' : 'aviso'));
 function dibujarNuevo() {
   const b = borrador;
   const fam = U.rol === 'familia';
@@ -3551,7 +3557,7 @@ function dibujarNuevo() {
   // Lo opcional vive en una fila de fichas que se abre solo si la usás; Enviar queda siempre a la vista.
   // Los mismos tipos para todos. La familia manda Mensaje o Aviso (su aviso es Retiro o Ausencia); el personal, Aviso, Tarea o Mensaje.
   // Adentro de Aviso, los formularios ya armados: la familia elige Retiro o Ausencia; el personal puede marcar Ausencia (la suya). Lo pre armado va sin Urgente
-  const tipos = (fam ? [['consulta', 'Mensaje'], ['aviso', 'Aviso']] : b.soloTarea ? [] : [['aviso', 'Aviso'], ['consulta', 'Mensaje']]).filter(([k]) => puede(k === 'consulta' ? 'mensaje' : 'aviso'));
+  const tipos = tiposNuevo(b);
   const bol = esBoletin(b);
   // Toda tarea es igual: quien la recibe la marca Hecha y quien la pidió la aprueba o pide corrección
   const formas = b.tipo !== 'aviso' ? '' : fam
@@ -3871,7 +3877,7 @@ function abrirPublicar() {
   Object.assign(borrador, {
     titulo: '', texto: '', prioridad: 'info', accion: 'enterado', esEvento: false, dia: isoDiaRel(2), hora: '09:00', lugar: '',
     alcTipo: U.rol === 'docente' ? 'grupo' : 'todos', alcId: U.rol === 'docente' ? grupoActivo() : 'pri',
-    linkAbierto: false, linkUrl: '', linkNombre: '', unificado: false, cobro: null, prearmar: null, prePlazo: null
+    linkAbierto: false, linkUrl: '', linkNombre: '', unificado: false, cobro: null, prearmar: null, prePlazo: null, conTarea: false
   });
   pendAdj.pub = [];
   dibujarPublicar();
@@ -4407,6 +4413,14 @@ const ACC = {
   },
   publicar: () => abrirPublicar(),
   nuevo: () => abrirNuevo(),
+  'nuevo-inicio': () => {
+    abrirNuevo();
+    if (U.rol === 'familia') return;
+    borrador.conTarea = true;
+    const ts = tiposNuevo(borrador);
+    if (ts.length && !ts.some(([k]) => k === borrador.tipo)) borrador.tipo = ts[0][0];
+    dibujarPublicar();
+  },
   'nueva-tarea': () => { abrirNuevo(); Object.assign(borrador, { tipo: 'tramite', soloTarea: true }); dibujarPublicar(); },
   'nv-panel': d => {
     const b = borrador;
