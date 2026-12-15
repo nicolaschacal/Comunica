@@ -614,12 +614,21 @@ function tarjetaDestacada(a) {
 // Los avisos de cuotas los ven la familia, quien los mandó y quien tiene "Ver cuotas y recibos" en Gestión > Roles
 const veCobro = a => !(a.cobro || a.recibo) || !U || U.rol === 'familia' || a.autorId === U.id || puede('pagos');
 const avisosPara = () => S.avisosPara(U).filter(veCobro), avisosTodos = () => S.avisosOrdenados().filter(veCobro);
+function diasForma(r) {
+  if (!esAus(r) || !r.hasta || r.hasta <= r.dia) return [r.dia];
+  const l = [], d = deIso(r.dia);
+  for (let k = 0; k < 92; k++) { const iso = isoDia(new Date(d.getFullYear(), d.getMonth(), d.getDate() + k)); if (iso > r.hasta) break; l.push(iso); }
+  return l;
+}
 function eventosPara(u) {
-  // Lo de tus espacios, con la misma regla para todos: quien está en Colegio ve todo
-  const gs = u.rol === 'familia' ? null : gruposMios();
-  const lista = avisosPara().filter(a => !gs || a.alcance.tipo === 'equipo' || autorAviso(a) === u.id || gruposDeAlcance(a.alcance).some(g => gs.includes(g)));
+  // Cada aviso va al calendario de quien lo manda y de quien está en su Para (las familias elegidas o las personas del equipo).
+  // Los docentes ven además todo lo que se manda a sus grupos
+  const lista = avisosPara().filter(a => u.rol === 'familia' || u.rol === 'docente' || a.alcance.tipo === 'equipo' || autorAviso(a) === u.id);
   const tareas = S.tareasPara(u).filter(t => t.vence).flatMap(t => itemsTarea(t).map(x => ({ id: x.id, titulo: x.txt, evento: { dia: t.vence, hora: t.venceHora || '' }, tareaItem: x })));
-  return [...lista.filter(a => a.evento), ...tareas].sort((a, b) => (a.evento.dia + (a.evento.hora || '')).localeCompare(b.evento.dia + (b.evento.hora || '')));
+  // Retiro, Ausencia y Compra: en el calendario de quien lo mandó y de quien lo recibe (el Para). La ausencia, en cada día de Desde a Hasta
+  const formas = S.estado().avisos.filter(r => r.forma && r.dia && (S.esMio(r, u) || S.tocaRetiro(r, u)))
+    .flatMap(r => diasForma(r).map(dia => ({ id: r.id, titulo: tituloPre(r), evento: { dia, hora: esAus(r) || esCompra(r) ? '' : r.hora || '' }, formaItem: r })));
+  return [...lista.filter(a => a.evento), ...tareas, ...formas].sort((a, b) => (a.evento.dia + (a.evento.hora || '')).localeCompare(b.evento.dia + (b.evento.hora || '')));
 }
 const MESES_ATRAS = 1, MESES_ADELANTE = 3;
 function pantallaAgenda() {
@@ -632,7 +641,7 @@ function pantallaAgenda() {
   const porDia = {};
   for (const a of evs) (porDia[a.evento.dia] = porDia[a.evento.dia] || []).push(a);
   const hoyI = hoyIso();
-  const delMes = evs.filter(a => a.evento.dia.slice(0, 7) === isoDia(m).slice(0, 7));
+  const delMes = evs.filter(a => a.evento.dia.slice(0, 7) === isoDia(m).slice(0, 7)).filter((a, k, l) => !a.formaItem || l.findIndex(x => x.formaItem && x.id === a.id) === k);
 
   // Casillas: semana de lunes a domingo; los huecos fuera del mes no se tocan
   const desfase = (m.getDay() + 6) % 7;
@@ -683,7 +692,9 @@ function pantallaDia() {
   const d = deIso(iso);
   const evs = eventosPara(U);
   const delDia = evs.filter(a => a.evento.dia === iso);
-  const proximos = evs.filter(a => a.evento.dia > iso && a.evento.dia >= hoyIso()).slice(0, 3);
+  // Una ausencia de varios días aparece una sola vez en Próximos (y no si ya está en este día)
+  const vistos = new Set(delDia.filter(a => a.formaItem).map(a => a.id));
+  const proximos = evs.filter(a => a.evento.dia > iso && a.evento.dia >= hoyIso()).filter(a => !a.formaItem || (!vistos.has(a.id) && vistos.add(a.id))).slice(0, 3);
   const etiqueta = iso === hoyIso() ? 'HOY' : iso === isoDiaRel(1) ? 'MAÑANA' : iso < hoyIso() ? 'YA PASÓ' : enCuanto(iso).toUpperCase();
   montar(`
     <div class="dia-barra"><button class="boton-icono" data-acc="dia-volver" aria-label="Volver">${ICONO.atras}</button><span>${vista.verMes ? 'MES' : 'INICIO'}</span></div>
@@ -695,6 +706,7 @@ function pantallaDia() {
 }
 // Ficha normal de un evento del día: ícono, título, hora y lugar, y el estado
 function filaDelDia(a) {
+  if (a.formaItem) return itemRetiro(a.formaItem).html;
   if (a.tareaItem) return filaCalTarea(a, fichaTipo('tramite'), `Fecha límite${a.evento.hora ? ' · ' + a.evento.hora : ''}`);
   const ev = a.evento;
   const hora = ev.hora ? ev.hora + (ev.fin ? ' a ' + ev.fin : '') : 'Todo el día';
@@ -705,6 +717,7 @@ function filaProxima(a) {
   const fecha = `<span class="rk-fecha"><b>${d.getDate()}</b><small>${esc(d.toLocaleDateString(LOC, { weekday: 'short' }).replace('.', ''))}</small></span>`;
   const cuando = cap(enCuanto(a.evento.dia)) + (a.evento.hora ? ' · ' + a.evento.hora : '');
   if (a.tareaItem) return filaCalTarea(a, fecha, `${cuando} · Fecha límite`);
+  if (a.formaItem) return itemRetiro(a.formaItem, fecha).html;
   return filaU({ acc: 'aviso', id: a.id, ico: fecha, titulo: a.titulo, sub: cuando, nuevo: true, sinPunto: true, der: derEstadoAviso(a) });
 }
 // Una tarea en el calendario: su fecha límite, con la misma fila y el mismo botón o estado que en el Aula
@@ -1803,8 +1816,8 @@ function nomDest(d) {
 const unirY = l => (l.length > 1 ? l.slice(0, -1).join(', ') + ' y ' + l[l.length - 1] : l[0] || '');
 const quienesPre = r => unirY(r.dests ? r.dests.map(nomDest) : [grupoPorId(r.grupo).docente.split(' ')[0], 'Secretaría']);
 const mioPre = r => S.esMio(r, U);
-function itemRetiro(r) {
-  const ico = fichaTipo(esAus(r) ? 'ausencia' : 'retiro');
+function itemRetiro(r, icoCal) {
+  const ico = icoCal || fichaTipo(esAus(r) ? 'ausencia' : 'retiro');
   const titulo = tituloPre(r), com = esCompra(r);
   const cuando = com ? 'Para el ' + fDiaCorto(r.dia) : esAus(r) ? rangoAus(r) : `${diaTxt(r.dia)}${r.hora ? ' · ' + r.hora : ''}`;
   // Quien lo mandó: la misma línea de quién lo vio. Quien lo recibe: Nuevo hasta abrirlo y el botón hasta responder
