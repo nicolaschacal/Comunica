@@ -486,12 +486,34 @@ export function ausenciasIniciales(familias) {
   const atras = n => { const d = new Date(); let k = 0; if (!n) return diaRel(0); while (k < n) { d.setDate(d.getDate() - 1); if (d.getDay() % 6) k++; } return isoDia(d); };
   const fam = (id, f, g, n, texto, visto) => ({ id, clase: 'ausencia', familia: f.id, alumnos: al(f, g), alumno: al(f, g).map(a => a.nombre).join(' y '), grupo: g, dia: atras(n), hora: '', quien: '', texto,
     dests: [{ tipo: 'docente', grupo: g }, { tipo: 'seccion', s: 'secretaria' }], creada: h(n * 24 + 14), visto: visto ? { el: h(n * 24 + 12), quien: visto } : null });
+  // Más ausencias de días pasados, ya vistas, para que los Reportes tengan números: alumnos de varios grupos y gente del personal
+  const MOT = ['justificada', 'justificada', 'injustificada', 'justificada', 'otra'];
+  const TXT_AL = { justificada: ['Con fiebre.', 'Turno médico.', 'Control con la pediatra.'], injustificada: [''], otra: ['Viaje familiar.'] };
+  const alumnosPasados = [];
+  GRUPOS.forEach((g, i) => {
+    const fs = familias.filter(x => x.id !== 'f-pereira' && x.alumnos.some(a => a.grupo === g.id));
+    for (let k = 0; k < 2 + (i % 3) && k < fs.length; k++) {
+      const n = 2 + ((i * 3 + k * 5) % 28), m = MOT[(i + k) % MOT.length], l = TXT_AL[m];
+      alumnosPasados.push({ ...fam(`aua${i}-${k}`, fs[(k * 3 + i) % fs.length], g.id, n, l[(i + k) % l.length], g.docente), motivo: m, ...(k === 1 && i % 4 === 0 ? { hasta: atras(n - 1) } : {}) });
+    }
+  });
+  const per = (id, autorId, autor, n, texto, motivo, dias = 1) => ({ id, clase: 'ausencia', familia: null, autorId, autor, alumnos: [], alumno: '', grupo: null, dia: atras(n), ...(dias > 1 ? { hasta: atras(n - dias + 1) } : {}), hora: '', quien: '', texto, motivo,
+    dests: [{ tipo: 'seccion', s: 'secretaria' }, { tipo: 'seccion', s: 'administracion' }], creada: h(n * 24 + 20), visto: { el: h(n * 24 + 18), quien: 'Mónica Torres' } });
   return [
-    { ...fam('au1', fp, 's5', 4, 'Con fiebre, se queda en casa.', doc('s5')), hasta: atras(3) },
-    fam('au2', f3[1], '3a', 1, 'Turno con el dentista.', doc('3a')),
-    { ...fam('au3', f3[2], '3a', 0, 'Está resfriado.', null), creada: h(1) },
-    { id: 'au4', clase: 'ausencia', familia: null, autorId: 'ciencias', autor: 'Martín Lagos', alumnos: [], alumno: '', grupo: null, dia: atras(6), hora: '', quien: '', texto: 'Trámite personal.',
-      dests: [{ tipo: 'seccion', s: 'secretaria' }, { tipo: 'seccion', s: 'administracion' }], creada: h(9 * 24), visto: { el: h(9 * 24 - 2), quien: 'Lucía Ferrer' } }
+    { ...fam('au1', fp, 's5', 4, 'Con fiebre, se queda en casa.', doc('s5')), hasta: atras(3), motivo: 'justificada' },
+    { ...fam('au2', f3[1], '3a', 1, 'Turno con el dentista.', doc('3a')), motivo: 'justificada' },
+    { ...fam('au3', f3[2], '3a', 0, 'Está resfriado.', null), creada: h(1), motivo: 'justificada' },
+    { id: 'au4', clase: 'ausencia', familia: null, autorId: 'ciencias', autor: 'Martín Lagos', alumnos: [], alumno: '', grupo: null, dia: atras(6), hora: '', quien: '', texto: 'Trámite personal.', motivo: 'otra',
+      dests: [{ tipo: 'seccion', s: 'secretaria' }, { tipo: 'seccion', s: 'administracion' }], creada: h(9 * 24), visto: { el: h(9 * 24 - 2), quien: 'Lucía Ferrer' } },
+    ...alumnosPasados,
+    per('aup1', 'pe4', 'Beatriz Correa', 3, 'Certificado médico.', 'justificada', 2),
+    per('aup2', 'pe7', 'Noemí Ferraro', 5, '', 'injustificada'),
+    per('aup3', 'pe2', 'Lorena Sanz', 8, 'Examen en facultad.', 'otra'),
+    per('aup4', 'compras', 'Patricia Olivera', 11, 'Certificado médico.', 'justificada'),
+    per('aup5', 'pe9', 'Jimena Ruiz', 14, '', 'injustificada'),
+    per('aup6', 'contable', 'Gustavo Ríos', 17, 'Licencia por paternidad.', 'justificada', 3),
+    per('aup7', 'pe1', 'Hugo Benítez', 22, 'Mudanza.', 'otra'),
+    per('aup8', 'pe6', 'Mirta Cabral', 26, 'Certificado médico.', 'justificada')
   ];
 }
 export function retirosIniciales(familias) {

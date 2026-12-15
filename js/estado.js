@@ -6,7 +6,7 @@ import { isoDia, RUTEO_INICIAL, SECCIONES, personalInicial, construirFamilias, f
 import * as P from './push.js';
 // El mismo código sirve para la maqueta (todo queda en el navegador) y para el sitio (todo va a la base)
 const MAQ = !!P.maqueta;
-const CLAVE = MAQ ? 'maqueta.cache.v27' : 'enterado.cache.v5';
+const CLAVE = MAQ ? 'maqueta.cache.v28' : 'enterado.cache.v5';
 const CLAVE_SESION = MAQ ? 'maqueta.sesion' : 'enterado.sesion';
 const TOPE_ENVIO = 4e6; // el servidor acepta hasta ~4,5 MB por pedido
 let E = null;

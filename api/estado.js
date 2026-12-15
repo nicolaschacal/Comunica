@@ -5,7 +5,7 @@ import { endpoint, sql } from './_lib/db.js';
 export async function leerEstado() {
   const q = sql();
   // Sin datos, o con los de antes de la versión 5 (estructura del organigrama, espacios y roles): la app vuelve a sembrar los de ejemplo
-  const [meta] = await q`SELECT valor FROM meta WHERE clave = 'datos-v6'`;
+  const [meta] = await q`SELECT valor FROM meta WHERE clave = 'datos-v7'`;
   if (!meta) return null;
   const [familias, avisos, lecturas, pagos, recordatorios, consultas, mensajes, tareas, hechas, retiros, rachas, v2, contactos, boletines, metas] = await q.transaction([
     // Alumnos de este año; los que se dieron de baja aparte (una familia sin ninguno queda como ex familia)

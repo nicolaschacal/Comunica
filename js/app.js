@@ -8,6 +8,7 @@ import { vibrar } from './haptica.js';
 import { ajuste, cambiarAjuste } from './ajustes.js';
 import * as P from './push.js';
 import { pdfSimple, pdfBoletines } from './pdf.js';
+import { xlsx } from './xlsx.js';
 
 const raiz = document.getElementById('app');
 // Secciones: cada tipo de pedido llega solo a las secciones que eligió Gestión
@@ -27,7 +28,7 @@ const fHora = iso => new Date(iso).toLocaleString(LOC, { day: 'numeric', month: 
 const deIso = iso => { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d); };
 const hoyIso = () => isoDia(new Date());
 const fDiaLargo = iso => deIso(iso).toLocaleDateString(LOC, { weekday: 'long', day: 'numeric', month: 'long' });
-const fDiaCorto = iso => deIso(iso).toLocaleDateString(LOC, { weekday: 'short', day: 'numeric', month: 'short' }).replace('.', '');
+const fDiaCorto = iso => deIso(iso).toLocaleDateString(LOC, { weekday: 'short', day: 'numeric', month: 'short' }).replace('.', '').toLowerCase();
 const fMes = d => d.toLocaleDateString(LOC, { month: 'long', year: 'numeric' });
 const fMesCorto = id => deIso(id + '-01').toLocaleDateString(LOC, { month: 'long' });
 const pesos = n => '$ ' + n.toLocaleString(LOC);
@@ -179,7 +180,7 @@ function crearNav() {
   nav.addEventListener('click', ev => {
     const b = ev.target.closest('.nav-tab');
     if (!b) return;
-    if ((b.dataset.tab === 'aula' || b.dataset.tab === 'oficina' || b.dataset.tab === 'legajo') && tab === b.dataset.tab && (vista.aulaLista || vista.ofi || vista.aulaSub || (vista.espPila || []).length)) { vista.aulaLista = false; vista.ofi = null; vista.aulaSub = null; vista.bolG = null; vista.espPila = []; sonar('pestana'); refrescar(); return; }
+    if ((b.dataset.tab === 'aula' || b.dataset.tab === 'oficina' || b.dataset.tab === 'legajo') && tab === b.dataset.tab && (vista.aulaLista || vista.ofi || vista.aulaSub || vista.rep || (vista.espPila || []).length)) { vista.aulaLista = false; vista.rep = false; vista.ofi = null; vista.aulaSub = null; vista.bolG = null; vista.espPila = []; sonar('pestana'); refrescar(); return; }
     if (b.dataset.tab === 'inicio' && tab === 'inicio' && (vista.diaAbierto || vista.verMes)) { vista.diaAbierto = null; vista.verMes = false; sonar('pestana'); pantallaInicio(); return; }
     sonar('pestana'); vibrar('tap');
     if (b.dataset.tab === tab) { const i = b.querySelector('.nav-ico'); i.classList.remove('rebota'); void i.offsetWidth; i.classList.add('rebota'); return; }
@@ -194,7 +195,7 @@ function irA(id) {
   const subAula = U.rol === 'docente' && AULA_HERRAMIENTAS[id] ? id : null;
   if (subAula) id = 'aula';
   const p = PESTANAS[U.rol].find(x => x.id === id) || PESTANAS[U.rol][0];
-  if (p.id !== tab) { vista.aulaLista = false; vista.ofi = null; vista.aulaSub = null; vista.bolG = null; vista.busca = {}; vista.espPila = []; }
+  if (p.id !== tab) { vista.aulaLista = false; vista.rep = false; vista.ofi = null; vista.aulaSub = null; vista.bolG = null; vista.busca = {}; vista.espPila = []; }
   if (sub) vista.ofi = sub;
   if (subAula) vista.aulaSub = { t: subAula };
   tab = p.id;
@@ -819,6 +820,13 @@ document.addEventListener('change', async ev => {
   try { pendAdj[k].push(await leerArchivo(f)); sonar('fija'); } catch (e) { toast(e.message || 'No se pudo leer el archivo'); return; }
   if (k === 'pub' && borrador.unificado && borrador.tipo === 'consulta') borrador.panel = null;
   redibujarAdj(k);
+});
+
+// Reportes: elegir otro mes o la semana de un día
+document.addEventListener('change', ev => {
+  const k = ev.target.dataset && ev.target.dataset.rep;
+  if (!k || !ev.target.value) return;
+  vista.repP = (k === 'mes' ? 'm:' : 'd:') + ev.target.value; sonar('interruptor'); refrescar();
 });
 
 // ---------- Detalle de un aviso ----------
@@ -1763,6 +1771,10 @@ const enPlazo = r => diasHabiles(isoDiaDe(r.creada), r.dia) >= 10;
 const isoDiaDe = t => { const d = new Date(t); const z = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`; };
 const estadoCompra = r => (r.visto ? (r.visto.aprobada ? 'Aprobada' : 'Enterado') : enPlazo(r) ? 'Esperando' : 'Fuera de plazo');
 // Ausencia: un día o de un día a otro
+// Motivo de una ausencia: lo elige quien avisa. Las de antes, sin motivo, cuentan como Otra
+const MOTIVOS_AUS = [['justificada', 'Justificada'], ['injustificada', 'Injustificada'], ['otra', 'Otra']];
+const motivoAus = r => (MOTIVOS_AUS.some(([v]) => v === r.motivo) ? r.motivo : 'otra');
+const motivoAusTxt = r => ({ justificada: 'Justificada', injustificada: 'Injustificada', otra: 'Otro motivo' })[motivoAus(r)];
 const rangoAus = r => (r.hasta && r.hasta !== r.dia ? `${diaTxt(r.dia)} al ${fDiaCorto(r.hasta)}` : diaTxt(r.dia));
 const tituloPre = r => (esCompra(r) ? `Compra: ${primeraLinea(r.texto)}` : esAus(r) ? `Ausencia de ${r.familia ? r.alumno : r.autor}` : `${primeraLinea(r.quien)} retira a ${r.alumno}`);
 // Nombre corto de alguien del equipo: Dirección y Administración por su cargo, el resto por el nombre
@@ -1833,6 +1845,7 @@ function abrirRetiro(id) {
     ${htmlAdjuntos(r.adjuntos)}
     <div class="det-filas">
       <div class="det-dato"><i>${ICONO.calendario}</i>${com ? `Para el ${esc(fDiaLargo(r.dia))}` : aus && r.hasta && r.hasta !== r.dia ? `Del ${esc(fDiaLargo(r.dia))} al ${esc(fDiaLargo(r.hasta))}` : `${esc(diaTxt(r.dia))} · ${esc(fDiaLargo(r.dia))}`}</div>
+      ${aus ? `<div class="det-dato"><i>${ICONO.info}</i>${esc(motivoAusTxt(r))}</div>` : ''}
       ${r.hora && !aus ? `<div class="det-dato"><i>${ICONO.reloj}</i>${esc(r.hora)}</div>` : ''}
       ${alumnos.map(x => `<div class="det-dato"><i>${ICONO.aula}</i>${esc(x.nombre)} · ${esc(grupoPorId(x.grupo).nombre)} · ${esc(grupoPorId(x.grupo).docente)}</div>`).join('')}
       <div class="det-dato"><i>${ICONO.perfil}</i>${com ? 'Pidió' : 'Avisó'} ${mio ? (f ? 'tu familia' : 'vos') : esc(f ? f.nombre : autorU ? autorU.nombre + ' · ' + autorU.cargo : '')}</div>
@@ -2290,6 +2303,7 @@ function filaCom(x) {
   return `<button class="rk-fila" data-acc="avance" data-t="${x.tipo}" data-id="${x.id}" data-txt="${esc(x.titulo.toLowerCase())}">${x.ico}<span class="rk-txt"><b>${esc(x.titulo)}</b><small>${esc(x.linea)}</small></span><span class="rk-chev">${ICONO.chevron}</span></button>`;
 }
 function pantallaAulaDocente() {
+  if (vista.rep && misReportes().length) return pantallaReportes();
   if (vista.aulaSub && vista.aulaSub.t === 'alumnos') return pantallaAlumnosAula(vista.aulaSub.g);
   if (vista.aulaSub && AULA_HERRAMIENTAS[vista.aulaSub.t]) return AULA_HERRAMIENTAS[vista.aulaSub.t].ir();
   if (vista.aulaLista) return pantallaListadoAula();
@@ -2303,6 +2317,7 @@ function pantallaAulaDocente() {
     ${sinBusca(fichas)}
     ${sinBusca(cubitosTareas())}
     ${gs.map(id => sinBusca(lineaAula(id, todos))).join('')}
+    ${misReportes().length ? sinBusca(lineaReportes()) : ''}
     <div class="desplaza">
       <div class="lista" style="gap:6px;display:none" data-res></div>
       ${seccionTareas('hacer')}
@@ -2498,9 +2513,11 @@ const ROLES = [['familia', 'Familia'], ['docente', 'Docente'], ['direccion', 'Di
 const CON_OFICINA = r => r !== 'familia' && r !== 'docente';
 const funcionesDe = r => [['tarea', 'Crear tarea', 'check'], ['aviso', 'Mandar aviso', 'megafono'], ['mensaje', 'Mandar mensaje', 'mensaje'], ['urgente', 'Urgente', 'alerta'], ['legajo', 'Ver legajo de alumnos', 'perfil'],
   ...(r !== 'familia' ? [['espacios', 'Mandar a un espacio entero', 'grupo'], ['pagos', 'Ver cuotas y recibos', 'pagos']] : []),
-  ...(CON_OFICINA(r) ? Object.entries(OFI_HERRAMIENTAS).map(([k, h]) => ['h:' + k, h.txt, h.ico]) : [])];
+  ...(CON_OFICINA(r) ? Object.entries(OFI_HERRAMIENTAS).map(([k, h]) => ['h:' + k, h.txt, h.ico]) : []),
+  ...(r !== 'familia' ? REPORTES.map(x => ['r:' + x.k, x.txt, 'seguimiento']) : [])];
 function porDefecto(r, f) {
   if (f.startsWith('h:')) { const h = OFI_HERRAMIENTAS[f.slice(2)]; return !!h && h.roles.includes(r); }
+  if (f.startsWith('r:')) { const x = REPORTES.find(y => y.k === f.slice(2)); return !!x && x.roles.includes(r); }
   return { tarea: r !== 'familia', aviso: true, mensaje: true, espacios: CON_OFICINA(r), urgente: r !== 'familia', legajo: r === 'docente' || r === 'direccion' || r === 'secretaria', pagos: r === 'administracion' }[f] || false;
 }
 const rolDe = u => (u.rol === 'familia' ? 'familia' : S.areaDe(u));
@@ -2516,12 +2533,180 @@ function pantallaRoles() {
     <div class="seg-scroll">${ROLES.map(([k, t]) => `<button class="pildora ${k === r ? 'sel' : ''}" data-acc="rol-sel" data-id="${k}">${t}</button>`).join('')}</div>
     <div class="desplaza">
       <p class="seccion">Funciones</p>
-      ${fs.filter(x => !x[0].startsWith('h:')).map(fila).join('')}
+      ${fs.filter(x => !x[0].startsWith('h:') && !x[0].startsWith('r:')).map(fila).join('')}
+      ${fs.some(x => x[0].startsWith('r:')) ? `<p class="seccion">Reportes</p>${fs.filter(x => x[0].startsWith('r:')).map(fila).join('')}` : ''}
       ${fs.some(x => x[0].startsWith('h:')) ? `<p class="seccion">Gestión</p>${fs.filter(x => x[0].startsWith('h:')).map(fila).join('')}` : ''}
       ${SEC_RECIBEN.includes(r) ? `<p class="seccion">Recibe</p>${RUTEO_TIPOS.map(t => { const on = rut(t.k).includes(r);
         return `<button class="interruptor-fila" style="margin-bottom:8px" role="switch" aria-checked="${on}" data-acc="rol-rut" data-r="${r}" data-k="${t.k}" data-sin-sonido>${ICONO.mensaje.replace('<svg', '<svg width="20" height="20"')} ${esc(t.txt)}<span class="interruptor"><i></i></span></button>`; }).join('')}` : ''}
       <div style="height:4px"></div>
     </div>`);
+}
+// ---------- Reportes: un solo módulo para todos. No pide datos nuevos: cuenta lo que ya pasa por la app ----------
+// Cada reporte es una función que se prende por rol en Gestión > Roles, y muestra solo lo de tus espacios.
+const REPORTES = [
+  { k: 'personal', txt: 'Ausencias del personal', corto: 'personal', roles: ['direccion', 'secretaria', 'administracion'] },
+  { k: 'alumnos', txt: 'Inasistencias de alumnos', corto: 'alumnos', roles: ['direccion', 'secretaria'] },
+  { k: 'cuotas', txt: 'Cuotas', corto: 'cuotas', roles: ['administracion'] },
+  { k: 'tareas', txt: 'Tareas', corto: 'tareas', roles: ['direccion'] }
+];
+const misReportes = () => (U && U.rol !== 'familia' ? REPORTES.filter(x => puede('r:' + x.k)) : []);
+function lineaReportes() {
+  const txt = `Reportes · ${unirY(misReportes().map(x => x.corto))}`;
+  return `<button class="aula-linea" data-acc="rep-abrir" aria-label="${esc(txt)}">${ficha('T', 26, ICONO.seguimiento)}<small>${esc(txt)}</small><span class="rk-chev">${ICONO.chevron}</span></button>`;
+}
+// El período: esta semana o la pasada (de lunes a domingo), este mes o el pasado
+const PERIODOS = [['sem', 'Esta semana'], ['semAnt', 'Semana pasada'], ['mes', 'Este mes'], ['mesAnt', 'Mes pasado']];
+// También cualquier mes del año escolar (desde marzo) o la semana de un día que elijas
+function mesesRep() {
+  const h = new Date(), y = h.getMonth() < 2 ? h.getFullYear() - 1 : h.getFullYear(), l = [];
+  for (let d = new Date(y, 2, 1, 12); d <= h; d.setMonth(d.getMonth() + 1)) l.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);
+  return l.reverse();
+}
+function semanasRep() {
+  const h = new Date(); h.setHours(12, 0, 0, 0);
+  const y = h.getMonth() < 2 ? h.getFullYear() - 1 : h.getFullYear(), d = new Date(y, 2, 1, 12), l = [];
+  d.setDate(d.getDate() - (d.getDay() + 6) % 7);
+  for (; d <= h; d.setDate(d.getDate() + 7)) l.push(isoDia(d));
+  return l.reverse();
+}
+function periodoRep() {
+  const k = vista.repP || 'mes', h = new Date(); h.setHours(12, 0, 0, 0);
+  let ini, fin;
+  if (k.startsWith('d:')) { const d = new Date(k.slice(2) + 'T12:00:00'); ini = new Date(d); ini.setDate(d.getDate() - (d.getDay() + 6) % 7); fin = new Date(ini); fin.setDate(ini.getDate() + 6); }
+  else if (k.startsWith('m:')) { const [y, m] = k.slice(2).split('-').map(Number); ini = new Date(y, m - 1, 1, 12); fin = new Date(y, m, 0, 12); }
+  else if (k.startsWith('sem')) { ini = new Date(h); ini.setDate(h.getDate() - (h.getDay() + 6) % 7 - (k === 'semAnt' ? 7 : 0)); fin = new Date(ini); fin.setDate(ini.getDate() + 6); }
+  else { const m = h.getMonth() - (k === 'mesAnt' ? 1 : 0); ini = new Date(h.getFullYear(), m, 1, 12); fin = new Date(h.getFullYear(), m + 1, 0, 12); }
+  const dm = d => d.toLocaleDateString(LOC, { day: 'numeric', month: 'long' });
+  const esMes = k.startsWith('mes') || k.startsWith('m:');
+  const txt = esMes ? cap(ini.toLocaleDateString(LOC, { month: 'long', year: 'numeric' })) : ini.getMonth() === fin.getMonth() ? `Del ${ini.getDate()} al ${dm(fin)}` : `Del ${dm(ini)} al ${dm(fin)}`;
+  return { k, ini: isoDia(ini), fin: isoDia(fin), txt };
+}
+// Lo de tus espacios: Colegio ve todo; el resto, su gente y sus grupos
+const veTodoRep = () => todoMio().includes('colegio');
+function personaEnMisEsp(id) {
+  if (veTodoRep()) return true;
+  const x = equipoTodo().find(y => y.id === id);
+  if (!x) return false;
+  if (x.doc) return ((USUARIOS.find(y => y.id === id) || {}).grupos || []).some(g => gruposMios().includes(g));
+  return deptosMios().includes(x.area);
+}
+const cruzaPeriodo = (r, P) => r.dia <= P.fin && (r.hasta || r.dia) >= P.ini;
+const fFila = iso => (iso ? iso.split('-').reverse().join('/') : '');
+const cargoDe = id => (equipoTodo().find(y => y.id === id) || {}).cargo || '';
+function filaAusRep(r) {
+  const titulo = r.familia ? r.alumno : r.autor;
+  const de = r.familia ? [...new Set((r.alumnos || []).map(x => grupoPorId(x.grupo).nombre))].join(', ') : cargoDe(r.autorId);
+  return `<button class="rk-fila" data-acc="retiro" data-id="${r.id}">${fichaTipo('ausencia')}<span class="rk-txt"><b>${esc(titulo)}</b><small>${esc([rangoAus(r), de, r.texto ? primeraLinea(r.texto) : ''].filter(Boolean).join(' · '))}</small></span><span class="rk-chev">${ICONO.chevron}</span></button>`;
+}
+// Cada reporte: su total y tres cubitos con número; tocar un cubito abre la lista
+function datosReporte(k, P) {
+  if (k === 'personal' || k === 'alumnos') {
+    const l = S.ausencias().filter(r => (k === 'personal' ? !r.familia && personaEnMisEsp(r.autorId) : r.familia && (r.alumnos || []).some(a => gruposMios().includes(a.grupo))) && cruzaPeriodo(r, P));
+    const grs = r => [...new Set((r.alumnos || []).map(a => grupoPorId(a.grupo).nombre))].join(', ');
+    const xls = r => (r.familia ? [`${r.alumno} ${apellido(S.familia(r.familia))}`, grs(r)] : [r.autor, cargoDe(r.autorId)]).concat([fFila(r.dia), fFila(r.hasta || r.dia), r.texto || '']);
+    return { total: l.length, cols: ['Motivo', k === 'personal' ? 'Persona' : 'Alumno', k === 'personal' ? 'Cargo' : 'Grupo', 'Desde', 'Hasta', 'Detalle'], cajas: MOTIVOS_AUS.map(([v, t], i) => { const x = l.filter(r => motivoAus(r) === v); return { t, tono: ['c-conf', 'c-urg', 'c-leer'][i], items: x, filas: x.map(filaAusRep), xls: x.map(xls), pdf: x.map(r => r.familia ? `${r.alumno} ${apellido(S.familia(r.familia))} · ${[...new Set((r.alumnos || []).map(a => grupoPorId(a.grupo).nombre))].join(', ')} · ${rangoAus(r)}` : `${r.autor} · ${cargoDe(r.autorId)} · ${rangoAus(r)}`) }; }) };
+  }
+  if (k === 'cuotas') {
+    const fams = S.estado().familias.filter(f => veTodoRep() || f.alumnos.some(a => gruposMios().includes(a.grupo))), ids = new Set(fams.map(f => f.id));
+    const ps = S.estado().pagos.filter(p => ids.has(p.familia));
+    const nomF = p => (S.familia(p.familia) || {}).nombre || '';
+    const filaP = p => `<button class="pago-fila" data-acc="${p.estado === 'pagado' ? 'ver-recibo' : 'registrar'}" data-id="${p.id}">${fichaTipo('aviso', 38)}<div><b>${esc(nomF(p))}</b><small>Cuota de ${esc(fMesCorto(p.mes).toLowerCase())}${p.estado === 'pagado' ? ' · ' + esc(p.medio) : ''}</small></div><span class="monto">${pesos(p.monto)}</span></button>`;
+    const pag = ps.filter(p => p.estado === 'pagado' && p.pagadoEl >= P.ini && p.pagadoEl <= P.fin);
+    const sin = ps.filter(p => p.estado !== 'pagado' && p.mes + '-10' <= P.fin);
+    const avs = S.estado().avisos.filter(a => (a.cobro || a.recibo) && (a.alcance.familias || []).some(f => ids.has(f)) && isoDia(new Date(a.fecha)) >= P.ini && isoDia(new Date(a.fecha)) <= P.fin);
+    const xlsP = p => [nomF(p), cap(fMesCorto(p.mes)), p.monto, p.estado === 'pagado' ? fFila(p.pagadoEl) : '', p.estado === 'pagado' ? p.medio || '' : ''];
+    return { total: null, cols: ['Estado', 'Familia', 'Cuota', 'Monto', 'Pagada el', 'Detalle'], cajas: [
+      { t: 'Pagadas', tono: 'c-conf', items: pag, filas: pag.map(filaP), xls: pag.map(xlsP), pdf: pag.map(p => `${nomF(p)} · ${fMesCorto(p.mes)} · ${pesos(p.monto)}`) },
+      { t: 'Sin pagar', tono: 'c-urg', items: sin, filas: sin.map(filaP), xls: sin.map(xlsP), pdf: sin.map(p => `${nomF(p)} · ${fMesCorto(p.mes)} · ${pesos(p.monto)}`) },
+      { t: 'Avisos', tono: 'c-leer', items: avs, xls: avs.map(a => [(a.alcance.familias || []).filter(f => ids.has(f)).map(f => (S.familia(f) || {}).nombre || '').join(', '), '', '', fFila(isoDia(new Date(a.fecha))), a.titulo]), filas: avs.map(a => `<button class="rk-fila" data-acc="aviso" data-id="${a.id}">${fichaTipo('aviso')}<span class="rk-txt"><b>${esc(a.titulo)}</b><small>${esc(fDiaCorto(isoDia(new Date(a.fecha))))}</small></span><span class="rk-chev">${ICONO.chevron}</span></button>`), pdf: avs.map(a => a.titulo) }] };
+  }
+  // Tareas con fecha límite en el período: listas, pendientes y vencidas
+  const ts = S.estado().tareas.filter(t => t.vence && t.vence >= P.ini && t.vence <= P.fin && (veTodoRep() || t.autor === U.id || S.partesTarea(t).some(p => { const x = equipoTodo().find(y => y.nombre === p.quien); return x && personaEnMisEsp(x.id); })));
+  const listo = t => S.partesTarea(t).every(p => S.etapa(t, p).etapa === 'listo');
+  const g = [ts.filter(t => !listo(t) && t.vence >= hoyIso()), ts.filter(t => !listo(t) && t.vence < hoyIso()), ts.filter(listo)];
+  return { total: ts.length, cols: ['Estado', 'Tarea', 'Pidió', 'Fecha límite'], cajas: [['Pendientes', 'c-leer'], ['Vencidas', 'c-urg'], ['Listas', 'c-conf']].map(([t, tono], i) => ({ t, tono, items: g[i], filas: g[i].map(filaTareaEsp), xls: g[i].map(x => [x.titulo, nombreU(x.autor).split(' · ')[0], fFila(x.vence)]), pdf: g[i].map(x => `${x.titulo} · ${fDiaCorto(x.vence)}`) })) };
+}
+// Otro mes u otra semana: la misma píldora, que abre la lista del teléfono
+const semCorta = iso => { const a = deIso(iso), b = new Date(a); b.setDate(a.getDate() + 6); const m = d => d.toLocaleDateString(LOC, { month: 'short' }).replace('.', '').toLowerCase(); return a.getMonth() === b.getMonth() ? `${a.getDate()} al ${b.getDate()} ${m(b)}` : `${a.getDate()} ${m(a)} al ${b.getDate()} ${m(b)}`; };
+function pildoraElige(k, txt, ops, P) {
+  const pre = k === 'mes' ? 'm:' : 'd:', sel = P.k.startsWith(pre) ? P.k.slice(2) : '', elegido = ops.find(o => o[0] === sel);
+  return `<label class="pildora elige ${elegido ? 'sel' : ''}">${esc(elegido ? elegido[1] : txt)}<select data-rep="${k}" aria-label="${txt}">${elegido ? '' : `<option value="" selected>${txt}</option>`}${ops.map(([v, t]) => `<option value="${v}" ${v === sel ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>`;
+}
+// Cada reporte se baja solo, en PDF o en Excel, con los botones de abajo; y si ves más de uno, también todos juntos
+const botonesRep = id => `<div class="centro-chico" style="gap:24px"><button class="ver-todos" data-acc="rep-pdf" data-id="${id}">Bajar en PDF</button><button class="ver-todos" data-acc="rep-xls" data-id="${id}">Bajar en Excel</button></div>`;
+// Reportes con el mismo lenguaje que la Bandeja: cada reporte es una fila; al tocarla se abre su ficha
+const FICHA_REP = { personal: (t = 40) => ficha('P', t, ICONO.perfil), alumnos: (t = 40) => ficha('P', t, ICONO.aula), cuotas: (t = 40) => ficha('P', t, ICONO.pagos), tareas: (t = 40) => fichaTipo('tramite', t) };
+const totRep = d => (d.total === null ? d.cajas[0].items.length + d.cajas[1].items.length : d.total);
+const cuentaRep = (n, t) => { t = t.toLowerCase(); if (t === 'sin pagar') return `${n} sin pagar`; return `${n} ${n === 1 ? t.replace(/s$/, '') : t.endsWith('s') ? t : t + 's'}`; };
+const pildorasRep = P => `<div class="seg-scroll">${PERIODOS.map(([k, t]) => `<button class="pildora ${P.k === k ? 'sel' : ''}" data-acc="rep-per" data-id="${k}">${t}</button>`).join('')}${pildoraElige('mes', 'Otro mes', mesesRep().map(m => [m, cap(fMesCorto(m))]), P)}${pildoraElige('sem', 'Otra semana', semanasRep().map(d => [d, semCorta(d)]), P)}</div>`;
+// Al tocar un reporte se abre su ficha, como la de una tarea: arriba el desglose, abajo la lista de lo que cuenta
+const filtroRep = {};
+function abrirReporte(k) {
+  const x = misReportes().find(y => y.k === k);
+  if (!x) return;
+  const P = periodoRep(), d = datosReporte(k, P);
+  const f = d.cajas.some(c => c.t === filtroRep[k]) ? filtroRep[k] : (d.cajas.find(c => c.items.length) || d.cajas[0]).t;
+  const c = d.cajas.find(y => y.t === f);
+  const html = `<div class="det" data-hoja-rep="${k}">
+    <div class="det-tag">${FICHA_REP[k](44)}<span class="rk-etiqueta">REPORTE</span></div>
+    <h2>${esc(x.txt)}</h2>
+    <div class="det-filas"><div class="det-dato"><i>${ICONO.calendario}</i>${esc(P.txt)}</div><div class="det-dato"><i>${ICONO.seguimiento}</i>${esc(d.cajas.map(y => cuentaRep(y.items.length, y.t)).join(' · '))}</div></div>
+    <div class="pend-resumen">${d.cajas.map(y => `<button class="pend-caja ${y.t === f ? 'sel' : y.tono}" data-acc="rep-filtro" data-id="${k}" data-f="${esc(y.t)}" aria-pressed="${y.t === f}"><span>${esc(y.t)}</span><b>${y.items.length}</b></button>`).join('')}</div>
+    ${c.items.length ? `<div class="lista" style="gap:6px">${c.filas.join('')}</div>` : `<p class="dia-vacio">No hay nada en este período</p>`}
+    ${botonesRep(k)}
+  </div>`;
+  const abierta = capaActual && capaActual.querySelector(`[data-hoja-rep="${k}"]`);
+  if (abierta) { const m = capaActual.querySelector('.modal'), y = m.scrollTop; m.innerHTML = '<div class="hoja-asa"></div>' + html; m.scrollTop = y; }
+  else abrirHoja(html);
+}
+function pantallaReportes() {
+  const P = periodoRep(), mios = misReportes();
+  const filas = mios.map(x => { const d = datosReporte(x.k, P); return `<button class="rk-fila" data-acc="rep-ver" data-id="${x.k}">${FICHA_REP[x.k]()}<span class="rk-txt"><b>${esc(x.txt)}</b><small>${esc(d.cajas.map(c => cuentaRep(c.items.length, c.t)).join(' · '))}</small></span><span class="rk-puntos">${totRep(d)}</span></button>`; }).join('');
+  montar(`
+    <div class="dia-barra"><button class="boton-icono" data-acc="rep-volver" aria-label="Volver">${ICONO.atras}</button><span>${tab === 'aula' ? 'MI AULA' : 'OFICINA'}</span></div>
+    <header class="cab"><div><p class="etiqueta">${esc(P.txt.toUpperCase())}</p><h1>Reportes</h1><p class="cab-sub">Tocá uno para ver el detalle</p></div></header>
+    ${pildorasRep(P)}
+    <div class="desplaza">
+      <div class="lista" style="gap:6px">${filas}</div>
+      ${mios.length > 1 ? `<div class="dos-botones"><button class="boton boton-secundario" data-acc="rep-pdf">${ICONO.documento} Todo en PDF</button><button class="boton boton-secundario" data-acc="rep-xls">${ICONO.documento} Todo en Excel</button></div>` : ''}
+      <div style="height:4px"></div>
+    </div>`);
+}
+const repsDe = k => misReportes().filter(x => !k || x.k === k);
+const nomArchRep = (P, k) => `${k ? repsDe(k)[0].txt : 'Reportes'} · ${P.txt}`;
+function exportarReportes(k) {
+  const P = periodoRep(), lineas = [P.txt, ''];
+  for (const x of repsDe(k)) {
+    const d = datosReporte(x.k, P);
+    lineas.push(d.total === null ? x.txt : `${x.txt}: ${d.total}`);
+    for (const c of d.cajas) { lineas.push(`   ${c.t}: ${c.items.length}`); c.pdf.forEach(t => lineas.push(`      ${t}`)); }
+    lineas.push('');
+  }
+  const nombre = `${nomArchRep(P, k)}.pdf`, url = pdfSimple(k ? repsDe(k)[0].txt : 'Reportes', lineas, `${INSTITUCION.nombre} · ${U.nombre}`);
+  guardarArchivo(nombre, Uint8Array.from(atob(url.split(',')[1]), ch => ch.charCodeAt(0)), () => abrirAdjunto(regAdj({ tipo: 'pdf', nombre, url })));
+}
+// En Excel: una hoja de resumen y una hoja por reporte, con una fila por persona, cuota o tarea
+function exportarReportesXls(k) {
+  const P = periodoRep(), resumen = [['Reporte', 'Categoría', 'Cantidad']], hojas = [];
+  for (const x of repsDe(k)) {
+    const d = datosReporte(x.k, P);
+    d.cajas.forEach(c => resumen.push([x.txt, c.t, c.items.length]));
+    hojas.push({ nombre: x.txt, filas: [d.cols, ...d.cajas.flatMap(c => c.xls.map(f => [c.t, ...f]))] });
+  }
+  const nombre = `${nomArchRep(P, k)}.xlsx`;
+  const datos = xlsx([{ nombre: 'Resumen', filas: [[`${k ? repsDe(k)[0].txt : 'Reportes'} · ${P.txt}`], [`${INSTITUCION.nombre} · ${U.nombre}`], [], ...resumen] }, ...hojas]);
+  guardarArchivo(nombre, datos, () => {
+    const url = URL.createObjectURL(new Blob([datos], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+    const a = document.createElement('a'); a.href = url; a.download = nombre; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  });
+}
+// Guardar un archivo: en la maqueta, con el permiso de descarga de la página; si no está, como se hacía antes
+let DESCARGAS = null;
+try { if (window.claude && window.claude.use) window.claude.use('downloads').then(d => { DESCARGAS = d; }, () => {}); } catch (e) { /* sin permiso */ }
+function guardarArchivo(nombre, datos, siNo) {
+  if (!DESCARGAS) { siNo(); return; }
+  DESCARGAS.save({ filename: nombre, data: datos }).catch(e => { if (e && e.code === 'declined') return; if (e && e.code === 'rate_limited') { toast('Esperá un momento y probá de nuevo'); return; } siNo(); });
 }
 // Compras: los pedidos del equipo, con su estado. Quien es de Compras aprueba desde acá o desde la Bandeja
 const comprasT = () => S.estado().tareas.filter(esCompraT).slice().sort((x, y) => (ultimoMov(y) || '').localeCompare(ultimoMov(x) || ''));
@@ -2541,6 +2726,7 @@ function pantallaOficina() {
     if (p && !p.querySelector('.dia-barra')) p.insertAdjacentHTML('afterbegin', `<div class="dia-barra"><button class="boton-icono" data-acc="ofi-volver" aria-label="Volver">${ICONO.atras}</button><span>OFICINA</span></div>`);
     return;
   }
+  if (vista.rep && misReportes().length) return pantallaReportes();
   // Un aula abierta desde un espacio, o el espacio mismo (se vuelve de a uno)
   if (vista.aulaSub && vista.aulaSub.t === 'alumnos') return pantallaAlumnosAula(vista.aulaSub.g);
   const pila = vista.espPila || [];
@@ -2551,6 +2737,7 @@ function pantallaOficina() {
     <div class="busca"><label class="campo"><input data-busca="ofi" type="search" placeholder="Buscar una persona o tarea" aria-label="Buscar una persona o tarea" value="${esc(estadoBusca('ofi').q)}"></label></div>
     ${sinBusca(cubitosTareas())}
     ${misEspacios().map(id => sinBusca(lineaEsp(id))).join('')}
+    ${misReportes().length ? sinBusca(lineaReportes()) : ''}
     <div class="desplaza">
       <div class="lista" style="gap:6px;display:none" data-res></div>
       ${seccionTareas('hacer')}
@@ -3090,7 +3277,7 @@ function abrirNuevoFamilia() {
   dibujarPublicar();
 }
 // Lo propio de Retiro y Ausencia: arranca en hoy, sin hora y con las dos líneas vacías
-const preVacio = () => ({ rDia: hoyIso(), rHasta: hoyIso(), rHora: '', rQuien: '', rTexto: '' });
+const preVacio = () => ({ rDia: hoyIso(), rHasta: hoyIso(), rHora: '', rQuien: '', rTexto: '', rMotivo: '' });
 const esPre = t => t === 'retiro' || t === 'ausencia' || t === 'compra';
 // Retiro y Ausencia viven adentro de Aviso como formularios ya armados: forma(b) dice cuál está elegido
 const forma = b => (b.tipo === 'aviso' && esPre(b.forma) ? b.forma : null);
@@ -3167,6 +3354,7 @@ function enviarPre(b) {
   if (forma(b) === 'compra') return enviarCompra(b, foco);
   if (!b.rDia) { toast(aus ? 'Falta desde cuándo' : 'Falta el día'); foco('rDia'); return; }
   if (aus && b.rHasta && b.rHasta < b.rDia) { toast('Hasta tiene que ser el mismo día o después'); foco('rHasta'); return; }
+  if (aus && !b.rMotivo) { toast('Elegí el motivo'); return; }
   if (!aus && b.rDia < hoyIso()) { toast('Elegí un día de hoy en adelante'); foco('rDia'); return; }
   if (!aus && !b.rHora) { toast('Falta la hora'); foco('rHora'); return; }
   if (!aus && !b.rQuien.trim()) { toast('Falta quién lo retira'); foco('rQuien'); return; }
@@ -3181,7 +3369,7 @@ function enviarPre(b) {
     datos = { familia: f.id, alumnos: al, alumno: unirY(al.map(x => x.nombre)), grupo: al[0].grupo };
   } else datos = { familia: null, autorId: U.id, autor: U.nombre, alumnos: [], alumno: '', grupo: null };
   const adj = pendAdj.pub.length ? { adjuntos: pendAdj.pub.slice() } : {};
-  const id = S.nuevoRetiro({ clase: aus ? 'ausencia' : 'retiro', ...datos, dia: b.rDia, hora: aus ? '' : b.rHora || '', ...(aus && b.rHasta && b.rHasta > b.rDia ? { hasta: b.rHasta } : {}), quien: aus ? '' : b.rQuien.trim(), texto: aus ? b.rTexto.trim() : '', dests, ...adj });
+  const id = S.nuevoRetiro({ clase: aus ? 'ausencia' : 'retiro', ...datos, dia: b.rDia, hora: aus ? '' : b.rHora || '', ...(aus && b.rHasta && b.rHasta > b.rDia ? { hasta: b.rHasta } : {}), quien: aus ? '' : b.rQuien.trim(), texto: aus ? b.rTexto.trim() : '', ...(aus ? { motivo: b.rMotivo } : {}), dests, ...adj });
   if (!id) { toast('Los adjuntos pesan demasiado para la demo. Probá con menos o más livianos.', 3600); return; }
   pendAdj.pub = [];
   cerrarHoja(true); sonar('sello'); vibrar('exito');
@@ -3379,8 +3567,10 @@ function formPre(b, adj) {
   const aus = forma(b) === 'ausencia';
   const f = U.rol === 'familia' ? S.familia(U.familia) : null;
   const hijos = f && f.alumnos.length > 1 ? `<div class="opciones" style="flex-wrap:nowrap">${f.alumnos.map(x => { const on = b.rHijos.includes(x.grupo); return `<button class="opcion ${on ? 'sel' : ''}" data-acc="nv-hijo" data-v="${x.grupo}" aria-pressed="${on}" style="flex:1 1 0;min-width:0;justify-content:center">${on ? ICONO.check : ''}${esc(x.nombre)}</button>`; }).join('')}</div>` : '';
-  const [k, ph, et] = aus ? ['rTexto', 'Motivo (opcional)&#10;Algo más que quieras contar', 'Motivo'] : ['rQuien', 'Quién lo retira&#10;Algo más, si hace falta', 'Quién lo retira'];
+  const [k, ph, et] = aus ? ['rTexto', 'Detalle (opcional)&#10;Algo más que quieras contar', 'Detalle'] : ['rQuien', 'Quién lo retira&#10;Algo más, si hace falta', 'Quién lo retira'];
+  const mot = aus ? `<div class="campo"><span>Motivo</span><div class="opciones" style="flex-wrap:nowrap">${MOTIVOS_AUS.map(([v, t]) => { const on = b.rMotivo === v; return `<button class="opcion ${on ? 'sel' : ''}" data-acc="nv-motivo" data-v="${v}" aria-pressed="${on}" style="flex:1 1 0;min-width:0;justify-content:center">${esc(t)}</button>`; }).join('')}</div></div>` : '';
   return `${hijos}
+    ${mot}
     ${aus ? `<div class="fila-2"><label class="campo"><span>Desde</span><input type="date" data-campo="rDia" value="${b.rDia}"></label>
       <label class="campo"><span>Hasta</span><input type="date" data-campo="rHasta" value="${b.rHasta || b.rDia}" min="${b.rDia}"></label></div>`
     : `<div class="fila-2"><label class="campo"><span>Día</span><input type="date" data-campo="rDia" value="${b.rDia}" min="${hoyIso()}"></label>
@@ -4086,6 +4276,14 @@ const ACC = {
   'esp-volver': () => { vista.espPila = (vista.espPila || []).slice(0, -1); refrescar(); },
   'esp-filtro': d => { vista.espF = d.id; refrescar(); },
   'ofi-ir': d => { vista.ofi = d.id; refrescar(); },
+  'rep-abrir': () => { vista.rep = true; sonar('pestana'); refrescar(); },
+  'rep-ver': d => abrirReporte(d.id),
+  'rep-filtro': d => { filtroRep[d.id] = d.f; sonar('interruptor'); abrirReporte(d.id); },
+  'rep-volver': () => { vista.rep = false; refrescar(); },
+  'rep-per': d => { vista.repP = d.id; sonar('interruptor'); refrescar(); },
+  'rep-lista': d => { const l = LISTAS.get(d.id); if (!l || !l.filas.length) { toast('No hay nada en este período'); return; } abrirListaTodos(d.id); },
+  'rep-pdf': d => exportarReportes(d.id),
+  'rep-xls': d => exportarReportesXls(d.id),
   'ofi-volver': () => { vista.ofi = null; vista.bolG = null; vista.aeG = null; refrescar(); },
   'aula-ir': d => { vista.aulaSub = { t: d.id }; sonar('pestana'); refrescar(); },
   'aula-docente': d => { abrirDocenteAula(d.n, d.g); },
@@ -4335,6 +4533,7 @@ const ACC = {
     if (U.rol !== 'familia' && forma(b) === d.v) { b.forma = null; b.equipo = []; } else entrarForma(b, d.v);
     b.panel = null; dibujarPublicar();
   },
+  'nv-motivo': d => { borrador.rMotivo = d.v; dibujarPublicar(); },
   'nv-hijo': d => {
     const b = borrador;
     if (b.rHijos.includes(d.v)) { if (b.rHijos.length === 1) return; b.rHijos = b.rHijos.filter(g => g !== d.v); } else b.rHijos = [...b.rHijos, d.v];

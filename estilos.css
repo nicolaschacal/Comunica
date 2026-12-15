@@ -724,3 +724,5 @@ button.pend-caja { border: 0; font: inherit; text-align: left; color: inherit; }
 .aula-linea > .av-ini { margin-right: -8px; border: 3px solid var(--niebla); border-radius: 50%; }
 .aula-linea > .av-ini.sep { margin-left: 10px; }
 .aula-linea small { flex: 1; min-width: 0; margin-left: 14px; font-size: 13px; font-weight: 700; color: var(--gris); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pildora.elige { position: relative; display: inline-flex; align-items: center; }
+.pildora.elige select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; font-size: 16px; }

@@ -4,24 +4,29 @@ function esc(t) {
   return String(t).replace(/[\\()]/g, m => '\\' + m).replace(/[^\x20-\xFF]/g, '?');
 }
 export function pdfSimple(titulo, lineas, pie = '') {
-  const cuerpo = [];
-  cuerpo.push(`BT /F2 18 Tf 60 770 Td (${esc(titulo)}) Tj ET`);
-  let y = 730;
+  // Si no entra en una hoja, sigue en la próxima (el título va solo en la primera; el pie, en todas)
+  const hojas = [];
+  let cuerpo = [`BT /F2 18 Tf 60 770 Td (${esc(titulo)}) Tj ET`], y = 730;
+  const cerrar = () => { if (pie) cuerpo.push(`BT /F1 10 Tf 60 60 Td (${esc(pie)}) Tj ET`); hojas.push(cuerpo.join('\n')); };
   for (const l of lineas) {
+    if (y < 90) { cerrar(); cuerpo = []; y = 780; }
     if (l === '') { y -= 10; continue; }
     cuerpo.push(`BT /F1 12 Tf 60 ${y} Td (${esc(l)}) Tj ET`);
     y -= 20;
   }
-  if (pie) cuerpo.push(`BT /F1 10 Tf 60 60 Td (${esc(pie)}) Tj ET`);
-  const contenido = cuerpo.join('\n');
+  cerrar();
+  // 1 catálogo, 2 páginas, 3 y 4 fuentes, después cada hoja con su contenido
+  const n = hojas.length, pag = i => 5 + i * 2;
   const objs = [
     '<< /Type /Catalog /Pages 2 0 R >>',
-    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
-    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents 6 0 R >>',
+    `<< /Type /Pages /Kids [${hojas.map((_, i) => pag(i) + ' 0 R').join(' ')}] /Count ${n} >>`,
     '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>',
-    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>',
-    `<< /Length ${contenido.length} >>\nstream\n${contenido}\nendstream`
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>'
   ];
+  hojas.forEach((c, i) => {
+    objs.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${pag(i) + 1} 0 R >>`);
+    objs.push(`<< /Length ${c.length} >>\nstream\n${c}\nendstream`);
+  });
   let out = '%PDF-1.4\n';
   const offs = [];
   objs.forEach((o, i) => { offs.push(out.length); out += `${i + 1} 0 obj\n${o}\nendobj\n`; });
