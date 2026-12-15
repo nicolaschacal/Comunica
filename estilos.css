@@ -337,6 +337,12 @@ button:focus-visible { outline: 3px solid var(--R); outline-offset: 2px; }
 .campo input, .campo textarea, .campo select { font: inherit; font-size: 16px; font-weight: 700; color: var(--tinta); border: 0; border-radius: 14px; padding: 12px 14px; background: var(--niebla); box-shadow: inset 0 0 0 2px transparent; outline: none; width: 100%; -webkit-user-select: text; user-select: text; }
 .campo input:focus, .campo textarea:focus, .campo select:focus { box-shadow: inset 0 0 0 2px var(--R); }
 .campo textarea { min-height: 96px; resize: vertical; line-height: 1.4; }
+/* Qué hay que hacer con una tarea prearmada: su pastilla adentro del mismo campo, y lo escrito al lado */
+.campo-pre { display: flex; align-items: center; gap: 2px; border-radius: 14px; background: var(--niebla); padding-left: 4px; box-shadow: inset 0 0 0 2px transparent; }
+.campo-pre:focus-within { box-shadow: inset 0 0 0 2px var(--R); }
+.campo-pre > .opcion { flex-shrink: 0; height: 36px; }
+.campo-pre > .opcion svg { width: 14px; height: 14px; }
+.campo .campo-pre input { background: transparent; box-shadow: none; padding-left: 10px; min-width: 0; }
 .fila-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 /* iOS le da a los campos de fecha y hora un ancho mínimo propio y los saca del margen: que respeten el ancho del campo */
 .campo { min-width: 0; }
@@ -751,8 +757,79 @@ button.pend-caja { border: 0; font: inherit; text-align: left; color: inherit; }
 :root[data-tema="oscuro"] .aviso { box-shadow: 0 12px 30px rgba(0,0,0,.45); }
 :root[data-tema="oscuro"] .interruptor i { box-shadow: 0 1px 3px rgba(0,0,0,.4); }
 :root[data-tema="oscuro"] .boton-apple { background: #FFF; color: #000; box-shadow: inset 0 -4px 0 #D6D5CF; }
-:root[data-tema="oscuro"] .boton-google { box-shadow: none; }
+:root[data-tema="oscuro"] .boton-google { box-shadow: none; color: #1E2140; }
 @media (min-width: 441px) { :root[data-tema="oscuro"] #app { box-shadow: 0 0 0 1px var(--linea), 0 20px 60px rgba(0,0,0,.4); } }
 :root[data-tema="oscuro"] .av-ini[style*="--c:#1E2140"] { background: var(--av-tinta); }
 /* Botones amarillos: siempre con texto e ícono oscuros, también en modo oscuro. */
 :root[data-tema="oscuro"] .boton-publicar, :root[data-tema="oscuro"] .boton-primario svg { color: var(--azul); }
+
+/* En el teléfono el pie de las fichas no cambia nada: sus piezas siguen en el mismo lugar */
+.det-pie { display: contents; }
+.det-acc, .det-campo, .det-ed { display: contents; }
+/* Editar · Borrar arriba solo en escritorio; en el teléfono siguen al pie */
+.det-tag .ed-links { display: none; }
+
+/* ---------- Escritorio (pantalla ancha) ----------
+   Las mismas pantallas y fichas, otra distribución: las pestañas como menú a la izquierda, la pantalla en el medio
+   y la ficha que se abre a la derecha, sin tapar la lista. Sin componentes nuevos: solo se acomodan los que ya están. */
+@media (min-width: 1100px) {
+  :root { --lado: 232px; --col: clamp(400px, 34vw, 520px); }
+  html, body { background: var(--niebla); }
+  #app { max-width: none; background: var(--niebla); box-shadow: none; }
+  :root[data-tema="oscuro"] #app { box-shadow: none; }
+  /* Sin menú (entrada, cuenta e inducción): a pantalla completa, como una página. La entrada reparte los perfiles en tres columnas;
+     la cuenta y la inducción dejan su contenido al centro. La hoja de la cuenta se abre al medio, no desde abajo. */
+  #app:not(:has(> .barra-nav)) { background: var(--papel); }
+  #app:not(:has(> .barra-nav)) .pantalla { padding-inline: max(22px, calc((100% - 480px) / 2)); }
+  #app:not(:has(> .barra-nav)) .pantalla.entrada { padding: 56px max(40px, calc((100% - 1080px) / 2)) 32px; gap: 24px; }
+  .entrada .perfiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .entrada .perfil-op { align-items: flex-start; }
+  #app:not(:has(> .barra-nav)) .capa { align-items: center; }
+  #app:not(:has(> .barra-nav)) .modal { border-radius: 28px; padding-bottom: 24px; }
+  /* Con menú: la pantalla en la columna del medio */
+  #app:has(> .barra-nav) .pantalla { position: absolute; top: 0; bottom: 0; right: auto; left: var(--lado); width: var(--col); height: auto; border-right: 2px solid var(--linea); }
+  #app:has(> .barra-nav) .pantalla.con-nav { padding-bottom: calc(var(--seguro-aba) + 24px); }
+  /* Las pestañas: la misma barra, de pie a la izquierda */
+  .barra-nav { top: 0; bottom: 0; right: auto; width: var(--lado); height: auto; flex-direction: column; gap: 6px; padding: calc(var(--seguro-arr) + 20px) 12px 20px; border-top: 0; border-right: 2px solid var(--linea); }
+  .nav-pastilla { top: calc(var(--seguro-arr) + 20px); width: calc(100% - 24px); height: 52px; transform: translate3d(0, calc(var(--activa, 0) * (100% + 6px)), 0); }
+  .nav-tab, .barra-nav.cinco .nav-tab { flex: none; height: 52px; flex-direction: row; justify-content: flex-start; padding: 0 14px; gap: 12px; font-size: 16px; }
+  .nav-ico svg { width: 24px; height: 24px; }
+  .nav-txt { max-width: none; }
+  .nav-insignia { position: static; margin-left: auto; }
+  /* La ficha: a la derecha, a lo alto, sin oscurecer la lista */
+  #app:has(> .barra-nav) .capa { position: absolute; inset: 0 0 0 calc(var(--lado) + var(--col)); align-items: stretch; background: transparent; }
+  #app:has(> .barra-nav) .capa.visible { background: var(--papel); }
+  /* Ancha como un chat: el panel ocupa todo el lado derecho y el contenido va en una columna de lectura de 700 px al centro.
+     Arriba lo que se lee; abajo, en la misma columna, lo que se hace (escribir, botones). */
+  #app:has(> .barra-nav) .modal { max-width: none; padding-inline: max(22px, calc((100% - 700px) / 2)); height: 100%; max-height: none; border-radius: 0; padding-top: calc(var(--seguro-arr) + 24px); transform: translate3d(24px, 0, 0); opacity: 0; transition: transform var(--dur-2) var(--sale), opacity var(--dur-1); display: flex; flex-direction: column; }
+  #app:has(> .barra-nav) .modal > :not(.hoja-asa) { flex: 1 0 auto; }
+  #app:has(> .barra-nav) .modal .barra-abajo { margin-top: auto; }
+  #app:has(> .barra-nav) .modal:has(.det-pie) { padding-bottom: 0; }
+  #app:has(> .barra-nav) .det-pie { display: flex; flex-direction: column; gap: 14px; position: sticky; bottom: 0; z-index: 2; background: var(--papel); margin: auto -22px 0; padding: 14px 22px calc(var(--seguro-aba) + 24px); }
+  /* El pie de la ficha termina a la misma altura que el pie de la columna del medio (+ Nuevo, + Nueva tarea): 24 px del borde */
+  #app:has(> .barra-nav) .modal .barra-abajo { padding-bottom: calc(var(--seguro-aba) + 24px); }
+  /* Pie de la ficha: primero quién lo vio, la firma y los links; el botón principal siempre último, alineado con "+ Nuevo" */
+  #app:has(> .barra-nav) .det-pie > * { order: 1; }
+  /* En los mensajes la caja de escribir va arriba y el botón grande (Recordar, Hecho, Estoy enterado) queda último */
+  #app:has(> .barra-nav) .det-pie > .det-campo { order: 2; }
+  #app:has(> .barra-nav) .cc-det .det-pie > .boton { order: 3; }
+  #app:has(> .barra-nav) .det-pie > .det-acc { order: 4; }
+  #app:has(> .barra-nav) .det-pie > .det-ed { order: 5; }
+  #app:has(> .barra-nav) .det-acc, #app:has(> .barra-nav) .det-campo, #app:has(> .barra-nav) .det-ed { display: flex; flex-direction: column; gap: 14px; }
+  #app:has(> .barra-nav) .det-acc:empty, #app:has(> .barra-nav) .det-ed:empty { display: none; }
+  #app:has(> .barra-nav) .det-pie .ed-links, #app:has(> .barra-nav) .det-ed:has(> .ed-links) { display: none; }
+  /* Editar · Borrar en la línea del encabezado, a la derecha; si hay estado, quedan al lado */
+  #app:has(> .barra-nav) .det-tag .ed-links { display: flex; margin-left: auto; gap: 16px; white-space: nowrap; }
+  #app:has(> .barra-nav) .det-tag .rk-estado + .ed-links { margin-left: 4px; }
+  /* Destacados del Inicio: lugar alrededor de la tarjeta para que su brillo no quede cortado en recto */
+  /* Componer: el texto con más lugar para escribir */
+  .pub-form { gap: 16px; }
+  .pub-form > .campo > textarea[data-campo="texto"] { min-height: 34vh; }
+  .dest-carrusel { padding: 10px 16px 14px; margin: -4px -16px -14px; gap: 32px; scroll-padding-inline: 16px; }
+  #app:has(> .barra-nav) .capa.visible .modal { transform: none; opacity: 1; transition: transform var(--dur-3) var(--suave), opacity var(--dur-2); }
+  #app:has(> .barra-nav) .modal:has(.barra-arriba) { padding-top: 14px; }
+  #app:has(> .barra-nav) .modal.alta { min-height: 0; }
+  #app:has(> .barra-nav) .hoja-asa { display: none; }
+  :root[data-tema="oscuro"] #app:has(> .barra-nav) .modal { --papel: #262624; --niebla: #30302E; --vacia: #3A3A37; --linea: #3A3A37; }
+  :root[data-tema="oscuro"] #app:has(> .barra-nav) .capa.visible { background: var(--papel); }
+}

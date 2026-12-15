@@ -493,6 +493,25 @@ const ACCIONES = {
     await sql()`UPDATE meta SET valor = (SELECT COALESCE(jsonb_agg(e), '[]'::jsonb) FROM jsonb_array_elements(valor) e WHERE e ->> 'id' <> ${id(c.id)} OR (e ->> 'boletin') = 'true') WHERE clave = 'plantillas'`;
     return { ok: true };
   },
+  // Tareas prearmadas que arma Gestión (Boletín viene de fábrica y no se guarda). Editar una la deja en su lugar
+  async prearmada(c) {
+    const x = c.p || {};
+    const ids = a => (Array.isArray(a) ? a : []).map(String).filter(v => /^[\w-]{1,80}$/.test(v)).slice(0, 300);
+    const plazo = Number.isInteger(x.plazo) && x.plazo > 0 && x.plazo <= 60 ? x.plazo : null;
+    const n = { id: id(x.id), nombre: texto(String(x.nombre || '').trim(), 40), texto: texto(x.texto, 2000) || '', equipo: ids(x.equipo), familias: ids(x.familias), plazo };
+    if (!n.nombre) throw new ErrorHttp(400, 'falta-nombre');
+    if (n.id === 'boletin') throw new ErrorHttp(400, 'id-invalido');
+    await sql()`INSERT INTO meta (clave, valor) VALUES ('prearmadas', jsonb_build_array(${J(n)}::jsonb))
+      ON CONFLICT (clave) DO UPDATE SET valor = CASE
+        WHEN EXISTS (SELECT 1 FROM jsonb_array_elements(meta.valor) e WHERE e ->> 'id' = ${n.id})
+          THEN (SELECT jsonb_agg(CASE WHEN e ->> 'id' = ${n.id} THEN ${J(n)}::jsonb ELSE e END) FROM jsonb_array_elements(meta.valor) e)
+        ELSE COALESCE(meta.valor, '[]'::jsonb) || EXCLUDED.valor END`;
+    return { ok: true };
+  },
+  async prearmadaQuitar(c) {
+    await sql()`UPDATE meta SET valor = (SELECT COALESCE(jsonb_agg(e), '[]'::jsonb) FROM jsonb_array_elements(valor) e WHERE e ->> 'id' <> ${id(c.id)}) WHERE clave = 'prearmadas'`;
+    return { ok: true };
+  },
   // ---------- Tareas: quién abrió su parte y el aviso del día antes ----------
   async verParte(c) {
     const pid = texto(String(c.pid || ''), 200);

@@ -27,7 +27,7 @@ export async function leerEstado() {
     q`SELECT 1`,
     q`SELECT id, familia_id, nombre, vinculo, mail, tel, estado, invitada_el FROM contactos WHERE quitado IS NULL ORDER BY n`,
     q`SELECT datos FROM boletines ORDER BY creada, id`,
-    q`SELECT clave, valor FROM meta WHERE clave IN ('ruteo', 'areas', 'personas', 'legajos', 'asig', 'espacios', 'roles', 'reuniones', 'plantillas')`
+    q`SELECT clave, valor FROM meta WHERE clave IN ('ruteo', 'areas', 'personas', 'legajos', 'asig', 'espacios', 'roles', 'reuniones', 'plantillas', 'prearmadas')`
   ], { readOnly: true });
   const iso = d => (d ? new Date(d).toISOString() : null);
   // Los campos nuevos viven en 'extra': se suman al objeto sin pisar las columnas
@@ -105,6 +105,8 @@ export async function leerEstado() {
   E.roles = mt.roles || {};
   E.reuniones = mt.reuniones || {};
   if (Array.isArray(mt.plantillas) && mt.plantillas.length) E.plantillas = mt.plantillas;
+  // Tareas prearmadas que armó Gestión
+  E.prearmadas = Array.isArray(mt.prearmadas) ? mt.prearmadas : [];
   return E;
 }
 

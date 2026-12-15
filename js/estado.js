@@ -582,6 +582,10 @@ export const areaLista = (b, g, area) => etapa(b, { id: `${g}|${area}` }).etapa 
 // Las partes que carga una persona: curso y área donde figura su nombre
 export const partesDe = (b, nombre) => (b.grupos || []).flatMap(g => Object.entries(AREAS_GRUPO[g] || {}).filter(([, n]) => n === nombre).map(([area]) => ({ g, area })));
 // Roles: lo que Gestión prende o apaga para cada rol (lo que no se tocó queda como viene)
+// Tareas prearmadas que arma Gestión (Boletín viene de fábrica y no se guarda acá)
+export const prearmadas = () => E.prearmadas || [];
+export function guardarPrearmada(p) { const l = (E.prearmadas || []).slice(), i = l.findIndex(x => x.id === p.id); if (i >= 0) l[i] = p; else l.push(p); E.prearmadas = l; guardar(); enviar('prearmada', { p }); }
+export function borrarPrearmada(id) { E.prearmadas = (E.prearmadas || []).filter(x => x.id !== id); guardar(); enviar('prearmadaQuitar', { id }); }
 export const roles = () => E.roles || {};
 export function cambiarRol(rol, func, on) { E.roles = E.roles || {}; (E.roles[rol] = E.roles[rol] || {})[func] = on; guardar(); enviar('rol', { rol, func, on }); }
 // La reunión de acompañamiento: el boletín aprobado queda en el legajo y la familia lo ve recién después de la reunión
