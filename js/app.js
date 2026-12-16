@@ -2166,7 +2166,7 @@ function cuerpoTareasEquipo() {
     const ps = alcanceT(t), c = S.cuentas(t, ps), rev = paraRevisar(t).length, mias = misPartes(t).filter(p => S.etapa(t, p).etapa === 'hacer').length;
     const chip = rev ? chipEstado(`Revisar ${rev}`, 'pend') : c.listo === c.total ? chipEstado('Listo', 'bien') : '';
     return `<button class="seg-fila" data-acc="tarea" data-id="${t.id}"><div class="seg-top">${anillo(c.listo, c.total, 40)}<div><b>${esc(t.titulo)}</b><span class="aviso-meta">${esc([t.autor === U.id ? 'Pediste a ' + paraTxt(t) : 'Te pidió ' + nomCorto(nombreU(t.autor)), venceTxt(t)].filter(Boolean).join(' · '))}</span></div>${chip}</div>
-      <div class="stats" style="--n:3">${ETAPAS.map(([k, txt]) => `<div class="stat"><span>${txt}</span><b${k === 'revisar' && c[k] ? ' style="color:var(--P-txt)"' : k === 'listo' && c[k] ? ' style="color:var(--T-txt)"' : ''}>${c[k]}</b></div>`).join('')}</div></button>`;
+      <div class="stats" style="--n:3">${ETAPAS.map(([k, txt]) => `<div class="stat"><span>${txt}</span><b${k === 'revisar' && c[k] ? ' style="color:var(--P-txt)"' : k === 'listo' && c[k] ? ' style="color:var(--V-txt)"' : ''}>${c[k]}</b></div>`).join('')}</div></button>`;
   }).join('')}</div>`;
 }
 function pantallaTareasEquipo() {
@@ -4073,7 +4073,7 @@ function pantallaSeguimiento() {
         const s = S.seguimiento(a, gr);
         return `<button class="seg-fila" data-acc="evento-det" data-id="${a.id}">
           <div class="seg-top">${icoAviso(a)}<div><b>${esc(a.titulo)}</b><span class="aviso-meta">${esc(cap(fDiaCorto(a.evento.dia)))} · ${esc(enCuanto(a.evento.dia))} · ${esc(textoAlcance(a.alcance))}</span></div></div>
-          <div class="stats" style="--n:3"><div class="stat"><span>${a.accion === 'autorizar' ? 'Autorizan' : 'Asisten'}</span><b style="color:var(--T-txt)">${s.si}</b></div>
+          <div class="stats" style="--n:3"><div class="stat"><span>${a.accion === 'autorizar' ? 'Autorizan' : 'Asisten'}</span><b style="color:var(--V-txt)">${s.si}</b></div>
           <div class="stat"><span>${a.accion === 'autorizar' ? 'No autorizan' : 'No asisten'}</span><b>${s.no}</b></div>
           <div class="stat"><span>Sin responder</span><b style="color:var(--P-txt)">${s.total - s.respondieron}</b></div></div></button>`;
       }).join('') || '<p class="dia-vacio">No hay eventos próximos que pidan confirmar.</p>'}`;
@@ -4124,7 +4124,7 @@ function abrirEventoDetalle(id) {
     <h2>${esc(a.titulo)}</h2>
     <div class="det-filas"><div class="det-dato"><i>${ICONO.calendario}</i>${esc(cap(fDiaLargo(a.evento.dia)))}${a.evento.hora ? ' · ' + a.evento.hora : ''}</div>
     ${a.evento.lugar ? `<div class="det-dato"><i>${ICONO.lugar}</i>${esc(a.evento.lugar)}</div>` : ''}</div>
-    <div class="stats" style="--n:3"><div class="stat"><span>${a.accion === 'autorizar' ? 'Autorizan' : 'Asisten'}</span><b style="color:var(--T-txt)">${s.si}</b></div><div class="stat"><span>No</span><b>${s.no}</b></div><div class="stat"><span>Sin resp.</span><b style="color:var(--P-txt)">${s.total - s.respondieron}</b></div></div>
+    <div class="stats" style="--n:3"><div class="stat"><span>${a.accion === 'autorizar' ? 'Autorizan' : 'Asisten'}</span><b style="color:var(--V-txt)">${s.si}</b></div><div class="stat"><span>No</span><b>${s.no}</b></div><div class="stat"><span>Sin resp.</span><b style="color:var(--P-txt)">${s.total - s.respondieron}</b></div></div>
     <p class="seccion">Por grupo</p>${filas.join('')}
     <button class="boton boton-secundario" data-acc="seguimiento-aviso" data-id="${a.id}">${ICONO.grupo} Ver familias</button>
   </div>`);
