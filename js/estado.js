@@ -587,9 +587,30 @@ export const areaLista = (b, g, area) => etapa(b, { id: `${g}|${area}` }).etapa 
 export const partesDe = (b, nombre) => (b.grupos || []).flatMap(g => Object.entries(AREAS_GRUPO[g] || {}).filter(([, n]) => n === nombre).map(([area]) => ({ g, area })));
 // Roles: lo que Gestión prende o apaga para cada rol (lo que no se tocó queda como viene)
 // Tareas prearmadas que arma Gestión (Boletín viene de fábrica y no se guarda acá)
-export const prearmadas = () => E.prearmadas || [];
-export function guardarPrearmada(p) { const l = (E.prearmadas || []).slice(), i = l.findIndex(x => x.id === p.id); if (i >= 0) l[i] = p; else l.push(p); E.prearmadas = l; guardar(); enviar('prearmada', { p }); }
-export function borrarPrearmada(id) { E.prearmadas = (E.prearmadas || []).filter(x => x.id !== id); guardar(); enviar('prearmadaQuitar', { id }); }
+// Dos avisos prearmados de ejemplo, para ver cómo funcionan; Gestión los edita o los borra
+const ACOMP_VIEJO = 'En las próximas semanas son las reuniones de acompañamiento. Pronto les llega el aviso para elegir su turno.';
+// Acompañamiento: ya con Agenda de 15 minutos y dirigido a las familias (un docente lo manda a su grupo)
+const ACOMP = { id: 'av-acomp', tipo: 'aviso', nombre: 'Reuniones de acompañamiento', texto: 'Las reuniones de acompañamiento son de 15 minutos. Elijan una hora de las disponibles en este aviso.', accion: 'agendar', turnoMin: '15', para: { alc: { tipo: 'todos' }, familias: [], equipo: [], sinFam: false } };
+const ASUETO = { id: 'av-asueto', tipo: 'aviso', nombre: 'Asueto', texto: 'El … no hay clases por asueto.', accion: 'enterado', para: null };
+const AVISOS_EJEMPLO = [
+  { id: 'av-falta', tipo: 'aviso', nombre: 'Falta docente', texto: 'Hoy la docente no viene. El grupo queda a cargo de …', accion: 'enterado', para: null },
+  ASUETO,
+  ACOMP
+];
+export const prearmadas = () => {
+  // En el sitio real los ejemplos los pone el servidor
+  if (!MAQ) return E.prearmadas || (E.prearmadas = []);
+  if (!E.avp1) { E.avp1 = true; E.prearmadas = [...(E.prearmadas || []), ...AVISOS_EJEMPLO.map(x => JSON.parse(JSON.stringify(x)))]; }
+  // Quien ya tenía el ejemplo viejo sin tocar recibe el nuevo
+  if (!E.avp2) { E.avp2 = true; E.prearmadas = E.prearmadas.map(x => (x.id === 'av-acomp' && x.texto === ACOMP_VIEJO ? JSON.parse(JSON.stringify(ACOMP)) : x)); }
+  if (!E.avp3) { E.avp3 = true; if (!E.prearmadas.some(x => x.id === 'av-asueto')) E.prearmadas = [...E.prearmadas, { ...ASUETO }]; }
+  // Falta docente y Asueto van primero en las sugerencias
+  if (!E.avp4) { E.avp4 = true; const as = E.prearmadas.find(x => x.id === 'av-asueto'); const i = E.prearmadas.findIndex(x => x.id === 'av-falta');
+    if (as && i >= 0) { const l = E.prearmadas.filter(x => x !== as); l.splice(l.findIndex(x => x.id === 'av-falta') + 1, 0, as); E.prearmadas = l; } }
+  return E.prearmadas;
+};
+export function guardarPrearmada(p) { const l = prearmadas().slice(), i = l.findIndex(x => x.id === p.id); if (i >= 0) l[i] = p; else l.push(p); E.prearmadas = l; guardar(); enviar('prearmada', { p }); }
+export function borrarPrearmada(id) { E.prearmadas = prearmadas().filter(x => x.id !== id); guardar(); enviar('prearmadaQuitar', { id }); }
 export const roles = () => E.roles || {};
 export function cambiarRol(rol, func, on) { E.roles = E.roles || {}; (E.roles[rol] = E.roles[rol] || {})[func] = on; guardar(); enviar('rol', { rol, func, on }); }
 // La reunión de acompañamiento: el boletín aprobado queda en el legajo y la familia lo ve recién después de la reunión
@@ -725,3 +746,36 @@ export function borrarEnviado(tipo, id) {
   else { const c = consulta(id), ids = c ? delLote(c).map(x => x.id) : [id]; E.consultas = E.consultas.filter(x => !ids.includes(x.id)); }
   guardar(); enviar('borrar', { tipo, id });
 }
+
+// ---------- Salas y reservas ----------
+// Las salas se definen en Gestión > Año escolar. Cada reserva es de una sala, un día y un horario.
+// Si la reserva tiene a quién avisar, además sale un aviso a esas personas (avisoId)
+const SALAS_INICIALES = [['sa-info', 'Sala de Informática'], ['sa-actos', 'Salón de actos'], ['sa-gim', 'Gimnasio'], ['sa-bib', 'Biblioteca'], ['sa-reu', 'Sala de reuniones']].map(([id, nombre]) => ({ id, nombre }));
+export const salas = () => E.salas || (E.salas = SALAS_INICIALES.map(x => ({ ...x })));
+export const sala = id => salas().find(x => x.id === id) || null;
+export function nuevaSala(nombre) { const x = { id: 'sa' + Date.now().toString(36) + (SEQ++).toString(36), nombre }; salas().push(x); guardar(); enviar('sala', { x }); return x.id; }
+export function renombrarSala(id, nombre) { const x = sala(id); if (x) { x.nombre = nombre; guardar(); enviar('sala', { x }); } }
+export function quitarSala(id) { E.salas = salas().filter(x => x.id !== id); E.reservas = reservas().filter(r => r.sala !== id); guardar(); enviar('salaQuitar', { id }); }
+// Informática tiene sus clases fijas: miércoles de 8 a 12 y viernes de 12 a 17 (cada día es una reserva)
+function reservasIniciales() {
+  const h = new Date(), l = [];
+  for (let d = new Date(h.getFullYear(), h.getMonth() - 1, 1); d < new Date(h.getFullYear(), h.getMonth() + 4, 1); d.setDate(d.getDate() + 1)) {
+    const w = d.getDay();
+    if (w === 3) l.push({ dia: isoDia(d), desde: '08:00', hasta: '12:00' });
+    if (w === 5) l.push({ dia: isoDia(d), desde: '12:00', hasta: '17:00' });
+  }
+  return l.map((x, i) => ({ id: 'rs-info' + i, sala: 'sa-info', ...x, titulo: 'Clases de Informática', texto: '', autorId: null, para: [], fecha: new Date().toISOString() }));
+}
+export const reservas = () => { if (!MAQ) return E.reservas || (E.reservas = []); if (!E.res1) { E.res1 = true; E.reservas = [...(E.reservas || []), ...reservasIniciales()]; } return E.reservas; };
+export const reservasDe = salaId => reservas().filter(r => r.sala === salaId).sort((a, b) => (a.dia + a.desde).localeCompare(b.dia + b.desde));
+// La reserva que ya ocupa ese horario (se pisa si una empieza antes de que termine la otra)
+export const chocaReserva = (salaId, dia, desde, hasta, salvo = null) => reservasDe(salaId).find(r => r.id !== salvo && r.dia === dia && desde < r.hasta && r.desde < hasta) || null;
+// Los huecos libres de un día, de 8:00 a 18:00
+export function libresDe(salaId, dia) {
+  const l = []; let t = '08:00';
+  for (const r of reservasDe(salaId).filter(x => x.dia === dia)) { if (r.desde > t) l.push([t, r.desde]); if (r.hasta > t) t = r.hasta; }
+  if (t < '18:00') l.push([t, '18:00']);
+  return l;
+}
+export function reservar(r) { const x = { id: 'rs' + Date.now().toString(36) + (SEQ++).toString(36), fecha: new Date().toISOString(), ...r }; reservas().push(x); guardar(); enviar('reserva', { x }); return x.id; }
+export function cancelarReserva(id) { const r = reservas().find(x => x.id === id); E.reservas = reservas().filter(x => x.id !== id); if (r && r.avisoId) borrarEnviado('aviso', r.avisoId); else guardar(); enviar('reservaQuitar', { id }); }

@@ -3,6 +3,7 @@
 import { endpoint, sql, ErrorHttp, fecha, texto, J } from './_lib/db.js';
 import { avisarPerfiles, perfilesDeAviso, mensajeDeAviso, perfilesDeTarea, mensajeDeTarea, perfilesDeConsulta, mensajeDeConsulta, perfilesDeRetiro, mensajeDeRetiro, perfilesDeNombres, nombreDe, diaCorto } from './_lib/push.js';
 import { guardarArchivos } from './_lib/archivos.js';
+import { SALAS_INICIALES, AVISOS_EJEMPLO, todasLasReservas, esFija } from './_lib/semillas.js';
 
 const id = v => { const s = String(v || ''); if (!/^[\w-]{1,80}$/.test(s)) throw new ErrorHttp(400, 'id-invalido'); return s; };
 // Quien lee o responde: una familia, o una persona del equipo ('u:<perfil>')
@@ -104,6 +105,9 @@ async function tareaPush(tid) {
   const [t] = await sql()`SELECT id, autor, titulo, texto, vence::text AS vence, para, extra FROM tareas WHERE id = ${tid}`;
   return t || null;
 }
+// Suma un id a una lista de meta (sin repetir)
+const metaLista = (clave, k) => sql()`INSERT INTO meta (clave, valor) VALUES (${clave}, jsonb_build_array(${k}::text))
+  ON CONFLICT (clave) DO UPDATE SET valor = CASE WHEN meta.valor ? ${k} THEN meta.valor ELSE COALESCE(meta.valor, '[]'::jsonb) || EXCLUDED.valor END`;
 // Un dato dentro de una clave de meta: meta[clave][k] = valor
 const metaClave = (clave, k, valor) => sql()`INSERT INTO meta (clave, valor) VALUES (${clave}, jsonb_build_object(${k}::text, ${J(valor)}::jsonb))
   ON CONFLICT (clave) DO UPDATE SET valor = COALESCE(meta.valor, '{}'::jsonb) || jsonb_build_object(${k}::text, ${J(valor)}::jsonb)`;
@@ -467,7 +471,8 @@ const ACCIONES = {
     return { ok: true };
   },
   async rol(c) {
-    const r = id(c.rol), f = id(c.func);
+    const r = id(c.rol), f = String(c.func || '');
+    if (!/^[\w:-]{1,80}$/.test(f)) throw new ErrorHttp(400, 'id-invalido');
     await sql()`INSERT INTO meta (clave, valor) VALUES ('roles', jsonb_build_object(${r}::text, jsonb_build_object(${f}::text, ${!!c.on}::boolean)))
       ON CONFLICT (clave) DO UPDATE SET valor = meta.valor || jsonb_build_object(${r}::text, COALESCE(meta.valor -> ${r}::text, '{}'::jsonb) || jsonb_build_object(${f}::text, ${!!c.on}::boolean))`;
     return { ok: true };
@@ -493,14 +498,20 @@ const ACCIONES = {
     await sql()`UPDATE meta SET valor = (SELECT COALESCE(jsonb_agg(e), '[]'::jsonb) FROM jsonb_array_elements(valor) e WHERE e ->> 'id' <> ${id(c.id)} OR (e ->> 'boletin') = 'true') WHERE clave = 'plantillas'`;
     return { ok: true };
   },
-  // Tareas prearmadas que arma Gestión (Boletín viene de fábrica y no se guarda). Editar una la deja en su lugar
+  // Tareas y avisos prearmados que arma Gestión. Boletín (fijo) y los avisos de ejemplo se guardan recién cuando se editan
   async prearmada(c) {
     const x = c.p || {};
     const ids = a => (Array.isArray(a) ? a : []).map(String).filter(v => /^[\w-]{1,80}$/.test(v)).slice(0, 300);
     const plazo = Number.isInteger(x.plazo) && x.plazo > 0 && x.plazo <= 60 ? x.plazo : null;
-    const n = { id: id(x.id), nombre: texto(String(x.nombre || '').trim(), 40), texto: texto(x.texto, 2000) || '', equipo: ids(x.equipo), familias: ids(x.familias), plazo };
+    let n;
+    if (x.tipo === 'aviso') {
+      const pa = x.para && typeof x.para === 'object' ? x.para : null, al = pa && pa.alc && typeof pa.alc === 'object' ? pa.alc : null;
+      const alc = al && /^(todos|nivel|grupo)$/.test(al.tipo) ? (al.tipo === 'todos' ? { tipo: 'todos' } : { tipo: al.tipo, id: id(al.id) }) : { tipo: 'todos' };
+      n = { id: id(x.id), tipo: 'aviso', nombre: texto(String(x.nombre || '').trim(), 40), texto: texto(x.texto, 2000) || '', accion: ACCION_AVISO.includes(x.accion) ? x.accion : 'enterado',
+        para: pa ? { alc, familias: ids(pa.familias), equipo: ids(pa.equipo), sinFam: !!pa.sinFam } : null };
+      if (n.accion === 'agendar') n.turnoMin = /^\d{1,3}$/.test(String(x.turnoMin || '')) ? String(x.turnoMin) : '15';
+    } else n = { id: id(x.id), nombre: texto(String(x.nombre || '').trim(), 40), texto: texto(x.texto, 2000) || '', equipo: ids(x.equipo), familias: ids(x.familias), plazo };
     if (!n.nombre) throw new ErrorHttp(400, 'falta-nombre');
-    if (n.id === 'boletin') throw new ErrorHttp(400, 'id-invalido');
     await sql()`INSERT INTO meta (clave, valor) VALUES ('prearmadas', jsonb_build_array(${J(n)}::jsonb))
       ON CONFLICT (clave) DO UPDATE SET valor = CASE
         WHEN EXISTS (SELECT 1 FROM jsonb_array_elements(meta.valor) e WHERE e ->> 'id' = ${n.id})
@@ -509,7 +520,53 @@ const ACCIONES = {
     return { ok: true };
   },
   async prearmadaQuitar(c) {
-    await sql()`UPDATE meta SET valor = (SELECT COALESCE(jsonb_agg(e), '[]'::jsonb) FROM jsonb_array_elements(valor) e WHERE e ->> 'id' <> ${id(c.id)}) WHERE clave = 'prearmadas'`;
+    const k = id(c.id);
+    await sql()`UPDATE meta SET valor = (SELECT COALESCE(jsonb_agg(e), '[]'::jsonb) FROM jsonb_array_elements(valor) e WHERE e ->> 'id' <> ${k}) WHERE clave = 'prearmadas'`;
+    // Un aviso de ejemplo borrado no vuelve
+    if (AVISOS_EJEMPLO.some(x => x.id === k)) await metaLista('prearmadasFuera', k);
+    return { ok: true };
+  },
+  // ---------- Salas y reservas ----------
+  async sala(c) {
+    const x = c.x || {};
+    const n = { id: id(x.id), nombre: texto(String(x.nombre || '').trim(), 60) };
+    if (!n.nombre) throw new ErrorHttp(400, 'falta-nombre');
+    const ini = J(SALAS_INICIALES);
+    await sql()`INSERT INTO meta (clave, valor) VALUES ('salas', ${ini}::jsonb || jsonb_build_array(${J(n)}::jsonb)) ON CONFLICT (clave) DO NOTHING`;
+    await sql()`UPDATE meta SET valor = CASE
+        WHEN EXISTS (SELECT 1 FROM jsonb_array_elements(valor) e WHERE e ->> 'id' = ${n.id})
+          THEN (SELECT jsonb_agg(CASE WHEN e ->> 'id' = ${n.id} THEN ${J(n)}::jsonb ELSE e END) FROM jsonb_array_elements(valor) e)
+        ELSE valor || jsonb_build_array(${J(n)}::jsonb) END
+      WHERE clave = 'salas'`;
+    return { ok: true };
+  },
+  async salaQuitar(c) {
+    const k = id(c.id);
+    await sql()`INSERT INTO meta (clave, valor) VALUES ('salas', ${J(SALAS_INICIALES)}::jsonb) ON CONFLICT (clave) DO NOTHING`;
+    await sql()`UPDATE meta SET valor = (SELECT COALESCE(jsonb_agg(e), '[]'::jsonb) FROM jsonb_array_elements(valor) e WHERE e ->> 'id' <> ${k}) WHERE clave = 'salas'`;
+    await sql()`UPDATE meta SET valor = (SELECT COALESCE(jsonb_agg(e), '[]'::jsonb) FROM jsonb_array_elements(valor) e WHERE e ->> 'sala' <> ${k}) WHERE clave = 'reservas'`;
+    return { ok: true };
+  },
+  async reserva(c) {
+    const x = c.x || {}, hora = v => (/^\d{2}:\d{2}$/.test(String(v || '')) ? String(v) : (() => { throw new ErrorHttp(400, 'hora-invalida'); })());
+    const n = { id: id(x.id), sala: id(x.sala), dia: dia(x.dia), desde: hora(x.desde), hasta: hora(x.hasta), titulo: texto(String(x.titulo || '').trim(), 120) || 'Reserva',
+      texto: texto(x.texto, 2000) || '', autorId: x.autorId ? id(x.autorId) : null, para: (Array.isArray(x.para) ? x.para : []).map(String).filter(v => /^[\w-]{1,80}$/.test(v)).slice(0, 300),
+      avisoId: x.avisoId ? id(x.avisoId) : null, fecha: new Date().toISOString() };
+    if (!n.dia || n.desde >= n.hasta) throw new ErrorHttp(400, 'horario-invalido');
+    const mt = Object.fromEntries((await sql()`SELECT clave, valor FROM meta WHERE clave IN ('salas', 'reservas', 'reservasFuera')`).map(m => [m.clave, m.valor]));
+    const todas = todasLasReservas(mt);
+    if (todas.some(r => r.id === n.id)) return { ok: true };
+    if (!(Array.isArray(mt.salas) ? mt.salas : SALAS_INICIALES).some(s => s.id === n.sala)) throw new ErrorHttp(400, 'sala-invalida');
+    if (todas.some(r => r.sala === n.sala && r.dia === n.dia && n.desde < r.hasta && r.desde < n.hasta)) return { ok: false, ocupado: true };
+    await sql()`INSERT INTO meta (clave, valor) VALUES ('reservas', jsonb_build_array(${J(n)}::jsonb))
+      ON CONFLICT (clave) DO UPDATE SET valor = COALESCE(meta.valor, '[]'::jsonb) || EXCLUDED.valor`;
+    return { ok: true };
+  },
+  async reservaQuitar(c) {
+    const k = id(c.id);
+    await sql()`UPDATE meta SET valor = (SELECT COALESCE(jsonb_agg(e), '[]'::jsonb) FROM jsonb_array_elements(valor) e WHERE e ->> 'id' <> ${k}) WHERE clave = 'reservas'`;
+    // Un día del horario fijo de Informática que se cancela queda libre
+    if (esFija(k)) await metaLista('reservasFuera', k);
     return { ok: true };
   },
   // ---------- Tareas: quién abrió su parte y el aviso del día antes ----------

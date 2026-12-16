@@ -848,3 +848,4 @@ button.pend-caja { border: 0; font: inherit; text-align: left; color: inherit; }
 :root { --V: #1FB59A; --V-osc: #14917A; --V-txt: #14917A; --V-suave: #E3F7F1; }
 :root[data-tema="oscuro"] { --V-txt: #4FD1B5; --V-suave: #24403A; }
 .rk-fila.hecha .ficha { opacity: .45; }
+.ver-todos { color: var(--T-txt); }

@@ -1,6 +1,7 @@
 // GET /api/estado → todo lo que la app necesita, con la misma forma que usa en el navegador.
 // { vacio: true } si la base todavía no tiene datos (la app siembra los de ejemplo y los sube con /api/accion).
 import { endpoint, sql } from './_lib/db.js';
+import { SALAS_INICIALES, conEjemplos, todasLasReservas } from './_lib/semillas.js';
 
 export async function leerEstado() {
   const q = sql();
@@ -27,7 +28,7 @@ export async function leerEstado() {
     q`SELECT 1`,
     q`SELECT id, familia_id, nombre, vinculo, mail, tel, estado, invitada_el FROM contactos WHERE quitado IS NULL ORDER BY n`,
     q`SELECT datos FROM boletines ORDER BY creada, id`,
-    q`SELECT clave, valor FROM meta WHERE clave IN ('ruteo', 'areas', 'personas', 'legajos', 'asig', 'espacios', 'roles', 'reuniones', 'plantillas', 'prearmadas')`
+    q`SELECT clave, valor FROM meta WHERE clave IN ('ruteo', 'areas', 'personas', 'legajos', 'asig', 'espacios', 'roles', 'reuniones', 'plantillas', 'prearmadas', 'prearmadasFuera', 'salas', 'reservas', 'reservasFuera')`
   ], { readOnly: true });
   const iso = d => (d ? new Date(d).toISOString() : null);
   // Los campos nuevos viven en 'extra': se suman al objeto sin pisar las columnas
@@ -106,7 +107,10 @@ export async function leerEstado() {
   E.reuniones = mt.reuniones || {};
   if (Array.isArray(mt.plantillas) && mt.plantillas.length) E.plantillas = mt.plantillas;
   // Tareas prearmadas que armó Gestión
-  E.prearmadas = Array.isArray(mt.prearmadas) ? mt.prearmadas : [];
+  E.prearmadas = conEjemplos(Array.isArray(mt.prearmadas) ? mt.prearmadas : [], Array.isArray(mt.prearmadasFuera) ? mt.prearmadasFuera : []);
+  // Salas y reservas (Gestión > Año escolar; lo de fábrica no se guarda hasta que se cambia)
+  E.salas = Array.isArray(mt.salas) ? mt.salas : SALAS_INICIALES.map(x => ({ ...x }));
+  E.reservas = todasLasReservas(mt);
   return E;
 }
 
