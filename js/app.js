@@ -744,22 +744,24 @@ function filaReserva(a, ico, sub) {
   const r = a.reservaItem;
   return filaU({ acc: 'reserva', id: r.id, ico, titulo: a.titulo, sub: `${sub} · ${vista.sala ? quienReserva(r) : a.evento.lugar}`, nuevo: true, sinPunto: true, der: null });
 }
-// Un día de una sala: bloques de 30 minutos de 8 a 18. Ocupado dice qué y quién; libre se reserva desde acá
+// Un día de una sala: bloques (30 minutos por defecto) dentro de su horario. Ocupado dice qué y quién; libre se reserva desde acá
 const aMin = h => { const [x, y] = h.split(':').map(Number); return x * 60 + y; };
 const aHora = m => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
-// Las horas seguidas que están igual se juntan en una fila. Una libre se abre en bloques de 30 minutos para elegir
+// Las horas seguidas que están igual se juntan en una fila. Una libre se abre en sus bloques para elegir
 function franjasSala(id, iso) {
   const del = S.reservasDe(id).filter(r => r.dia === iso);
   const ahora = iso === hoyIso() ? new Date().getHours() * 60 + new Date().getMinutes() : iso < hoyIso() ? 24 * 60 : 0;
   const puedo = puede('reservar');
   const ico = ficha('T', 40, ICONO.calendario);
+  const sx = S.sala(id), bl = sx.bloque, fin = aMin(sx.cierra);
   const grupos = [];
-  for (let m = 8 * 60; m < 18 * 60; m += 30) {
-    const r = del.find(r => aMin(r.desde) < m + 30 && aMin(r.hasta) > m);
-    const k = r ? 'r' + r.id : m + 30 <= ahora ? 'pasado' : 'libre';
+  for (let m = aMin(sx.abre); m < fin; m += bl) {
+    const z = Math.min(m + bl, fin), r = del.find(r => aMin(r.desde) < z && aMin(r.hasta) > m);
+    const k = r ? 'r' + r.id : z <= ahora ? 'pasado' : 'libre';
     const g = grupos[grupos.length - 1];
-    if (g && g.k === k) g.hasta = m + 30; else grupos.push({ k, r, desde: m, hasta: m + 30 });
+    if (g && g.k === k) g.hasta = z; else grupos.push({ k, r, desde: m, hasta: z });
   }
+  if (!grupos.length) return '<div class="tarjeta-gris"><p>Esta sala no tiene horario para reservar.</p></div>';
   const sel = vista.salaSel && vista.salaSel.dia === iso ? vista.salaSel : null;
   let html = '', fila = '';
   for (const g of grupos) {
@@ -772,7 +774,7 @@ function franjasSala(id, iso) {
       fila += filaU({ acc: 'sala-grupo', id: `${iso}|${x}`, ico, titulo: hora, sub: abierto ? 'Libre · elegí los horarios' : 'Libre', nuevo: true, sinPunto: true, der: null });
       if (abierto) {
         const chips = [];
-        for (let m = g.desde; m < g.hasta; m += 30) { const h = aHora(m), en = sel && m >= aMin(sel.desde) && m < aMin(sel.hasta);
+        for (let m = g.desde; m < g.hasta; m += bl) { const h = aHora(m), en = sel && m >= aMin(sel.desde) && m < aMin(sel.hasta);
           chips.push(`<button class="opcion ${en ? 'sel' : ''}" data-acc="sala-bloque" data-id="${iso}|${h}" style="flex:0 0 calc(25% - 6px);justify-content:center">${h}</button>`); }
         html += `<div class="lista">${fila}</div><div class="opciones">${chips.join('')}</div>`
           + (sel ? `<button class="boton boton-primario" data-acc="sala-sel-reservar" style="width:100%">Reservar de ${sel.desde} a ${sel.hasta}</button>` : '');
@@ -3086,19 +3088,41 @@ function abrirPerfil(id) {
   </div>`);
 }
 const bp = { nombre: '', area: 'secretaria' };
-// Una sala: el nombre, y quitarla (se van también sus reservas)
-const bs = { id: null, nombre: '', quitar: false };
+// Una sala: el nombre, de qué hora a qué hora se reserva, en bloques de cuántos minutos y su horario fijo.
+// Quitarla se lleva también sus reservas
+const bs = { id: null, nombre: '', quitar: false, abre: '08:00', cierra: '18:00', bloque: 30, fijos: [], fijoEd: null };
+const DIAS_SEM = [[1, 'Lunes'], [2, 'Martes'], [3, 'Miércoles'], [4, 'Jueves'], [5, 'Viernes']];
+const BLOQUES = [[15, '15 min'], [30, '30 min'], [60, '1 hora']];
+const nomDiaSem = n => (DIAS_SEM.find(([k]) => k === n) || [0, ''])[1];
 function abrirSala() {
-  const x = bs.id ? S.sala(bs.id) : null, n = x ? S.reservasDe(x.id).filter(r => r.dia >= hoyIso()).length : 0;
+  const x = bs.id ? S.sala(bs.id) : null, n = x ? S.reservasDe(x.id).filter(r => r.dia >= hoyIso() && !r.fijo).length : 0;
+  const f = bs.fijoEd !== null ? bs.fijos[bs.fijoEd] : null;
+  const cuerpo = f ? `<div class="campo"><span>Horario fijo</span><div class="opciones">${DIAS_SEM.map(([k, nom]) => `<button class="opcion ${f.dia === k ? 'sel' : ''}" data-acc="sf-dia" data-v="${k}" aria-pressed="${f.dia === k}">${nom}</button>`).join('')}</div></div>
+    <div class="fila-2"><label class="campo"><span>Desde</span><input type="time" data-bsf="desde" value="${f.desde}"></label><label class="campo"><span>Hasta</span><input type="time" data-bsf="hasta" value="${f.hasta}"></label></div>
+    <label class="campo"><input data-bsf="titulo" maxlength="40" placeholder="Qué es (ej. Clases de Informática)" aria-label="Qué es" value="${esc(f.titulo || '')}"></label>
+    <div class="dos-botones"><button class="boton boton-secundario" data-acc="sf-quitar">Quitar</button><button class="boton boton-primario" data-acc="sf-listo">Listo</button></div>`
+    : `<div class="fila-2"><label class="campo"><span>Se reserva desde</span><input type="time" data-bs="abre" value="${bs.abre}"></label><label class="campo"><span>Hasta</span><input type="time" data-bs="cierra" value="${bs.cierra}"></label></div>
+    <div class="campo"><span>Bloques de</span><div class="opciones">${BLOQUES.map(([k, nom]) => `<button class="opcion ${bs.bloque === k ? 'sel' : ''}" data-acc="sala-bloq" data-v="${k}" aria-pressed="${bs.bloque === k}">${nom}</button>`).join('')}</div></div>
+    <div class="campo"><span>Horario fijo</span>${bs.fijos.length ? `<div class="lista">${bs.fijos.map((y, i) => `<button class="rk-fila" data-acc="sf-editar" data-id="${i}">${ficha('T', 40, ICONO.calendario)}<span class="rk-txt"><b>${nomDiaSem(y.dia)} · ${y.desde} a ${y.hasta}</b><small>${esc(y.titulo || 'Cada semana')}</small></span><span class="rk-chev">${ICONO.chevron}</span></button>`).join('')}</div>` : ''}
+      <button class="boton boton-secundario" data-acc="sf-nuevo">${ICONO.mas} Agregar horario fijo</button></div>`;
   hojaGestion('data-hoja-sala', `<div class="form pub-form" data-hoja-sala="1">
     <div class="barra-arriba"><h2 style="margin:0;font-size:22px;font-weight:900">${x ? 'Sala' : 'Agregar sala'}</h2></div>
     <label class="campo"><input data-bs="nombre" maxlength="40" placeholder="Nombre de la sala" aria-label="Nombre de la sala" value="${esc(bs.nombre)}"></label>
     ${x && bs.quitar ? `<p class="cab-sub">${n ? `Tiene ${n} ${n === 1 ? 'reserva' : 'reservas'} por delante y se borran con la sala.` : 'No tiene reservas por delante.'}</p>
       <div class="dos-botones"><button class="boton boton-secundario" data-acc="sala-quitar-no">Volver</button><button class="boton boton-primario" data-acc="sala-quitar-ok">Quitar la sala</button></div>`
-      : `${x ? '<div class="centro-chico"><button class="ver-todos" data-acc="sala-quitar">Quitar la sala</button></div>' : ''}
-    <div class="barra-abajo"><button class="boton boton-primario" data-acc="sala-guardar">${ICONO.check} ${x ? 'Guardar' : 'Agregar'}</button></div>`}
+      : `${cuerpo}${f ? '' : `${x ? '<div class="centro-chico"><button class="ver-todos" data-acc="sala-quitar">Quitar la sala</button></div>' : ''}
+    <div class="barra-abajo"><button class="boton boton-primario" data-acc="sala-guardar">${ICONO.check} ${x ? 'Guardar' : 'Agregar'}</button></div>`}`}
   </div>`);
 }
+// Un horario fijo bien armado: día, horas en orden y dentro del horario de la sala
+function fijoMal(y) {
+  if (!y.dia) return 'Elegí el día';
+  if (!y.desde || !y.hasta || y.hasta <= y.desde) return 'Elegí de qué hora a qué hora';
+  if (y.desde < bs.abre || y.hasta > bs.cierra) return `${nomDiaSem(y.dia)} queda fuera del horario de la sala (${bs.abre} a ${bs.cierra})`;
+  if (bs.fijos.some(z => z !== y && z.dia === y.dia && y.desde < z.hasta && z.desde < y.hasta)) return `Ya hay un horario fijo el ${nomDiaSem(y.dia).toLowerCase()} a esa hora`;
+  return null;
+}
+document.addEventListener('input', ev => { const k = ev.target.dataset && ev.target.dataset.bsf; if (k && bs.fijoEd !== null && bs.fijos[bs.fijoEd]) bs.fijos[bs.fijoEd][k] = ev.target.value; });
 document.addEventListener('input', ev => { if (ev.target.dataset && ev.target.dataset.bs) bs[ev.target.dataset.bs] = ev.target.value; });
 function abrirNuevaPersona() {
   hojaGestion('data-hoja-pn', `<div class="form pub-form" data-hoja-pn="1">
@@ -4077,6 +4101,8 @@ function revisarReserva(b) {
   if (!S.sala(b.sala)) return mal('Elegí la sala');
   if (!b.dia) return mal('Elegí el día');
   if (!b.hora || !b.fin || b.fin <= b.hora) return mal('Elegí de qué hora a qué hora');
+  const sx = S.sala(b.sala);
+  if (b.hora < sx.abre || b.fin > sx.cierra) return mal(`${sx.nombre} se reserva de ${sx.abre} a ${sx.cierra}`);
   const c = S.chocaReserva(b.sala, b.dia, b.hora, b.fin);
   if (c) return mal(`${S.sala(b.sala).nombre} está ocupada de ${c.desde} a ${c.hasta}`);
   return { sala: b.sala, dia: b.dia, desde: b.hora, hasta: b.fin };
@@ -4655,15 +4681,16 @@ const ACC = {
   'sala-grupo': d => { sonar('tap'); vibrar('tap'); const abre = vista.salaAbierto !== d.id; vista.salaAbierto = abre ? d.id : null; vista.salaSel = null; redibujarFranjas(); },
   'sala-bloque': d => {
     const [dia, h] = d.id.split('|'), m = aMin(h), s = vista.salaSel && vista.salaSel.dia === dia ? vista.salaSel : null;
+    const sx = S.sala(vista.sala), bl = sx.bloque, z = Math.min(m + bl, aMin(sx.cierra));
     const a = s ? aMin(s.desde) : -1, b = s ? aMin(s.hasta) : -1;
     let n;
-    if (!s) n = [m, m + 30];
-    else if (m === b) n = [a, b + 30];
-    else if (m + 30 === a) n = [m, b];
-    else if (m === a && b - a > 30) n = [a + 30, b];
-    else if (m + 30 === b && b - a > 30) n = [a, b - 30];
+    if (!s) n = [m, z];
+    else if (m === b) n = [a, z];
+    else if (z === a) n = [m, b];
+    else if (m === a && b > z) n = [z, b];
+    else if (z === b && m > a) n = [a, m];
     else if (m === a) n = null;
-    else n = [m, m + 30];
+    else n = [m, z];
     vista.salaSel = n ? { dia, desde: aHora(n[0]), hasta: aHora(n[1]) } : null;
     vibrar('tap'); redibujarFranjas();
   },
@@ -5012,8 +5039,14 @@ const ACC = {
     abrirPerfil(d.id);
   },
   'per-quitar': d => { S.quitarPersona(d.id); cerrarHoja(); toast('Listo, lo quitamos'); },
-  'sala-nueva': () => { Object.assign(bs, { id: null, nombre: '', quitar: false }); abrirSala(); },
-  'sala-editar': d => { const x = S.sala(d.id); if (!x) return; Object.assign(bs, { id: x.id, nombre: x.nombre, quitar: false }); abrirSala(); },
+  'sala-nueva': () => { Object.assign(bs, { id: null, nombre: '', quitar: false, abre: '08:00', cierra: '18:00', bloque: 30, fijos: [], fijoEd: null }); abrirSala(); },
+  'sala-editar': d => { const x = S.sala(d.id); if (!x) return; Object.assign(bs, { id: x.id, nombre: x.nombre, quitar: false, abre: x.abre, cierra: x.cierra, bloque: x.bloque, fijos: x.fijos.map(y => ({ ...y })), fijoEd: null }); abrirSala(); },
+  'sala-bloq': d => { bs.bloque = Number(d.v); vibrar('tap'); abrirSala(); },
+  'sf-nuevo': () => { bs.fijos.push({ id: 'fj' + Date.now().toString(36), dia: 0, desde: bs.abre, hasta: finDefecto(bs.abre) > bs.cierra ? bs.cierra : finDefecto(bs.abre), titulo: '', nuevo: true }); bs.fijoEd = bs.fijos.length - 1; abrirSala(); },
+  'sf-editar': d => { bs.fijoEd = Number(d.id); abrirSala(); },
+  'sf-dia': d => { bs.fijos[bs.fijoEd].dia = Number(d.v); vibrar('tap'); abrirSala(); },
+  'sf-quitar': () => { bs.fijos.splice(bs.fijoEd, 1); bs.fijoEd = null; abrirSala(); },
+  'sf-listo': () => { const y = bs.fijos[bs.fijoEd], mal = fijoMal(y); if (mal) { toast(mal); return; } delete y.nuevo; bs.fijoEd = null; vibrar('tap'); abrirSala(); },
   'sala-quitar': () => { bs.quitar = true; abrirSala(); },
   'sala-quitar-no': () => { bs.quitar = false; abrirSala(); },
   'sala-quitar-ok': () => { const x = S.sala(bs.id); if (!x) return; S.quitarSala(x.id); sonar('sello'); cerrarHoja(); toast(`Quitaste ${x.nombre}`); },
@@ -5021,7 +5054,11 @@ const ACC = {
     const n = bs.nombre.trim();
     if (!n) { toast('Falta el nombre'); const i = capaActual && capaActual.querySelector('[data-bs="nombre"]'); if (i) i.focus(); return; }
     if (S.salas().some(x => x.id !== bs.id && x.nombre.toLowerCase() === n.toLowerCase())) { toast('Ya hay una sala con ese nombre'); return; }
-    if (bs.id) S.renombrarSala(bs.id, n); else S.nuevaSala(n);
+    if (!bs.abre || !bs.cierra || bs.cierra <= bs.abre) { toast('Elegí de qué hora a qué hora se reserva'); return; }
+    const mal = bs.fijos.map(fijoMal).find(Boolean);
+    if (mal) { toast(mal); return; }
+    const datos = { nombre: n, abre: bs.abre, cierra: bs.cierra, bloque: bs.bloque, fijos: bs.fijos.map(({ id, dia, desde, hasta, titulo }) => ({ id, dia, desde, hasta, titulo: (titulo || '').trim() })) };
+    if (bs.id) S.guardarSala(bs.id, datos); else S.nuevaSala(datos);
     sonar('sello'); vibrar('exito'); cerrarHoja(); toast(bs.id ? 'Guardado' : `${n} quedó en Salas`);
   },
   'per-nuevo': () => { bp.nombre = ''; bp.area = 'secretaria'; abrirNuevaPersona(); },

@@ -3,7 +3,7 @@
 import { endpoint, sql, ErrorHttp, fecha, texto, J } from './_lib/db.js';
 import { avisarPerfiles, perfilesDeAviso, mensajeDeAviso, perfilesDeTarea, mensajeDeTarea, perfilesDeConsulta, mensajeDeConsulta, perfilesDeRetiro, mensajeDeRetiro, perfilesDeNombres, nombreDe, diaCorto } from './_lib/push.js';
 import { guardarArchivos } from './_lib/archivos.js';
-import { SALAS_INICIALES, AVISOS_EJEMPLO, todasLasReservas, esFija } from './_lib/semillas.js';
+import { SALAS_INICIALES, AVISOS_EJEMPLO, todasLasReservas, salasDe, fijoQueChoca } from './_lib/semillas.js';
 
 const id = v => { const s = String(v || ''); if (!/^[\w-]{1,80}$/.test(s)) throw new ErrorHttp(400, 'id-invalido'); return s; };
 // Quien lee o responde: una familia, o una persona del equipo ('u:<perfil>')
@@ -528,9 +528,27 @@ const ACCIONES = {
   },
   // ---------- Salas y reservas ----------
   async sala(c) {
-    const x = c.x || {};
+    const x = c.x || {}, esHora = v => /^([01]\d|2[0-3]):[0-5]\d$/.test(String(v || ''));
     const n = { id: id(x.id), nombre: texto(String(x.nombre || '').trim(), 60) };
     if (!n.nombre) throw new ErrorHttp(400, 'falta-nombre');
+    // De qué hora a qué hora se reserva, en bloques de cuántos minutos, y el horario fijo de cada semana
+    if (x.abre !== undefined || x.cierra !== undefined) {
+      if (!esHora(x.abre) || !esHora(x.cierra) || x.abre >= x.cierra) throw new ErrorHttp(400, 'horario-invalido');
+      n.abre = x.abre; n.cierra = x.cierra;
+    }
+    if (x.bloque !== undefined) {
+      if (![15, 30, 60].includes(Number(x.bloque))) throw new ErrorHttp(400, 'bloque-invalido');
+      n.bloque = Number(x.bloque);
+    }
+    if (x.fijos !== undefined) {
+      if (!Array.isArray(x.fijos) || x.fijos.length > 40) throw new ErrorHttp(400, 'fijos-invalidos');
+      n.fijos = x.fijos.map(f => {
+        const y = { id: id(f && f.id), dia: Number(f && f.dia), desde: String((f && f.desde) || ''), hasta: String((f && f.hasta) || ''), titulo: texto(String((f && f.titulo) || '').trim(), 80) };
+        if (!(y.dia >= 1 && y.dia <= 5) || !esHora(y.desde) || !esHora(y.hasta) || y.desde >= y.hasta) throw new ErrorHttp(400, 'fijo-invalido');
+        if (n.abre && (y.desde < n.abre || y.hasta > n.cierra)) throw new ErrorHttp(400, 'fijo-fuera-de-horario');
+        return y;
+      });
+    }
     const ini = J(SALAS_INICIALES);
     await sql()`INSERT INTO meta (clave, valor) VALUES ('salas', ${ini}::jsonb || jsonb_build_array(${J(n)}::jsonb)) ON CONFLICT (clave) DO NOTHING`;
     await sql()`UPDATE meta SET valor = CASE
@@ -553,11 +571,13 @@ const ACCIONES = {
       texto: texto(x.texto, 2000) || '', autorId: x.autorId ? id(x.autorId) : null, para: (Array.isArray(x.para) ? x.para : []).map(String).filter(v => /^[\w-]{1,80}$/.test(v)).slice(0, 300),
       avisoId: x.avisoId ? id(x.avisoId) : null, fecha: new Date().toISOString() };
     if (!n.dia || n.desde >= n.hasta) throw new ErrorHttp(400, 'horario-invalido');
-    const mt = Object.fromEntries((await sql()`SELECT clave, valor FROM meta WHERE clave IN ('salas', 'reservas', 'reservasFuera')`).map(m => [m.clave, m.valor]));
+    const mt = Object.fromEntries((await sql()`SELECT clave, valor FROM meta WHERE clave IN ('salas', 'reservas')`).map(m => [m.clave, m.valor]));
     const todas = todasLasReservas(mt);
     if (todas.some(r => r.id === n.id)) return { ok: true };
-    if (!(Array.isArray(mt.salas) ? mt.salas : SALAS_INICIALES).some(s => s.id === n.sala)) throw new ErrorHttp(400, 'sala-invalida');
-    if (todas.some(r => r.sala === n.sala && r.dia === n.dia && n.desde < r.hasta && r.desde < n.hasta)) return { ok: false, ocupado: true };
+    const sx = salasDe(mt).find(s => s.id === n.sala);
+    if (!sx) throw new ErrorHttp(400, 'sala-invalida');
+    if (n.desde < sx.abre || n.hasta > sx.cierra) throw new ErrorHttp(400, 'fuera-de-horario');
+    if (fijoQueChoca(sx, n.dia, n.desde, n.hasta) || todas.some(r => r.sala === n.sala && r.dia === n.dia && n.desde < r.hasta && r.desde < n.hasta)) return { ok: false, ocupado: true };
     await sql()`INSERT INTO meta (clave, valor) VALUES ('reservas', jsonb_build_array(${J(n)}::jsonb))
       ON CONFLICT (clave) DO UPDATE SET valor = COALESCE(meta.valor, '[]'::jsonb) || EXCLUDED.valor`;
     return { ok: true };
@@ -565,8 +585,6 @@ const ACCIONES = {
   async reservaQuitar(c) {
     const k = id(c.id);
     await sql()`UPDATE meta SET valor = (SELECT COALESCE(jsonb_agg(e), '[]'::jsonb) FROM jsonb_array_elements(valor) e WHERE e ->> 'id' <> ${k}) WHERE clave = 'reservas'`;
-    // Un día del horario fijo de Informática que se cancela queda libre
-    if (esFija(k)) await metaLista('reservasFuera', k);
     return { ok: true };
   },
   // ---------- Tareas: quién abrió su parte y el aviso del día antes ----------

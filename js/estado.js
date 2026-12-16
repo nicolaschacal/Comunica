@@ -750,32 +750,45 @@ export function borrarEnviado(tipo, id) {
 // ---------- Salas y reservas ----------
 // Las salas se definen en Gestión > Año escolar. Cada reserva es de una sala, un día y un horario.
 // Si la reserva tiene a quién avisar, además sale un aviso a esas personas (avisoId)
+// Cada sala tiene de qué hora a qué hora se puede reservar, en bloques de cuántos minutos (30 por defecto)
+// y su horario fijo: lo que se repite cada semana (por ejemplo, las clases de Informática)
+const FIJOS_INFO = [{ id: 'fj1', dia: 3, desde: '08:00', hasta: '12:00', titulo: 'Clases de Informática' }, { id: 'fj2', dia: 5, desde: '12:00', hasta: '17:00', titulo: 'Clases de Informática' }];
 const SALAS_INICIALES = [['sa-info', 'Sala de Informática'], ['sa-actos', 'Salón de actos'], ['sa-gim', 'Gimnasio'], ['sa-bib', 'Biblioteca'], ['sa-reu', 'Sala de reuniones']].map(([id, nombre]) => ({ id, nombre }));
-export const salas = () => E.salas || (E.salas = SALAS_INICIALES.map(x => ({ ...x })));
+// Lo que una sala no tiene guardado toma lo de siempre: de 8 a 18, bloques de 30 minutos
+const conHorario = x => ({ abre: '08:00', cierra: '18:00', bloque: 30, ...x, fijos: x.fijos || (x.id === 'sa-info' ? FIJOS_INFO.map(f => ({ ...f })) : []) });
+export const salas = () => { if (!E.salas) E.salas = SALAS_INICIALES.map(x => ({ ...x })); return E.salas.map(conHorario); };
 export const sala = id => salas().find(x => x.id === id) || null;
-export function nuevaSala(nombre) { const x = { id: 'sa' + Date.now().toString(36) + (SEQ++).toString(36), nombre }; salas().push(x); guardar(); enviar('sala', { x }); return x.id; }
-export function renombrarSala(id, nombre) { const x = sala(id); if (x) { x.nombre = nombre; guardar(); enviar('sala', { x }); } }
-export function quitarSala(id) { E.salas = salas().filter(x => x.id !== id); E.reservas = reservas().filter(r => r.sala !== id); guardar(); enviar('salaQuitar', { id }); }
-// Informática tiene sus clases fijas: miércoles de 8 a 12 y viernes de 12 a 17 (cada día es una reserva)
-function reservasIniciales() {
-  const h = new Date(), l = [];
+export function nuevaSala(datos) { const x = { id: 'sa' + Date.now().toString(36) + (SEQ++).toString(36), ...datos }; salas(); E.salas.push(x); guardar(); enviar('sala', { x }); return x.id; }
+export function guardarSala(id, datos) { salas(); const i = E.salas.findIndex(x => x.id === id); if (i < 0) return; const x = { ...E.salas[i], ...datos }; E.salas[i] = x; guardar(); enviar('sala', { x }); }
+export function quitarSala(id) { salas(); E.salas = E.salas.filter(x => x.id !== id); E.reservas = guardadas().filter(r => r.sala !== id); guardar(); enviar('salaQuitar', { id }); }
+// Las reservas que se hicieron (el horario fijo ya no se guarda como reservas: sale de cada sala)
+const guardadas = () => {
+  if (!E.res2) { E.res2 = E.res1 = true; E.reservas = (E.reservas || []).filter(r => !/^rs-info\d+$/.test(r.id)); }
+  return E.reservas || (E.reservas = []);
+};
+// El horario fijo de cada sala, día por día, del mes pasado a tres meses adelante
+let fijasMemo = { k: '', l: [] };
+function fijas() {
+  const h = new Date(), ls = salas().filter(x => x.fijos.length), k = isoDia(h) + JSON.stringify(ls.map(x => [x.id, x.fijos]));
+  if (fijasMemo.k === k) return fijasMemo.l;
+  const l = [];
   for (let d = new Date(h.getFullYear(), h.getMonth() - 1, 1); d < new Date(h.getFullYear(), h.getMonth() + 4, 1); d.setDate(d.getDate() + 1)) {
-    const w = d.getDay();
-    if (w === 3) l.push({ dia: isoDia(d), desde: '08:00', hasta: '12:00' });
-    if (w === 5) l.push({ dia: isoDia(d), desde: '12:00', hasta: '17:00' });
+    const w = d.getDay(), dia = isoDia(d);
+    for (const x of ls) for (const f of x.fijos) if (f.dia === w) l.push({ id: `fj-${x.id}-${f.id}-${dia}`, sala: x.id, dia, desde: f.desde, hasta: f.hasta, titulo: f.titulo || 'Horario fijo', texto: '', autorId: null, para: [], fijo: true });
   }
-  return l.map((x, i) => ({ id: 'rs-info' + i, sala: 'sa-info', ...x, titulo: 'Clases de Informática', texto: '', autorId: null, para: [], fecha: new Date().toISOString() }));
+  fijasMemo = { k, l };
+  return l;
 }
-export const reservas = () => { if (!MAQ) return E.reservas || (E.reservas = []); if (!E.res1) { E.res1 = true; E.reservas = [...(E.reservas || []), ...reservasIniciales()]; } return E.reservas; };
+export const reservas = () => [...guardadas(), ...fijas()];
 export const reservasDe = salaId => reservas().filter(r => r.sala === salaId).sort((a, b) => (a.dia + a.desde).localeCompare(b.dia + b.desde));
 // La reserva que ya ocupa ese horario (se pisa si una empieza antes de que termine la otra)
 export const chocaReserva = (salaId, dia, desde, hasta, salvo = null) => reservasDe(salaId).find(r => r.id !== salvo && r.dia === dia && desde < r.hasta && r.desde < hasta) || null;
-// Los huecos libres de un día, de 8:00 a 18:00
+// Los huecos libres de un día, dentro del horario de la sala
 export function libresDe(salaId, dia) {
-  const l = []; let t = '08:00';
-  for (const r of reservasDe(salaId).filter(x => x.dia === dia)) { if (r.desde > t) l.push([t, r.desde]); if (r.hasta > t) t = r.hasta; }
-  if (t < '18:00') l.push([t, '18:00']);
-  return l;
+  const x = sala(salaId) || conHorario({}), l = []; let t = x.abre;
+  for (const r of reservasDe(salaId).filter(r => r.dia === dia)) { if (r.desde > t) l.push([t, r.desde < x.cierra ? r.desde : x.cierra]); if (r.hasta > t) t = r.hasta; }
+  if (t < x.cierra) l.push([t, x.cierra]);
+  return l.filter(([a, b]) => a < b);
 }
-export function reservar(r) { const x = { id: 'rs' + Date.now().toString(36) + (SEQ++).toString(36), fecha: new Date().toISOString(), ...r }; reservas().push(x); guardar(); enviar('reserva', { x }); return x.id; }
-export function cancelarReserva(id) { const r = reservas().find(x => x.id === id); E.reservas = reservas().filter(x => x.id !== id); if (r && r.avisoId) borrarEnviado('aviso', r.avisoId); else guardar(); enviar('reservaQuitar', { id }); }
+export function reservar(r) { const x = { id: 'rs' + Date.now().toString(36) + (SEQ++).toString(36), fecha: new Date().toISOString(), ...r }; guardadas().push(x); guardar(); enviar('reserva', { x }); return x.id; }
+export function cancelarReserva(id) { const r = guardadas().find(x => x.id === id); if (!r) return; E.reservas = guardadas().filter(x => x.id !== id); if (r && r.avisoId) borrarEnviado('aviso', r.avisoId); else guardar(); enviar('reservaQuitar', { id }); }
