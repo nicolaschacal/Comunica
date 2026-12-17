@@ -503,6 +503,16 @@ const ACCIONES = {
     const x = c.p || {};
     const ids = a => (Array.isArray(a) ? a : []).map(String).filter(v => /^[\w-]{1,80}$/.test(v)).slice(0, 300);
     const plazo = Number.isInteger(x.plazo) && x.plazo > 0 && x.plazo <= 60 ? x.plazo : null;
+    // Receta: las partes del formulario que Gestión prende o apaga (fecha, lugar, turnos, motivo, adjuntos, vincular)
+    const rx = x.receta && typeof x.receta === 'object' ? x.receta : null;
+    const receta = !rx ? null : {
+      fecha: ['obligatoria', 'opcional', 'no', 'rango'].includes(rx.fecha) ? rx.fecha : 'obligatoria',
+      ...(x.tipo === 'aviso' ? { lugar: ['libre', 'sala', 'no'].includes(rx.lugar) ? rx.lugar : 'libre', turnos: !!rx.turnos,
+        motivo: Array.isArray(rx.motivo) && rx.motivo.length ? rx.motivo.map(t => texto(String(t).trim(), 30)).filter(Boolean).slice(0, 6) : null } : { vincular: rx.vincular !== false }),
+      adjuntos: rx.adjuntos !== false
+    };
+    // Mi ausencia, Reunión y Reserva vienen de fábrica: se guarda solo lo que Gestión les cambió
+    const base = x.tipo === 'aviso' && ['ausencia', 'reunion', 'reserva'].includes(x.base) && String(x.id) === 'f-' + x.base ? x.base : null;
     let n;
     if (x.tipo === 'aviso') {
       const pa = x.para && typeof x.para === 'object' ? x.para : null, al = pa && pa.alc && typeof pa.alc === 'object' ? pa.alc : null;
@@ -510,7 +520,9 @@ const ACCIONES = {
       n = { id: id(x.id), tipo: 'aviso', nombre: texto(String(x.nombre || '').trim(), 40), texto: texto(x.texto, 2000) || '', accion: ACCION_AVISO.includes(x.accion) ? x.accion : 'enterado',
         para: pa ? { alc, familias: ids(pa.familias), equipo: ids(pa.equipo), sinFam: !!pa.sinFam } : null };
       if (n.accion === 'agendar') n.turnoMin = /^\d{1,3}$/.test(String(x.turnoMin || '')) ? String(x.turnoMin) : '15';
+      if (base) { n.base = base; n.para = null; }
     } else n = { id: id(x.id), nombre: texto(String(x.nombre || '').trim(), 40), texto: texto(x.texto, 2000) || '', equipo: ids(x.equipo), familias: ids(x.familias), plazo };
+    if (receta) n.receta = receta;
     if (!n.nombre) throw new ErrorHttp(400, 'falta-nombre');
     await sql()`INSERT INTO meta (clave, valor) VALUES ('prearmadas', jsonb_build_array(${J(n)}::jsonb))
       ON CONFLICT (clave) DO UPDATE SET valor = CASE
@@ -521,6 +533,8 @@ const ACCIONES = {
   },
   async prearmadaQuitar(c) {
     const k = id(c.id);
+    // Los de fábrica no se borran
+    if (/^f-(ausencia|reunion|reserva)$/.test(k)) throw new ErrorHttp(400, 'de-fabrica');
     await sql()`UPDATE meta SET valor = (SELECT COALESCE(jsonb_agg(e), '[]'::jsonb) FROM jsonb_array_elements(valor) e WHERE e ->> 'id' <> ${k}) WHERE clave = 'prearmadas'`;
     // Un aviso de ejemplo borrado no vuelve
     if (AVISOS_EJEMPLO.some(x => x.id === k)) await metaLista('prearmadasFuera', k);
