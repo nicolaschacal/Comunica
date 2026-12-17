@@ -763,6 +763,9 @@ function franjasSala(id, iso) {
   }
   if (!grupos.length) return '<div class="tarjeta-gris"><p>Esta sala no tiene horario para reservar.</p></div>';
   const sel = vista.salaSel && vista.salaSel.dia === iso ? vista.salaSel : null;
+  if (puedo) return `<div class="lista">${diaSala(sx, iso, sel, 'sala-bloque', true)}</div>${sel ? `<button class="boton boton-primario" data-acc="sala-sel-reservar" style="width:100%">Reservar de ${sel.desde} a ${sel.hasta}</button>` : ''}`;
+  // Al entrar a un día queda abierto el primer tramo libre; tocar otro lo cierra y abre ese
+  if (vista.salaAbierto === undefined && puedo) { const g = grupos.find(g => g.k === 'libre'); vista.salaAbierto = g ? `${iso}|${aHora(g.desde)}` : null; }
   let html = '', fila = '';
   for (const g of grupos) {
     const x = aHora(g.desde), y = aHora(g.hasta), hora = `${x} a ${y}`;
@@ -783,6 +786,52 @@ function franjasSala(id, iso) {
     }
   }
   return html + (fila ? `<div class="lista">${fila}</div>` : '');
+}
+// Los tramos del día de una sala: libre u ocupado, sin lo que ya pasó
+function tramosSala(id, iso) {
+  const del = S.reservasDe(id).filter(r => r.dia === iso);
+  const ahora = iso === hoyIso() ? new Date().getHours() * 60 + new Date().getMinutes() : iso < hoyIso() ? 24 * 60 : 0;
+  const sx = S.sala(id), bl = sx.bloque, fin = aMin(sx.cierra), l = [];
+  for (let m = aMin(sx.abre); m < fin; m += bl) {
+    const z = Math.min(m + bl, fin), r = del.find(r => aMin(r.desde) < z && aMin(r.hasta) > m);
+    if (z <= ahora) continue;
+    const k = r ? 'r' + r.id : 'libre', g = l[l.length - 1];
+    if (g && g.k === k && g.hasta === m) g.hasta = z; else l.push({ k, r, desde: m, hasta: z });
+  }
+  return l;
+}
+// Un tramo libre abierto en sus horarios: lo elegido se ve marcado
+function fichasLibres(sx, iso, g, sel, acc) {
+  const a = sel ? aMin(sel.desde) : -1, z = sel ? aMin(sel.hasta) : -1, l = [];
+  for (let m = g.desde; m < g.hasta; m += sx.bloque) l.push(m);
+  return `<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px">${l.map(m => { const on = m >= a && m < z; return `<button class="opcion ${on ? 'sel' : ''}" data-acc="${acc}" data-id="${iso}|${aHora(m)}" aria-pressed="${on}" style="justify-content:center;padding:0;min-width:0">${aHora(m)}</button>`; }).join('')}</div>`;
+}
+// Un día de una sala como en Booking: una ficha con su horario y, debajo, solo los horarios que se pueden reservar
+function diaSala(sx, iso, sel, acc, verOcupada, sinFicha = false) {
+  const ts = tramosSala(sx.id, iso), libres = [], ocup = ts.filter(g => g.r);
+  ts.filter(g => !g.r).forEach(g => { for (let m = g.desde; m < g.hasta; m += sx.bloque) libres.push(m); });
+  const a = sel ? aMin(sel.desde) : -1, z = sel ? aMin(sel.hasta) : -1;
+  const n = libres.length;
+  const cuantos = n ? `${n === 1 ? '1 horario libre' : n + ' horarios libres'} · de ${sx.bloque} min` : 'Ya no quedan horarios libres';
+  return `${sinFicha ? `<p class="seccion" style="margin:2px 2px 0">${n ? 'Horarios libres' : 'Sin horarios libres'} · ${sx.abre} a ${sx.cierra} hs</p>` : `<div class="rk-fila" style="cursor:default">${ficha('T', 40, ICONO.calendario)}<span class="rk-txt"><b>De ${sx.abre} a ${sx.cierra} hs</b><small>${cuantos}</small></span></div>`}
+    ${n ? `<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px">${libres.map(m => { const on = m >= a && m < z; return `<button class="opcion ${on ? 'sel' : ''}" data-acc="${acc}" data-id="${iso}|${aHora(m)}" aria-pressed="${on}" style="justify-content:center;padding:0;min-width:0">${aHora(m)}</button>`; }).join('')}</div>` : ''}
+    ${ocup.map(g => { const t = `Ocupada de ${aHora(g.desde)} a ${aHora(g.hasta)} · ${esc(g.r.titulo)}`; return verOcupada ? `<button class="ver-todos" data-acc="reserva" data-id="${g.r.id}" style="justify-content:flex-start;text-align:left;color:var(--gris);font-size:13px">${t}</button>` : `<p class="cab-sub" style="margin:0 2px;font-size:13px">${t}</p>`; }).join('')}`;
+}
+// Tocar un bloque: empieza la elección, la estira o la achica por las puntas
+function rangoBloques(sx, s, h, dia) {
+  const m = aMin(h), z = Math.min(m + sx.bloque, aMin(sx.cierra));
+  const a = s ? aMin(s.desde) : -1, b = s ? aMin(s.hasta) : -1;
+  let n;
+  if (!s) n = [m, z];
+  // Tocar uno más adelante (o más atrás) suma todo lo del medio, si nada del medio está ocupado
+  else if (dia && (m > b || z < a)) { const x = Math.min(a, m), y = Math.max(b, z); n = S.chocaReserva(sx.id, dia, aHora(x), aHora(y)) ? [m, z] : [x, y]; }
+  else if (m === b) n = [a, z];
+  else if (z === a) n = [m, b];
+  else if (m === a && b > z) n = [z, b];
+  else if (z === b && m > a) n = [a, m];
+  else if (m === a) n = null;
+  else n = [m, z];
+  return n ? [aHora(n[0]), aHora(n[1])] : null;
 }
 // La semana del día abierto, para pasar de un día a otro sin volver al mes
 function semanaSala(iso) {
@@ -865,14 +914,14 @@ const regAdj = x => { const k = 'adj' + (++adjN); ADJ.set(k, x); return k; };
 const icoAdj = t => (t === 'pdf' ? ICONO.documento : t === 'imagen' ? ICONO.imagen : ICONO.link);
 const FICHA_ADJ = { pdf: 'P', imagen: 'R', link: 'T' };
 const SUB_ADJ = { pdf: 'PDF · tocá para abrirlo', imagen: 'Imagen · tocá para verla', link: 'Link · se abre aparte' };
+// La imagen va como fila con una miniatura recortada: nunca a tamaño completo, así no rompe el aviso
+const miniAdj = x => `<img src="${esc(x.url)}" alt="" style="width:40px;height:40px;object-fit:cover;border-radius:12px;flex-shrink:0;display:block">`;
 function filaAdjunto(x, enMensaje = false) {
-  return `<button class="rk-fila" ${enMensaje ? 'style="background:var(--papel)"' : ''} data-acc="abrir-adj" data-k="${regAdj(x)}">${ficha(FICHA_ADJ[x.tipo], 40, icoAdj(x.tipo))}<span class="rk-txt"><b>${esc(x.nombre)}</b><small>${SUB_ADJ[x.tipo]}</small></span><span class="rk-chev">${ICONO.chevron}</span></button>`;
+  return `<button class="rk-fila" ${enMensaje ? 'style="background:var(--papel)"' : ''} data-acc="abrir-adj" data-k="${regAdj(x)}">${x.tipo === 'imagen' ? miniAdj(x) : ficha(FICHA_ADJ[x.tipo], 40, icoAdj(x.tipo))}<span class="rk-txt"><b>${esc(x.nombre)}</b><small>${SUB_ADJ[x.tipo]}</small></span><span class="rk-chev">${ICONO.chevron}</span></button>`;
 }
 function htmlAdjuntos(l) {
   if (!l || !l.length) return '';
-  return l.map(x => (x.tipo === 'imagen'
-    ? `<button data-acc="abrir-adj" data-k="${regAdj(x)}" aria-label="${esc(x.nombre)}" style="border:0;padding:0;background:none;display:block;width:100%;flex-shrink:0"><img src="${esc(x.url)}" alt="${esc(x.nombre)}" style="width:100%;border-radius:16px;display:block"></button>`
-    : filaAdjunto(x))).join('');
+  return l.map(x => filaAdjunto(x)).join('');
 }
 function abrirAdjunto(k) {
   const x = ADJ.get(k);
@@ -1170,7 +1219,8 @@ function filaU(o) {
   const txt = `<span class="rk-txt">${o.urg ? '<span class="rk-urgente">URGENTE</span>' : ''}<b>${esc(o.titulo)}</b><small>${esc(o.sub || '')}${o.extra ? (o.sub ? ' · ' : '') + o.extra : ''}</small></span>`;
   // Lo no leído lleva el puntito, como antes; lo resuelto, el título en gris
   const d = o.der, cls = `rk-fila${o.nuevo && !o.sinPunto ? '' : ' leida'}${(d && d.k === 'check') || o.apagada ? ' hecha' : ''}${vista.recien === o.id ? ' late-fila' : ''}`;
-  const punto = o.nuevo && !o.sinPunto ? '<i class="rk-punto" aria-label="Sin leer"></i>' : '';
+  // Lo no leído se ve con su color y lo leído apagado: ya no lleva puntito rojo
+  const punto = '';
   if (d && d.k === 'btn') return `<div class="${cls}"><button class="rk-toca" data-acc="${o.acc}" data-id="${o.id}">${o.ico}${txt}${punto}</button><button class="mini-boton" data-acc="${d.acc}" data-id="${d.id}">${esc(d.t)}</button></div>`;
   const der = !d ? `<span class="rk-chev">${ICONO.chevron}</span>` : d.k === 'check' ? `<span class="rk-estado bien">${ICONO.check}${esc(d.t)}</span>` : `<span class="rk-estado">${esc(d.t)}</span>`;
   return `<button class="${cls}" data-acc="${o.acc}" data-id="${o.id}">${o.ico}${txt}${punto}${der}</button>`;
@@ -1242,7 +1292,7 @@ function pantallaPendientes() {
   if (lejos.length > 1 && !vista.verLejos && !buscando) {
     const k = filas.indexOf(lejos[0]);
     filas = filas.filter(x => !x.lejos);
-    filas.splice(k, 0, { html: `<button class="rk-fila" data-acc="ver-lejos">${fichaTipo('aviso')}<span class="rk-txt"><b>${lejos.length} eventos más adelante</b><small>Para responder con tiempo</small></span><i class="rk-punto" aria-hidden="true"></i><span class="rk-chev">${ICONO.chevron}</span></button>` });
+    filas.splice(k, 0, { html: `<button class="rk-fila" data-acc="ver-lejos">${fichaTipo('aviso')}<span class="rk-txt"><b>${lejos.length} eventos más adelante</b><small>Para responder con tiempo</small></span><span class="rk-chev">${ICONO.chevron}</span></button>` });
   }
   const dias = S.rachaHoy(U.id);
   const alDia = pendientes || buscando ? '' : `<div class="todo-listo"><span class="sello-ok">${ICONO.check}</span><b>Estás al día</b><p>${dias > 1 ? `Van ${dias} días seguidos sin nada pendiente.` : 'No queda nada por responder ni por leer.'}</p></div>`;
@@ -2312,9 +2362,9 @@ function minVence(b) {
   return isoDiaDe(d);
 }
 function faltaPlazo(b) {
-  if (!b.vence || b.vence < hoyIso()) { toast('Elegí para cuándo'); b.panel = 'vence'; dibujarPublicar(); return false; }
+  if (!b.vence || b.vence < hoyIso()) { toast('Elegí para cuándo'); b.panel = 'vence'; b.eligiendoFecha = true; b.fechaRecien = true; if (!b.vence || b.vence < hoyIso()) b.vence = isoDiaRel(2); dibujarPublicar(); return false; }
   const cp = comprasIds();
-  if (b.equipo.some(id => cp.includes(id)) && diasHabiles(hoyIso(), b.vence) < 10) { toast('A Compras se le pide con 10 días hábiles o más'); b.panel = 'vence'; dibujarPublicar(); return false; }
+  if (b.equipo.some(id => cp.includes(id)) && diasHabiles(hoyIso(), b.vence) < 10) { toast('A Compras se le pide con 10 días hábiles o más'); b.panel = 'vence'; b.eligiendoFecha = true; b.fechaRecien = true; dibujarPublicar(); return false; }
   return true;
 }
 function enviarBoletinPedido(b) {
@@ -2615,15 +2665,19 @@ function mostrarSugerencias(txt) {
   let alguna = false;
   // Se ven tres como mucho; el resto, en "Ver todas"
   let n = 0;
-  c.querySelectorAll('[data-acc="nv-pre"]').forEach(x => { const ok = n < 3 && coincidePre(prePorId(x.dataset.id) || { nombre: '' }, txt); x.style.display = ok ? '' : 'none'; if (ok) n++; });
+  const fijos = c.querySelectorAll('[data-acc="nv-fijo"]');
+  fijos.forEach(x => { const ok = coincidePre({ nombre: x.textContent }, txt); x.style.display = ok ? '' : 'none'; if (ok) n++; });
+  // Con el título vacío, solo Mi ausencia, Reunión y Reserva; al escribir, también los prearmados que coinciden
+  const tope = fijos.length ? (txt.trim() ? 4 : n) : 3;
+  c.querySelectorAll('[data-acc="nv-pre"]').forEach(x => { const ok = n < tope && coincidePre(prePorId(x.dataset.id) || { nombre: '' }, txt); x.style.display = ok ? '' : 'none'; if (ok) n++; });
   alguna = n > 0;
   c.style.display = alguna ? '' : 'none';
   if (alguna) unaLinea(c);
 }
 // Las sugerencias van en una sola línea: si no entran, quedan dos o una, y "Ver todas" al final
 function unaLinea(c) {
-  const ver = c.querySelector('[data-acc="pre-todas"]');
-  const vis = () => [...c.querySelectorAll('[data-acc="nv-pre"]')].filter(x => x.style.display !== 'none');
+  const ver = c.querySelector('[data-acc="pre-todas"],[data-acc="nv-ver-salas"]');
+  const vis = () => [...c.querySelectorAll('[data-acc="nv-fijo"],[data-acc="nv-pre"],[data-acc="nv-sala"]')].filter(x => x.style.display !== 'none');
   let l = vis();
   while (l.length > 1 && ver && ver.offsetTop > l[0].offsetTop) { l[l.length - 1].style.display = 'none'; l = vis(); }
 }
@@ -2992,7 +3046,6 @@ function pantallaOficina() {
     ${sinBusca(cubitosTareas())}
     ${misEspacios().map(id => sinBusca(lineaEsp(id))).join('')}
     ${misReportes().length ? sinBusca(lineaReportes()) : ''}
-    ${S.salas().length ? sinBusca(lineaSalas()) : ''}
     <div class="desplaza">
       <div class="lista" style="gap:6px;display:none" data-res></div>
       ${seccionTareas('hacer')}
@@ -3647,6 +3700,7 @@ function enviarPre(b) {
   const foco = k => { const i = capaActual.querySelector(`[data-campo="${k}"]`); if (i) i.focus(); };
   if (!linkPendiente()) return;
   if (forma(b) === 'compra') return enviarCompra(b, foco);
+  if (aus && !fam && !b.rMotivo) { b.panel = 'motivo'; dibujarPublicar(); toast('Elegí el motivo'); return; }
   if (!b.rDia) { toast(aus ? 'Falta desde cuándo' : 'Falta el día'); foco('rDia'); return; }
   if (aus && b.rHasta && b.rHasta < b.rDia) { toast('Hasta tiene que ser el mismo día o después'); foco('rHasta'); return; }
   if (aus && !b.rMotivo) { toast('Elegí el motivo'); return; }
@@ -3692,7 +3746,7 @@ function enviarCompra(b, foco) {
 function abrirNuevo() {
   if (U.rol === 'familia') return abrirNuevoFamilia();
   abrirPublicar();
-  Object.assign(borrador, { unificado: true, paraVacio: false, eligiendo: false, busca: '', panel: null, soloTarea: false, tipo: 'aviso', familias: [], equipo: [], alc: U.rol === 'docente' ? { tipo: 'grupo', id: grupoActivo() } : { tipo: 'todos' }, vence: '', tareaOn: false, tareaTitulo: '', tareaTexto: '', tareaVence: '', eligiendoTarea: null, tareaExistente: null, vinculo: null, venceHora: '', destacado: false, dias: [], turnoMin: '15', entrega: 'hecho', plantilla: null, docs: [], forma: null, conEquipo: false, sinFam: false, famTocado: false, reunion: false, reserva: false, sala: null, fin: '', eligiendoPre: false, preFiltro: null });
+  Object.assign(borrador, { unificado: true, paraVacio: false, eligiendo: false, busca: '', panel: null, soloTarea: false, tipo: 'aviso', familias: [], equipo: [], alc: U.rol === 'docente' ? { tipo: 'grupo', id: grupoActivo() } : { tipo: 'todos' }, vence: '', tareaOn: false, tareaTitulo: '', tareaTexto: '', tareaVence: '', eligiendoTarea: null, tareaExistente: null, vinculo: null, venceHora: '', destacado: false, dias: [], turnoMin: '15', entrega: 'hecho', plantilla: null, docs: [], forma: null, conEquipo: false, sinFam: false, famTocado: false, reunion: false, reserva: false, sala: null, fin: '', eligiendoPre: false, preFiltro: null, previa: false, verResp: false, eligiendoFecha: false, verCal: false, tramo: undefined, esEvento: true, dia: hoyIso(), hora: proximaMedia() });
   if (!puede('aviso')) borrador.tipo = 'consulta';
   dibujarPublicar();
 }
@@ -3712,7 +3766,7 @@ function paraDe(b) {
   // Al armar un prearmado: Boletín va siempre a los docentes del grupo; un aviso, a quien elija Gestión o a quien elija quien lo manda
   if (b.prearmar && b.prearmar.fija) return { uno: 'Los docentes del grupo', sub: 'Cada uno su área · Completar legajo', av: ficha('T', 40, ICONO.grupo), enviar: '', fijo: true };
   if (b.prearmar && b.tipo === 'aviso' && b.sinFam && !b.equipo.length && !b.familias.length) return { uno: 'Lo elige quien lo manda', sub: 'Opcional', av: ficha('T', 40, ICONO.grupo), enviar: '' };
-  if (b.tipo === 'aviso' && b.reserva && !forma(b) && b.sinFam && !b.equipo.length) return { uno: 'Nadie más', sub: 'Opcional · a quién le avisa la reserva', av: ficha('T', 40, ICONO.grupo), enviar: '' };
+  if (b.tipo === 'aviso' && b.reserva && !forma(b) && !b.reunion && b.sinFam && !b.equipo.length) return { uno: 'Nadie más', sub: 'Opcional · a quién le avisa la reserva', av: ficha('T', 40, ICONO.grupo), enviar: '' };
   if (b.tipo === 'aviso' && !forma(b) && !esBoletin(b) && b.sinFam && !b.equipo.length) return { uno: 'Elegí a quién', sub: 'Familias o personas del equipo', av: ficha('T', 40, ICONO.grupo), enviar: '…' };
   // Familias y personas del equipo en el mismo aviso
   if (b.tipo === 'aviso' && !forma(b) && b.equipo.length && !b.sinFam && !esBoletin(b)) {
@@ -3759,10 +3813,18 @@ function paraDe(b) {
   const nom = b.alc.tipo === 'nivel' ? nivelPorId(b.alc.id).nombre : grupoPorId(b.alc.id).nombre;
   return { uno: nom, sub: `${b.alc.tipo === 'nivel' ? 'Nivel' : 'Grupo'} · ${n} familias`, av: ficha('T', 40, ICONO.grupo), enviar: nom };
 }
-const anchoNv = () => !!(window.matchMedia && window.matchMedia('(min-width: 1100px)').matches);
 // "Qué hay que hacer": elegida una prearmada, queda como pastilla adentro del campo y lo escrito sigue al lado.
 // Si no, debajo aparecen las prearmadas que coinciden con lo que se va escribiendo
+const FIJOS = { ausencia: 'Mi ausencia', reunion: 'Reunión', reserva: 'Reserva' };
+const fijosDe = b => (b.tipo !== 'aviso' || b.prearmar || U.rol === 'familia' ? [] : ['ausencia', 'reunion', ...(puede('reservar') && S.salas().length ? ['reserva'] : [])]);
+// El resto del título al lado de la pastilla: en Reunión, "Reunión de ..."; en Reserva, para qué
+const tituloFijo = (b, resto) => (b.fijo === 'reunion' ? `Reunión ${resto}`.trim() : resto.trim());
 function campoTitulo(b, ph) {
+  if (b.fijo && b.tipo === 'aviso') {
+    const resto = b.fijo === 'reunion' ? b.titulo.replace(/^Reuni[oó]n\s*/i, '') : b.titulo;
+    const quita = `<button type="button" class="opcion sel" data-acc="nv-fijo-quitar" aria-label="Quitar ${FIJOS[b.fijo]}">${FIJOS[b.fijo]}${ICONO.cerrar}</button>`;
+    return `<label class="campo"><span class="campo-pre">${quita}${b.fijo === 'ausencia' ? '' : `<input data-campo="tituloResto" maxlength="60" placeholder="${b.fijo === 'reserva' ? 'Para qué (opcional)' : 'Agregá un detalle (opcional)'}" aria-label="${esc(ph)}" value="${esc(resto)}">`}</span></label>`;
+  }
   const p = (b.tipo === 'tramite' || b.tipo === 'aviso') && b.plantilla ? prePorId(b.plantilla) : null;
   if (p) {
     const resto = sinTildes(b.titulo).startsWith(sinTildes(p.nombre)) ? b.titulo.slice(p.nombre.length).trim() : b.titulo;
@@ -3770,9 +3832,10 @@ function campoTitulo(b, ph) {
   }
   if (b.prearmar && b.prearmar.fija) return `<label class="campo"><input data-campo="titulo" readonly aria-label="${ph}" value="Boletín"></label>`;
   const ps = !b.prearmar && !forma(b) ? preDeTipo(b) : [];
+  const fj = !forma(b) ? fijosDe(b) : [];
   const vis = new Set(ps.filter(p2 => coincidePre(p2, b.titulo)).slice(0, 3).map(p2 => p2.id));
   return `<label class="campo"><input data-campo="titulo" maxlength="80" placeholder="${ph}" aria-label="${ph}" value="${esc(b.titulo)}"></label>
-    ${ps.length ? `<div class="opciones" data-sug${b.titulo.trim() && vis.size ? '' : ' style="display:none"'}>${ps.map(p2 => `<button class="opcion" data-acc="nv-pre" data-id="${p2.id}"${vis.has(p2.id) ? '' : ' style="display:none"'}>${esc(p2.nombre)}</button>`).join('')}<button class="ver-todos" data-acc="pre-todas">Ver todas</button></div>` : ''}`;
+    ${ps.length || fj.length ? `<div class="opciones" data-sug${b.titulo.trim() && vis.size ? '' : ' style="display:none"'}>${fj.map(k => `<button class="opcion" data-acc="nv-fijo" data-v="${k}">${FIJOS[k]}</button>`).join('')}${ps.map(p2 => `<button class="opcion" data-acc="nv-pre" data-id="${p2.id}"${vis.has(p2.id) ? '' : ' style="display:none"'}>${esc(p2.nombre)}</button>`).join('')}${ps.length ? `<button class="ver-todos" data-acc="pre-todas">${fj.length ? 'Otros' : 'Ver todas'}</button>` : ''}</div>` : ''}`;
 }
 // El texto de un prearmado entra si el campo está vacío o tiene el de otro prearmado; lo que escribió la persona no se pisa
 function ponerTextoPre(b, p) {
@@ -3822,9 +3885,17 @@ function dibujarNuevo() {
   if (b.eligiendoTarea === 'vinculo') return dibujarVincular(b);
   if (b.eligiendoTarea) return dibujarExistentes(b);
   if (b.eligiendoPre) return dibujarTodasPre(b);
+  if (b.eligiendoSala) return dibujarSalasLista(b);
+  if (b.previa) return dibujarPrevia(b);
+  // Mi ausencia, Reunión y Reserva se eligen al escribir el título: fuera de Aviso no quedan
+  if (b.fijo && (b.tipo !== 'aviso' || (b.fijo === 'ausencia' && !forma(b)))) { b.fijo = null; b.reunion = false; b.reserva = false; b.sala = null; }
   const pd = paraDe(b);
-  // Retiro (solo familia) y Ausencia (todos) son avisos pre armados: día, hora, dos líneas y adjunto
-  const pre = !!forma(b);
+  // Con una reserva y nadie en el Para, el aviso es solo la reserva
+  const rsv = b.tipo === 'aviso' && b.reserva && !forma(b) && !b.reunion && !b.prearmar && b.sinFam && !b.equipo.length;
+  // Mi ausencia (personal) usa el mismo formulario que todo aviso: título, texto y la fila de fichas
+  const ausP = forma(b) === 'ausencia' && !fam;
+  // Retiro y Ausencia de la familia: su formulario ya armado
+  const pre = !!forma(b) && !ausP;
   const tar = b.tipo === 'tramite';
   // Pensado para el celular: arriba urgente y tipo, después a quién y lo que escribís.
   // Lo opcional vive en una fila de fichas que se abre solo si la usás; Enviar queda siempre a la vista.
@@ -3833,27 +3904,29 @@ function dibujarNuevo() {
   const tipos = tiposNuevo(b);
   const bol = esBoletin(b);
   // Toda tarea es igual: quien la recibe la marca Hecha y quien la pidió la aprueba o pide corrección
-  const formas = b.tipo !== 'aviso' || b.prearmar ? '' : fam
+  const formas = b.tipo !== 'aviso' || b.prearmar || !fam ? '' : fam
     ? `<div class="opciones" style="flex-wrap:nowrap">${[['retiro', 'Retiro'], ['ausencia', 'Ausencia']].map(([v, t]) => `<button class="opcion ${forma(b) === v ? 'sel' : ''}" data-acc="nv-forma" data-v="${v}" aria-pressed="${forma(b) === v}" style="flex:1 1 0;min-width:0;justify-content:center">${esc(t)}</button>`).join('')}</div>`
-    : `<div class="opciones">${[['ausencia', 'Mi ausencia'], ['reunion', 'Reunión'], ...(puede('reservar') ? [['reserva', 'Reserva']] : [])].map(([v, t]) => { const on = v === 'reunion' ? !!b.reunion && !forma(b) : v === 'reserva' ? !!b.reserva && !forma(b) : forma(b) === v; return `<button class="opcion ${on ? 'sel' : ''}" data-acc="nv-forma" data-v="${v}" aria-pressed="${on}">${on ? ICONO.check : ''}${t}</button>`; }).join('')}</div>`;
+    : `<div class="opciones">${[['ausencia', 'Mi ausencia'], ['reunion', 'Reunión']].map(([v, t]) => { const on = v === 'reunion' ? !!b.reunion && !forma(b) : v === 'reserva' ? !!b.reserva && !forma(b) : forma(b) === v; return `<button class="opcion ${on ? 'sel' : ''}" data-acc="nv-forma" data-v="${v}" aria-pressed="${on}">${on ? ICONO.check : ''}${t}</button>`; }).join('')}</div>`;
   const para = pd.fijo ? `<div class="rk-fila" style="cursor:default">${pd.av}<span class="rk-txt"><b>${esc(pd.uno)}</b><small>${tar ? 'Quién la hace' : 'Para'} · ${esc(pd.sub)}</small></span></div>`
     : `<button class="rk-fila" data-acc="nv-para">${pd.av}<span class="rk-txt"><b>${esc(pd.uno)}</b><small>${tar ? 'Quién la hace' : 'Para'} · ${esc(pd.sub)}</small></span><span class="rk-chev">${ICONO.chevron}</span></button>`;
-  const ph = { aviso: ['Título', b.prearmar ? 'Texto (quien lo manda puede cambiarlo)' : 'Lo que las familias tienen que saber'], tramite: [b.prearmar ? 'Nombre de la tarea' : 'Qué hay que hacer', 'Detalle (opcional)'], consulta: ['Asunto', fam ? 'Lo que querés decir' : 'Lo que la familia tiene que saber'] }[b.tipo] || ['', ''];
+  const ph = { aviso: ['Título', b.prearmar ? 'Texto (quien lo manda puede cambiarlo)' : 'Lo que los demás tienen que saber'], tramite: [b.prearmar ? 'Nombre de la tarea' : 'Qué hay que hacer', 'Detalle (opcional)'], consulta: ['Asunto', fam ? 'Lo que querés decir' : 'Lo que la familia tiene que saber'] }[b.tipo] || ['', ''];
   // Fichas de opciones: muestran lo elegido y abren su panel
   const ic = k => ICONO[k];
   const nAdj = pendAdj.pub.length;
   // Todas las fichas entran en una sola línea: el clip va sin palabra (con la cantidad si hay) y la fecha, corta
   // En Tarea (y en escritorio, donde sobra lugar) el clip lleva su palabra
-  const fichas = [['adj', ic('clip'), tar || anchoNv() ? `Adjuntar${nAdj ? ' · ' + nAdj : ''}` : nAdj ? String(nAdj) : '', nAdj > 0, 'Adjuntar']];
-  if (b.tipo === 'aviso') {
-    fichas.push(['fecha', ic('calendario'), b.esEvento ? fechaCorta(b.dia, b.hora) : 'Fecha', b.esEvento]);
-    fichas.push(['pide', ic('mano'), PIDE[b.accion || 'enterado'], true]); // siempre hay una elegida: se ve marcada como las demás
+  // Las tres fichas con ícono y texto, en el mismo orden en los tres: Adjuntar, la fecha y lo propio de cada uno
+  const fichas = [['adj', ic('clip'), `Adjuntar${nAdj ? ' · ' + nAdj : ''}`, nAdj > 0, 'Adjuntar']];
+  if (ausP) {
+    fichas.push(['motivo', ic('mano'), b.rMotivo ? (MOTIVOS_AUS.find(([v]) => v === b.rMotivo) || [, 'Motivo'])[1] : 'Motivo', !!b.rMotivo]);
+  } else if (b.tipo === 'aviso') {
+    // Fecha y lugar van juntos; Respuesta se ve marcada solo si pide algo más que Enterado
+    // La respuesta se elige en la vista previa; acá solo queda abierta para armar los turnos de Elegir horario
     // Un aviso prearmado guarda solo qué pide: la fecha y lo adjunto los pone quien lo manda
     if (b.prearmar) fichas.splice(0, fichas.length, ['pide', ic('mano'), PIDE[b.accion || 'enterado'], true]);
   }
   if (b.tipo === 'tramite') {
     // Las mismas fichas que en Aviso: la fecha se ve igual y "Entrega" cambia el botón que ve quien la hace
-    if (!b.prearmar) fichas.push(['vence', ic('calendario'), b.vence ? fechaCorta(b.vence, b.venceHora) : 'Fecha', !!b.vence]);
     // Toda tarea se entrega como Hecho (el Boletín, completando el legajo): no hay nada que elegir
     // Al armar una prearmada la fecha es un plazo: vence a tantos días de cuando se pide
     if (b.prearmar) { fichas.length = 0; fichas.push(['plazo', ic('calendario'), b.prePlazo ? `${b.prePlazo} días` : 'Fecha', !!b.prePlazo]); }
@@ -3867,21 +3940,34 @@ function dibujarNuevo() {
         <label class="campo"><input data-campo="linkNombre" maxlength="60" placeholder="Cómo se llama (opcional)" value="${esc(b.linkNombre)}"></label>
         <button class="boton boton-fantasma" data-acc="pub-link-ok">Agregar el link</button>` : ''}` : ''}
     ${filasPendientes('pub', true)}`;
-  const fila = msj ? adjMsj() : `<div class="opciones" style="flex-wrap:nowrap;overflow-x:auto">${fichas.map(([k, i, t, sel, nom]) => `<button class="opcion ${sel || b.panel === k ? 'sel' : ''}" data-acc="nv-panel" data-v="${k}" aria-expanded="${b.panel === k}"${nom ? ` aria-label="${nom}${t ? ': ' + t : ''}"` : ''} style="flex:${t ? '1 1 auto' : '0 0 auto'};min-width:0;justify-content:center;padding:0 ${t ? 10 : 12}px;gap:4px;white-space:nowrap">${i}${esc(t)}</button>`).join('')}</div>`;
+  // En Aviso queda solo Adjuntar: una línea fina, como en Mensaje
+  const adjLinea = msj || (b.tipo === 'aviso' && !b.prearmar && !ausP && !pre && fichas.length === 1 && fichas[0][0] === 'adj');
+  const fila = adjLinea ? adjMsj() : `<div class="opciones" style="flex-wrap:nowrap;overflow-x:auto">${fichas.map(([k, i, t, sel, nom]) => `<button class="opcion ${sel || b.panel === k ? 'sel' : ''}" data-acc="nv-panel" data-v="${k}" aria-expanded="${b.panel === k}"${nom ? ` aria-label="${nom}${t ? ': ' + t : ''}"` : ''} style="flex:${t && fichas.length > 1 ? '1 1 auto' : '0 0 auto'};min-width:0;justify-content:center;padding:0 ${t ? 10 : 12}px;gap:4px;white-space:nowrap">${i}${esc(t)}</button>`).join('')}</div>`;
   const quitar = (k, t) => `<div class="centro-chico"><button class="ver-todos" data-acc="nv-quitar" data-v="${k}">${t}</button></div>`;
-  const paneles = {
-    adj: () => adjuntosAviso(b),
-    fecha: () => b.reserva ? panelReserva(b) : `<div class="fila-2"><label class="campo"><span>Día</span><input type="date" data-campo="dia" value="${b.dia}" min="${hoyIso()}"></label>
-      <label class="campo"><span>Hora</span><input type="time" data-campo="hora" value="${b.hora}"></label></div>
-      <label class="campo"><input data-campo="lugar" maxlength="60" placeholder="Lugar (opcional)" value="${esc(b.lugar)}"></label>${quitar('fecha', 'Sin fecha')}`,
-    pide: () => `<div class="opciones" style="flex-wrap:nowrap">${Object.entries(PIDE).map(([v, t]) => `<button class="opcion ${(b.accion || 'enterado') === v ? 'sel' : ''}" data-acc="nv-pide" data-v="${v}" style="flex:1 1 0;min-width:0;justify-content:center;padding:0 6px">${t}</button>`).join('')}</div>
-      ${b.accion === 'agendar' ? `${b.prearmar ? '' : b.dias.map((d, i) => `<div class="fila-2" style="grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr) ${b.dias.length > 1 ? '28px' : ''};gap:8px;align-items:center">
+  // Los turnos de Elegir horario: días, de qué hora a qué hora y cuánto dura cada uno
+  const agendaCfg = () => `${b.prearmar ? '' : b.dias.map((d, i) => `<div class="fila-2" style="grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr) ${b.dias.length > 1 ? '28px' : ''};gap:8px;align-items:center">
           <label class="campo">${i ? '' : '<span>Día</span>'}<input type="date" data-ag="${i}" data-k="dia" value="${d.dia}" min="${hoyIso()}" aria-label="Día ${i + 1}"></label>
           <label class="campo">${i ? '' : '<span>Desde</span>'}<input type="time" data-ag="${i}" data-k="desde" value="${d.desde}" aria-label="Desde"></label>
           <label class="campo">${i ? '' : '<span>Hasta</span>'}<input type="time" data-ag="${i}" data-k="hasta" value="${d.hasta}" aria-label="Hasta"></label>
           ${b.dias.length > 1 ? (i ? `<button class="boton-icono quitar" data-acc="ag-quitar" data-i="${i}" aria-label="Quitar este día">${ICONO.cerrar}</button>` : '<span></span>') : ''}</div>`).join('')}
         <div class="opciones" style="flex-wrap:nowrap">${['10', '15', '20', '30'].map(m => `<button class="opcion ${String(b.turnoMin) === m ? 'sel' : ''}" data-acc="pub" data-k="turnoMin" data-v="${m}" style="flex:1 1 0;min-width:0;justify-content:center">${m} min</button>`).join('')}</div>
-        ${b.prearmar ? '' : `<div class="centro-chico"><button class="ver-todos" data-acc="ag-mas">${icoChico(ICONO.mas)}Otro día</button></div>`}` : ''}`,
+        ${b.prearmar ? '' : `<div class="centro-chico"><button class="ver-todos" data-acc="ag-mas">${icoChico(ICONO.mas)}Otro día</button></div>`}`;
+  const paneles = {
+    adj: () => adjuntosAviso(b),
+    fecha: () => `${b.accion === 'agendar' ? agendaCfg() : `<div class="fila-2" style="grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr)"><label class="campo"><span>Día</span><input type="date" data-campo="dia" value="${b.dia}" min="${hoyIso()}"${b.sala ? ' data-sala-dia' : ''}></label>
+      <label class="campo"><span>Desde</span><input type="time" data-campo="hora" value="${b.hora}"${b.sala ? ' data-sala-hora' : ''}></label>
+      <label class="campo"><span>Hasta</span><input type="time" data-campo="fin" value="${b.fin || ''}" placeholder="Opcional"${b.sala ? ' data-sala-fin' : ''}></label></div>`}
+      ${b.tipo === 'aviso' && !b.prearmar ? campoDonde(b) : ''}
+      ${b.sala && b.accion !== 'agendar' ? elegirEnSala(b) : ''}
+      ${b.sala ? '' : `<button class="interruptor-fila" role="switch" aria-checked="${b.accion === 'agendar'}" data-acc="nv-turnos" data-sin-sonido>${ICONO.reloj.replace('<svg', '<svg width="20" height="20"')} Las personas eligen un horario<span class="interruptor"><i></i></span></button>
+      ${b.accion === 'agendar' ? '' : '<p class="cab-sub" style="margin:-4px 2px 0;font-size:13px">Para reuniones o entrevistas: se arman turnos y cada persona elige el suyo para reunirse contigo.</p>'}`}`,
+    ausfecha: () => `<div class="fila-2"><label class="campo"><span>Desde</span><input type="date" data-campo="rDia" value="${b.rDia}"></label>
+      <label class="campo"><span>Hasta</span><input type="date" data-campo="rHasta" value="${b.rHasta || b.rDia}" min="${b.rDia}"></label></div>
+      <label class="campo" style="opacity:.5"><input disabled placeholder="Dónde · no aplica en una ausencia" aria-label="Dónde (no aplica en una ausencia)"></label>`,
+    motivo: () => `<div class="opciones" style="flex-wrap:nowrap">${MOTIVOS_AUS.map(([v, t]) => { const on = b.rMotivo === v; return `<button class="opcion ${on ? 'sel' : ''}" data-acc="nv-motivo" data-v="${v}" aria-pressed="${on}" style="flex:1 1 0;min-width:0;justify-content:center">${esc(t)}</button>`; }).join('')}</div>`,
+    pide: () => `<div class="opciones" style="flex-wrap:nowrap">${Object.entries(PIDE).filter(([v]) => v !== (b.accion || 'enterado')).map(([v, t]) => `<button class="opcion" data-acc="nv-pide" data-v="${v}" style="flex:1 1 0;min-width:0;justify-content:center;padding:0 6px">${t}</button>`).join('')}</div>
+      <p class="cab-sub" style="margin:0 2px;font-size:13px;text-align:center">Es el botón que le aparece a la gente: «${CTA_TXT[b.accion || 'enterado']}».</p>
+      ${b.accion === 'agendar' ? agendaCfg() : ''}`,
     tarea: () => `<label class="campo"><input data-campo="tareaTitulo" maxlength="70" placeholder="Qué hay que hacer" value="${esc(b.tareaTitulo)}"></label>
       <label class="campo"><textarea data-campo="tareaTexto" maxlength="400" rows="2" style="min-height:0" placeholder="Descripción" aria-label="Descripción de la tarea">${esc(b.tareaTexto || '')}</textarea></label>
       <label class="campo"><span>Para cuándo</span><input type="date" data-campo="tareaVence" value="${b.tareaVence || (b.esEvento && b.dia) || b.vence}" min="${hoyIso()}"></label>
@@ -3895,27 +3981,58 @@ function dibujarNuevo() {
   const tex = b.tipo === 'aviso' && b.tareaExistente && S.estado().tareas.find(x => x.id === b.tareaExistente);
   if (tex && b.panel === 'tarea') b.panel = null;
   const vin = tar && b.vinculo ? fichaVinculo(b.vinculo) : '';
-  const panel = !msj && !pre && b.panel && paneles[b.panel] ? paneles[b.panel]() : '';
+  const panel = !pre && b.panel && paneles[b.panel] ? paneles[b.panel]() : '';
+  // Fecha y lugar: una ficha propia debajo del texto, como la de Para. Su panel se abre justo debajo
+  // Lo mismo en Mi ausencia (desde y hasta) y en Tarea (para cuándo)
+  const kFecha = pre ? null : b.tipo === 'aviso' && !ausP && !b.prearmar ? 'fecha' : ausP ? 'ausfecha' : tar && !b.prearmar ? 'vence' : null;
+  const conFecha = !!kFecha;
+  const lugarF = b.sala && S.sala(b.sala) ? S.sala(b.sala).nombre : (b.lugar || '').trim();
+  const nDias = (x, y) => Math.round((deIso(y) - deIso(x)) / 864e5) + 1;
+  const turnos = b.accion === 'agendar' && b.dias && b.dias.length;
+  const [tF, sF] = kFecha === 'fecha' && turnos ? [`${cap(fDiaLargo(b.dias[0].dia))}${b.dias.length > 1 ? ` y ${b.dias.length - 1} día${b.dias.length > 2 ? 's' : ''} más` : ` · ${b.dias[0].desde} a ${b.dias[0].hasta}`}`, `Turnos de ${b.turnoMin || 15} min${lugarF ? ' · ' + lugarF : ''}`]
+    : kFecha === 'fecha' ? [b.esEvento ? cap(fDiaLargo(b.dia)) + (b.hora ? ' · ' + b.hora + (b.fin && b.fin > b.hora ? ' a ' + b.fin : '') : '') : 'Fecha y lugar', b.esEvento ? lugarF || 'Sin lugar' : 'Elegí la fecha y la hora']
+    : kFecha === 'ausfecha' ? (b.rHasta && b.rHasta > b.rDia ? [`Del ${fDiaCorto(b.rDia)} al ${fDiaCorto(b.rHasta)}`, `${nDias(b.rDia, b.rHasta)} días`] : [cap(fDiaLargo(b.rDia)), 'Todo el día'])
+    : kFecha === 'vence' ? (b.vence ? [cap(fDiaLargo(b.vence)) + (b.venceHora ? ' · hasta las ' + b.venceHora : ''), 'Fecha límite'] : ['Para cuándo', 'Elegí la fecha límite']) : ['', ''];
+  const tarjetaFecha = !conFecha ? '' : `<button class="rk-fila" data-acc="nv-panel" data-v="${kFecha}" aria-expanded="${b.panel === kFecha}">${ficha('T', 40, ICONO.calendario)}<span class="rk-txt"><b>${esc(tF)}</b><small>${esc(sF)}</small></span><span class="rk-chev">${ICONO.chevron}</span></button>`;
   const urg = b.prioridad === 'urgente';
+  if (b.eligiendoFecha && conFecha) {
+    const tit = { fecha: 'Fecha y lugar', ausfecha: 'Fechas de la ausencia', vence: 'Para cuándo' }[kFecha];
+    const hf = `<div class="form pub-form">
+      <h2 style="margin:0;font-size:22px;font-weight:900">${tit}</h2>
+      ${paneles[kFecha]()}
+      <div class="barra-abajo"><button class="boton boton-primario" data-acc="fecha-listo">${ICONO.check} Listo</button></div>
+    </div>`;
+    const m0 = capaActual && capaActual.querySelector('.modal');
+    if (m0) { const y = m0.scrollTop; m0.innerHTML = '<div class="hoja-asa"></div>' + hf; m0.scrollTop = b.fechaRecien ? 0 : y; b.fechaRecien = false; }
+    else abrirHoja(hf);
+    return;
+  }
+  const imps = fam || pre || ausP || b.prearmar ? [] : [...(b.tipo === 'aviso' ? [['destacado', 'Destacado']] : []), ...(puede('urgente') ? [['urgente', 'Urgente']] : [])];
+  const impSel = urg ? 'urgente' : b.tipo === 'aviso' && b.destacado ? 'destacado' : 'normal';
+  const importancia = imps.length ? `<div class="seg" style="flex:0 1 auto">${imps.map(([k, t]) => `<button class="${impSel === k ? 'sel' : ''}" data-acc="nv-imp" data-v="${k}" aria-pressed="${impSel === k}" style="display:flex;align-items:center;justify-content:center;gap:5px;padding:0 12px${impSel === k && k === 'urgente' ? ';background:var(--error);color:#fff' : ''}">${(k === 'urgente' ? ICONO.alerta : ICONO.estrella).replace('<svg', '<svg width="18" height="18" style="flex-shrink:0"')}${t}</button>`).join('')}</div>` : '';
   const html = `<div class="form pub-form">
     <div style="display:flex;align-items:center;justify-content:space-between;gap:10px"><h2 style="margin:0;font-size:22px;font-weight:900">${b.prearmar ? (b.tipo === 'aviso' ? (b.prearmar.id ? 'Aviso prearmado' : 'Nuevo aviso prearmado') : (b.prearmar.id ? 'Tarea prearmada' : 'Nueva tarea prearmada')) : b.soloTarea ? 'Nueva tarea' : 'Nuevo'}</h2>
-      ${fam || pre || b.prearmar ? '' : `<div style="display:flex;gap:8px">${b.tipo === 'aviso' ? `<button class="opcion ${b.destacado ? 'sel' : ''}" data-acc="nv-destacado" aria-pressed="${!!b.destacado}">${ICONO.estrella}Destacado</button>` : ''}${puede('urgente') ? `<button class="opcion urgente ${urg ? 'sel' : ''}" data-acc="nv-urgente" aria-pressed="${urg}">${ICONO.alerta}Urgente</button>` : ''}</div>`}</div>
+      ${importancia}</div>
     ${tipos.length ? `<div class="seg">${tipos.map(([k, t]) => `<button class="${b.tipo === k ? 'sel' : ''}" data-acc="pub" data-k="tipo" data-v="${k}" style="display:flex;align-items:center;justify-content:center;gap:6px">${tipos.length < 4 ? fichaTipo(k, 20) : ''}${t}</button>`).join('')}</div>` : ''}
     ${formas}
     ${para}
     ${pre ? formPre(b, adjMsj) : `${campoTitulo(b, ph[0])}
-    <label class="campo"><textarea data-campo="texto" maxlength="600" placeholder="${ph[1]}" aria-label="${ph[1]}">${esc(b.texto)}</textarea></label>
+    ${ausP ? `<label class="campo"><textarea data-campo="rTexto" maxlength="240" placeholder="${ph[1]}" aria-label="${ph[1]}">${esc(b.rTexto)}</textarea></label>`
+      : `<label class="campo"><textarea data-campo="texto" maxlength="600" placeholder="${ph[1]}" aria-label="${ph[1]}">${esc(b.texto)}</textarea></label>`}
+    ${tarjetaFecha}${conFecha && b.panel === kFecha ? panel : ''}
     ${fila}
     ${tex ? adjunta(tex) : ''}${vin}
-    ${panel}${bol && !panel ? '<div class="centro-chico"><button class="ver-todos" data-acc="bol-diseno">Ver cómo lo completan</button></div>' : ''}${b.prearmar ? editorPre(b, panel) : ''}`}
+    ${(conFecha && b.panel === kFecha) || (adjLinea && b.panel === 'adj') ? '' : panel}${bol && !panel ? '<div class="centro-chico"><button class="ver-todos" data-acc="bol-diseno">Ver cómo lo completan</button></div>' : ''}${b.prearmar ? editorPre(b, panel) : ''}`}
     <div class="barra-abajo">
-      ${b.prearmar ? `<button class="boton boton-primario" data-acc="pub-enviar">${ICONO.check} Guardar</button>` : b.tipo === 'aviso' && b.reserva && !forma(b) ? `<button class="boton boton-primario" data-acc="pub-enviar">${ICONO.check} ${pd.enviar ? 'Reservar y avisar a ' + esc(pd.enviar) : 'Reservar'}</button>` : `<button class="boton boton-primario" data-acc="pub-enviar">${ICONO.enviar} Enviar a ${esc(pd.enviar)}</button>`}</div>
+      ${b.prearmar ? `<button class="boton boton-primario" data-acc="pub-enviar">${ICONO.check} Guardar</button>` : conPrevia(b) ? `<button class="boton boton-primario" data-acc="nv-previa">${ICONO.ojo || ''} Ver cómo queda</button>` : rsv ? `<button class="boton boton-primario" data-acc="pub-enviar">${ICONO.check} Reservar</button>` : conPrevia(b) ? `<button class="boton boton-primario" data-acc="nv-previa">${ICONO.ojo || ''} Ver cómo queda</button>` : `<button class="boton boton-primario" data-acc="pub-enviar"${urg ? ' style="background:var(--error);color:#fff;box-shadow:inset 0 -4px 0 rgba(0,0,0,.18)"' : ''}>${ICONO.enviar} Enviar${urg ? ' urgente' : ''} a ${esc(pd.enviar)}</button>`}</div>
   </div>`;
   const abierta = capaActual && capaActual.querySelector('.pub-form');
   if (abierta) { const m = capaActual.querySelector('.modal'); const y = m.scrollTop; m.innerHTML = '<div class="hoja-asa"></div>' + html; m.scrollTop = y; }
   else abrirHoja(html);
   const sg = capaActual && capaActual.querySelector('[data-sug]');
   if (sg && sg.style.display !== 'none') unaLinea(sg);
+  const sl = capaActual && capaActual.querySelector('[data-salas]');
+  if (sl && sl.style.display !== 'none') mostrarSalas(b.lugar);
 }
 // Qué tiene que hacer la familia con el aviso: tres verbos del mismo criterio, en una sola fila.
 const PIDE = { enterado: 'Confirma', confirmar: 'Asiste', autorizar: 'Autoriza', agendar: 'Agenda' };
@@ -4065,9 +4182,9 @@ function idsEsp(id) {
 const espaciosParaElegir = () => todoMio().map(id => [id, idsEsp(id)]).filter(([, ids]) => ids.length);
 function filtrarPara() {
   const q = (borrador.busca || '').trim().toLowerCase();
-  const filas = capaActual ? [...capaActual.querySelectorAll('[data-acc="nv-fam"], [data-acc="nv-eq"], [data-acc="nv-doc"], [data-acc="nv-tex"], [data-acc="nv-vin"], .lista > [data-acc="nv-pre"]')] : [];
+  const filas = capaActual ? [...capaActual.querySelectorAll('[data-acc="nv-fam"], [data-acc="nv-eq"], [data-acc="nv-doc"], [data-acc="nv-tex"], [data-acc="nv-vin"], .lista > [data-acc="nv-pre"], .lista > [data-acc="nv-sala-lista"]')] : [];
   let n = 0;
-  for (const f of filas) { const ok = !q || (f.dataset.acc === 'nv-pre' ? f.dataset.txt.includes(sinTildes(q)) : f.dataset.txt.includes(q)); f.style.display = ok ? '' : 'none'; if (ok) n++; }
+  for (const f of filas) { const ok = !q || (f.dataset.acc === 'nv-pre' || f.dataset.acc === 'nv-sala-lista' ? f.dataset.txt.includes(sinTildes(q)) : f.dataset.txt.includes(q)); f.style.display = ok ? '' : 'none'; if (ok) n++; }
   const nada = capaActual && capaActual.querySelector('[data-nv-nada]');
   if (nada) nada.style.display = n > 0 ? 'none' : '';
 }
@@ -4080,25 +4197,94 @@ function despuesDeEquipo(b) { if (mixPara(b) && !b.equipo.length && !b.familias.
 // Al dejar Reunión sin haber elegido a nadie, el Para vuelve a ser el de siempre
 // ---------- Reserva de sala: la sala, el día y de qué hora a qué hora. Si está ocupada, se ven los huecos libres ----------
 const finDefecto = h => { const [x, y] = (h || '09:00').split(':').map(Number), t = Math.min(x * 60 + y + 60, 23 * 60); return String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0'); };
-function lineaLibre(b) {
-  if (!b.sala) return 'Elegí la sala.';
-  if (!b.dia) return '';
-  const c = b.hora && b.fin && b.fin > b.hora ? S.chocaReserva(b.sala, b.dia, b.hora, b.fin) : null;
-  const lib = S.libresDe(b.sala, b.dia);
-  const txt = lib.length ? 'Libre ' + unirY(lib.map(([x, y]) => `de ${x} a ${y}`)) : 'Ocupada todo el día';
-  return esc(c ? `Ocupada de ${c.desde} a ${c.hasta}. ${txt}.` : `${txt}.`);
+// Los bloques libres del día: se toca el primero y el último. Lo ocupado y lo que ya pasó no aparece
+// Dónde: una sala, que queda como pastilla adentro del campo y se reserva, o un lugar escrito.
+// Las salas aparecen recién al tocar el campo: una o dos y "Ver todas", en una sola línea
+function campoDonde(b) {
+  const sx = b.sala && S.sala(b.sala);
+  if (sx) return `<label class="campo"><span class="campo-pre"><button type="button" class="opcion sel" data-acc="nv-sala" data-v="${sx.id}" aria-label="Quitar ${esc(sx.nombre)}">${ICONO.lugar}${esc(sx.nombre)}${ICONO.cerrar}</button></span></label>`;
+  const salas = puede('reservar') ? S.salas() : [];
+  return `<label class="campo"><input data-campo="lugar" maxlength="60" placeholder="Dónde (opcional)" aria-label="Dónde" value="${esc(b.lugar)}"></label>
+    ${salas.length ? `<div class="opciones" data-salas${b.verSalas ? '' : ' style="display:none"'}>${salas.map(x => `<button class="opcion" data-acc="nv-sala" data-v="${x.id}" data-txt="${esc(sinTildes(x.nombre))}">${ICONO.lugar}${esc(x.nombre)}</button>`).join('')}<button class="ver-todos" data-acc="nv-ver-salas">Ver todas</button></div>` : ''}`;
 }
-function panelReserva(b) {
-  return `<div class="opciones">${S.salas().map(x => `<button class="opcion ${b.sala === x.id ? 'sel' : ''}" data-acc="nv-sala" data-v="${x.id}" aria-pressed="${b.sala === x.id}">${esc(x.nombre)}</button>`).join('')}</div>
-    <div class="fila-2" style="grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr);gap:8px">
-      <label class="campo"><span>Día</span><input type="date" data-campo="dia" value="${b.dia}" min="${hoyIso()}"></label>
-      <label class="campo"><span>Desde</span><input type="time" data-campo="hora" value="${b.hora || ''}"></label>
-      <label class="campo"><span>Hasta</span><input type="time" data-campo="fin" value="${b.fin || ''}"></label></div>
-    <small class="cab-sub" style="font-size:12px" data-res-libre>${lineaLibre(b)}</small>`;
+// Las salas al tocar Dónde: las que coinciden con lo escrito, dos como mucho, y "Ver todas"
+function mostrarSalas(txt) {
+  const c = capaActual && capaActual.querySelector('[data-salas]');
+  if (!c) return;
+  const q = sinTildes(txt || '').trim();
+  let n = 0;
+  c.querySelectorAll('[data-acc="nv-sala"]').forEach(x => { const ok = !q || q.split(/\s+/).some(w => x.dataset.txt.split(/\s+/).some(y => y.startsWith(w))); x.style.display = ok ? '' : 'none'; if (ok) n++; });
+  c.style.display = n || !q ? '' : 'none';
+  // Todas en una línea junto a Ver todas; si no entran, queda una sola y el link dice Otras
+  const ver = c.querySelector('[data-acc="nv-ver-salas"]');
+  if (ver) ver.textContent = 'Ver todas';
+  const vis = [...c.querySelectorAll('[data-acc="nv-sala"]')].filter(x => x.style.display !== 'none');
+  if (ver && vis.length > 1 && ver.offsetTop > vis[0].offsetTop) { vis.slice(1).forEach(x => { x.style.display = 'none'; }); ver.textContent = 'Otras'; }
+}
+document.addEventListener('focusin', ev => { if (ev.target.matches && ev.target.matches('[data-campo="lugar"]')) mostrarSalas(ev.target.value); });
+document.addEventListener('input', ev => { if (ev.target.matches && ev.target.matches('[data-campo="lugar"]')) mostrarSalas(ev.target.value); });
+document.addEventListener('focusout', ev => {
+  if (!(ev.target.matches && ev.target.matches('[data-campo="lugar"]'))) return;
+  const c = capaActual && capaActual.querySelector('[data-salas]');
+  if (!c || (ev.relatedTarget && c.contains(ev.relatedTarget))) return;
+  setTimeout(() => { const i = capaActual && capaActual.querySelector('[data-campo="lugar"]'); const c2 = capaActual && capaActual.querySelector('[data-salas]'); if (c2 && document.activeElement !== i && !borrador.verSalas) c2.style.display = 'none'; }, 200);
+});
+// "Ver todas": las salas en una lista con buscador, igual que los prearmados
+function dibujarSalasLista(b) {
+  const html = `<div class="form pub-form">
+    <div class="barra-arriba">
+    <h2 style="margin:0;font-size:22px;font-weight:900">Salas</h2>
+    <label class="campo"><input data-nv-busca type="search" placeholder="Buscar" value="${esc(b.busca || '')}"></label></div>
+    <div class="lista" style="gap:6px">${S.salas().map(x => `<button class="rk-fila" data-acc="nv-sala-lista" data-v="${x.id}" data-txt="${esc(sinTildes(x.nombre))}">${ficha('T', 40, ICONO.lugar)}<span class="rk-txt"><b>${esc(x.nombre)}</b><small>Se reserva de ${x.abre} a ${x.cierra}</small></span></button>`).join('')}</div>
+    <p class="dia-vacio" data-nv-nada style="display:none">No hay ninguna con ese nombre.</p>
+    <div class="barra-abajo">
+      <button class="boton boton-secundario" data-acc="salas-lista-volver">${ICONO.atras} Volver</button></div>
+  </div>`;
+  const m = capaActual && capaActual.querySelector('.modal');
+  if (m) { m.innerHTML = '<div class="hoja-asa"></div>' + html; m.scrollTop = 0; }
+  else abrirHoja(html);
+  filtrarPara();
+}
+// El primer horario libre del día (desde ahora si es hoy), del largo pedido o lo que quepa
+function primerLibre(sx, dia, dur) {
+  const ahora = dia === hoyIso() ? new Date().getHours() * 60 + new Date().getMinutes() : 0;
+  const h = S.libresDe(sx.id, dia).map(([x, y]) => [Math.max(aMin(x), Math.ceil(ahora / sx.bloque) * sx.bloque), aMin(y)]).find(([x, y]) => y - x >= Math.min(dur, sx.bloque));
+  return h ? [h[0], Math.min(h[0] + dur, h[1])] : null;
+}
+// Con una sala: los próximos días hábiles, Ver calendario (cualquier fecha) y los horarios del día, con lo elegido marcado
+function elegirEnSala(b) {
+  const sx = S.sala(b.sala), sel = b.hora && b.fin && b.fin > b.hora ? { desde: b.hora, hasta: b.fin } : null;
+  return `<div class="lista">${diaSala(sx, b.dia, sel, 'nv-bloque', false, true)}</div>`;
+}
+// La próxima media hora de hoy (hasta las 23:30): la hora que trae Nuevo de entrada
+const proximaMedia = () => { const d = new Date(), m = Math.min(Math.ceil((d.getHours() * 60 + d.getMinutes() + 1) / 30) * 30, 23 * 60 + 30); return aHora(m); };
+// Cambiar de día con una sala: queda elegido el primer horario libre de una hora
+function salaEnDia(b, dia) {
+  b.dia = dia; b.hora = ''; b.fin = ''; b.tramo = undefined;
+  const l = primerLibre(S.sala(b.sala), dia, 60);
+  if (l) { b.hora = aHora(l[0]); b.fin = aHora(l[1]); }
+  else b.hora = dia === hoyIso() ? proximaMedia() : '09:00';
+}
+document.addEventListener('change', ev => {
+  if (!(ev.target.matches && borrador.sala && ev.target.value)) return;
+  if (ev.target.matches('[data-sala-dia]')) { salaEnDia(borrador, ev.target.value); dibujarPublicar(); }
+  else if (ev.target.matches('[data-sala-fin]')) { const b = borrador; b.fin = ev.target.value; b.tramo = undefined; dibujarPublicar(); }
+  else if (ev.target.matches('[data-sala-hora]')) { const b = borrador; b.hora = ev.target.value; b.fin = aHora(Math.min(aMin(b.hora) + 60, aMin(S.sala(b.sala).cierra))); b.tramo = undefined; dibujarPublicar(); }
+});
+// Libre u ocupada, y el primer horario libre de ese día para tocar
+function libreSala(b) {
+  const sx = S.sala(b.sala);
+  if (!sx || !b.dia || !b.hora || !b.fin || b.fin <= b.hora) return '';
+  if (b.hora < sx.abre || b.fin > sx.cierra) return `<small class="cab-sub" style="font-size:12px">${esc(sx.nombre)} se reserva de ${sx.abre} a ${sx.cierra}.</small>`;
+  const c = S.chocaReserva(sx.id, b.dia, b.hora, b.fin);
+  if (!c) return `<small class="cab-sub" style="font-size:12px">Libre.</small>`;
+  const sug = primerLibre(sx, b.dia, aMin(b.fin) - aMin(b.hora));
+  return `<small class="cab-sub" style="font-size:12px">Ocupada de ${c.desde} a ${c.hasta}${sug ? '' : '. Ese día no queda nada libre'}.</small>
+    ${sug ? `<div class="opciones"><button class="opcion" data-acc="nv-libre" data-v="${aHora(sug[0])}|${aHora(sug[1])}">Libre de ${aHora(sug[0])} a ${aHora(sug[1])}</button></div>` : ''}`;
 }
 function revisarReserva(b) {
   const mal = t => { toast(t); b.panel = 'fecha'; dibujarPublicar(); return null; };
-  if (!S.sala(b.sala)) return mal('Elegí la sala');
+  if (!S.sala(b.sala)) { b.verSalas = true; b.panel = null; toast('Elegí la sala'); dibujarPublicar(); return null; }
   if (!b.dia) return mal('Elegí el día');
   if (!b.hora || !b.fin || b.fin <= b.hora) return mal('Elegí de qué hora a qué hora');
   const sx = S.sala(b.sala);
@@ -4109,6 +4295,65 @@ function revisarReserva(b) {
 }
 function sinReunionVacia(b) { if (b.paraVacio && !b.famTocado && !b.equipo.length && !b.familias.length) b.sinFam = false; b.paraVacio = false; }
 const grupoDeFam = fid => (S.familia(fid).alumnos.find(x => U.grupos.includes(x.grupo)) || {}).grupo;
+// ---------- Vista previa del aviso: así lo ve quien lo recibe, antes de enviarlo ----------
+// Solo en Aviso común (no Retiro, Ausencia, Boletín, prearmados ni una reserva sola)
+const conPrevia = b => U.rol !== 'familia' && !b.prearmar && (b.tipo === 'aviso' || b.tipo === 'tramite');
+const reservaSola = b => b.tipo === 'aviso' && b.reserva && !b.reunion && !forma(b) && b.sinFam && !b.equipo.length;
+function puedePrevia(b) {
+  const comun = !forma(b) && !reservaSola(b);
+  const foco = c => { const i = capaActual.querySelector(`[data-campo="${c}"]`); if (i) i.focus(); };
+  if (b.tipo === 'aviso' && comun && b.sinFam && !b.equipo.length) { toast('Elegí a quién va'); return false; }
+  if (comun && !b.titulo.trim()) { toast(b.tipo === 'tramite' ? 'Falta qué hay que hacer' : 'Falta el título'); foco('titulo'); return false; }
+  if (b.tipo === 'aviso' && comun && !b.texto.trim()) { toast('Falta el mensaje'); foco('texto'); return false; }
+  if (b.tipo === 'tramite' && !b.prearmar && !esBoletin(b) && !faltaPlazo(b)) return false;
+  return linkPendiente();
+}
+function dibujarPrevia(b) {
+  const pd = paraDe(b), urg = b.prioridad === 'urgente', acc = b.accion || 'enterado';
+  const aus = forma(b) === 'ausencia', tar = b.tipo === 'tramite', sola = reservaSola(b), comun = !aus && !tar && !sola;
+  const dato = (i, t) => `<div class="det-dato"><i>${i}</i>${esc(t)}</div>`;
+  const datos = [];
+  if (aus) datos.push(dato(ICONO.calendario, b.rHasta && b.rHasta > b.rDia ? `Del ${fDiaCorto(b.rDia)} al ${fDiaCorto(b.rHasta)}` : cap(fDiaLargo(b.rDia))));
+  else if (tar) { if (b.vence) datos.push(dato(ICONO.calendario, `Para el ${fDiaLargo(b.vence)}${b.venceHora ? ' · hasta las ' + b.venceHora : ''}`)); }
+  else if (acc === 'agendar' && comun && b.dias && b.dias.length) {
+    datos.push(dato(ICONO.calendario, b.dias.map(d => `${cap(fDiaCorto(d.dia))} de ${d.desde} a ${d.hasta}`).join(' · ')));
+    datos.push(dato(ICONO.reloj, `Turnos de ${b.turnoMin || 15} min`));
+  } else if (b.esEvento) {
+    datos.push(dato(ICONO.calendario, `${cap(fDiaLargo(b.dia))} · ${enCuanto(b.dia)}`));
+    datos.push(dato(ICONO.reloj, b.hora ? b.hora + (b.fin && b.fin > b.hora ? ' a ' + b.fin : '') : 'Todo el día'));
+  }
+  if (aus && b.rMotivo) datos.push(dato(ICONO.mano, (MOTIVOS_AUS.find(([v]) => v === b.rMotivo) || [, ''])[1]));
+  const lugar = b.sala && S.sala(b.sala) ? S.sala(b.sala).nombre : (b.lugar || '').trim();
+  if (lugar && !aus && !tar) datos.push(dato(ICONO.lugar, lugar));
+  datos.push(dato(ICONO.grupo, (tar ? 'Quién la hace: ' : 'Para: ') + pd.uno));
+  const tag = (tar ? ['TAREA', urg ? 'URGENTE' : ''] : aus ? ['AVISO', 'AUSENCIA'] : sola ? ['RESERVA'] : ['AVISO', urg ? 'URGENTE' : b.destacado ? 'DESTACADO' : '', ACCION_TXT[acc].toUpperCase()]).filter(Boolean).join(' · ');
+  const titulo = aus ? `Ausencia de ${U.nombre}` : sola && !b.titulo.trim() ? 'Reserva de ' + lugar : b.titulo.trim();
+  const texto = aus ? (b.rTexto || '').trim() : (b.texto || '').trim();
+  const boton = sola ? '' : tar ? `${ICONO.check} Hecho` : aus ? `${ICONO.check} Estoy enterado` : `${acc === 'agendar' ? ICONO.reloj : ICONO.check} ${esc(CTA_TXT[acc])}`;
+  const html = `<div class="form pub-form">
+    <p class="etiqueta" style="margin:0 2px;text-align:center">ASÍ LO VAN A VER</p>
+    <div class="det" style="border:2px solid var(--niebla);border-radius:20px;padding:16px">
+      <div class="det-tag">${tar ? fichaTipo('tramite', 44) : icoAviso({}, 44)}<span class="rk-etiqueta">${esc(tag)}</span></div>
+      <h2>${esc(titulo)}</h2>
+      ${texto ? `<p class="det-texto">${esc(texto)}</p>` : ''}
+      ${pendAdj.pub.length ? htmlAdjuntos(pendAdj.pub) : ''}
+      <div class="det-filas">${datos.join('')}</div>
+      ${boton ? `<div class="boton boton-primario" aria-hidden="true" style="pointer-events:none">${boton}</div>` : ''}
+      ${!comun ? '' : b.verResp ? `<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px">${(acc === 'agendar' ? ['agendar'] : ['enterado', 'confirmar', 'autorizar']).map(v => `<button class="opcion ${acc === v ? 'sel' : ''}" data-acc="prev-pide" data-v="${v}" aria-pressed="${acc === v}" style="justify-content:center;padding:0 6px">${CTA_TXT[v]}</button>`).join('')}</div>`
+        : acc === 'agendar' ? '<p class="cab-sub" style="margin:0;text-align:center;font-size:13px">Los turnos se cambian en la fecha.</p>' : `<div class="centro-chico"><button class="ver-todos" data-acc="prev-resp">Cambiar lo que tienen que responder</button></div>`}
+      <p class="det-firma">${esc(U.nombre)} · Ahora</p>
+    </div>
+    <div class="dos-botones">
+      <button class="boton boton-secundario" data-acc="nv-previa-volver">${ICONO.atras} Editar</button>
+      <button class="boton boton-primario" data-acc="prev-enviar"${urg ? ' style="background:var(--error);color:#fff;box-shadow:inset 0 -4px 0 rgba(0,0,0,.18)"' : ''}>${sola ? `${ICONO.check} Reservar` : `${ICONO.enviar} Enviar${urg ? ' urgente' : ''}`}</button>
+    </div>
+    ${pd.enviar ? `<p class="cab-sub" style="margin:0;text-align:center;font-size:13px">Va a ${esc(pd.enviar)}.</p>` : ''}
+  </div>`;
+  const abierta = capaActual && capaActual.querySelector('.pub-form');
+  if (abierta) { const m = capaActual.querySelector('.modal'); m.innerHTML = '<div class="hoja-asa"></div>' + html; m.scrollTop = 0; }
+  else abrirHoja(html);
+}
+
 function enviarNuevo() {
   const b = borrador;
   if (U.rol === 'familia') return enviarNuevoFamilia(b);
@@ -4121,7 +4366,7 @@ function enviarNuevo() {
   const rsv = b.tipo === 'aviso' && b.reserva ? revisarReserva(b) : null;
   if (b.tipo === 'aviso' && b.reserva && !rsv) return;
   // La reserva es el único aviso que se puede mandar sin Para: queda en el calendario de la sala y en el tuyo
-  if (rsv && b.sinFam && !b.equipo.length) {
+  if (rsv && !b.reunion && b.sinFam && !b.equipo.length) {
     S.reservar({ ...rsv, titulo: b.titulo.trim() || 'Reserva de ' + S.sala(rsv.sala).nombre, texto: b.texto.trim(), autorId: U.id, para: [] });
     cerrarHoja(); sonar('ascenso'); vibrar('exito');
     toast(`Reservaste ${S.sala(rsv.sala).nombre} el ${fDiaCorto(rsv.dia)} de ${rsv.desde} a ${rsv.hasta}`); refrescar(); return;
@@ -4182,7 +4427,7 @@ function enviarNuevo() {
   if (ag && dias.length) { b.dia = dias[0].dia; b.hora = dias[0].desde; b.fin = dias[0].hasta; }
   const a = {
     titulo: b.titulo.trim(), texto: b.texto.trim(), autor: U.rol, autorId: U.id, alcance, prioridad: b.prioridad, accion: b.accion || 'enterado', ...(b.destacado ? { destacado: true } : {}), ...(b.cobro ? { cobro: b.cobro } : {}),
-    evento: b.esEvento || ag ? { dia: b.dia || isoDiaRel(1), hora: b.hora || null, fin: ag || rsv ? b.fin : null, lugar: b.lugar.trim() || null } : null,
+    evento: b.esEvento || ag ? { dia: b.dia || isoDiaRel(1), hora: b.hora || null, fin: ag || rsv ? b.fin : (b.fin && b.hora && b.fin > b.hora ? b.fin : null), lugar: b.lugar.trim() || null } : null,
     ...(ag ? { agenda: { min: +b.turnoMin || 15, dias } } : {})
   };
   if (ag && !turnosDe(a).length) { toast('Con ese horario no entra ni un turno'); b.panel = 'pide'; dibujarPublicar(); return; }
@@ -4207,7 +4452,7 @@ function enviarNuevo() {
 const borrador = {};
 function abrirPublicar() {
   Object.assign(borrador, {
-    titulo: '', texto: '', prioridad: 'info', accion: 'enterado', esEvento: false, dia: isoDiaRel(2), hora: '09:00', lugar: '',
+    titulo: '', texto: '', prioridad: 'info', accion: 'enterado', esEvento: false, fijo: null, verSalas: false, eligiendoSala: false, sala: null, reserva: false, reunion: false, dia: isoDiaRel(2), hora: '09:00', lugar: '',
     alcTipo: U.rol === 'docente' ? 'grupo' : 'todos', alcId: U.rol === 'docente' ? grupoActivo() : 'pri',
     linkAbierto: false, linkUrl: '', linkNombre: '', unificado: false, cobro: null, prearmar: null, prePlazo: null, conTarea: false
   });
@@ -4263,8 +4508,10 @@ function soltarTareaVacia(b) { if (b.tareaOn && tareaVacia(b)) b.tareaOn = false
 document.addEventListener('input', ev => {
   const k = ev.target.dataset && ev.target.dataset.campo;
   if (k) borrador[k] = ev.target.value;
-  if (borrador.reserva && (k === 'dia' || k === 'hora' || k === 'fin') && capaActual) { const e = capaActual.querySelector('[data-res-libre]'); if (e) e.innerHTML = lineaLibre(borrador); }
-  if (k === 'tituloResto') { const p = prePorId(borrador.plantilla); borrador.titulo = `${p ? p.nombre : ''} ${ev.target.value}`.trim(); }
+  // Con una sala: al cambiar día u hora se ve al momento si está libre
+  if (borrador.sala && k === 'hora' && borrador.hora && (!borrador.fin || borrador.fin <= borrador.hora) && capaActual) { borrador.fin = aHora(Math.min(aMin(borrador.hora) + 60, 23 * 60 + 59)); const f = capaActual.querySelector('[data-campo="fin"]'); if (f) f.value = borrador.fin; }
+  if (borrador.sala && (k === 'dia' || k === 'hora' || k === 'fin') && capaActual) { const e = capaActual.querySelector('[data-res-libre]'); if (e) e.innerHTML = libreSala(borrador); }
+  if (k === 'tituloResto') { if (borrador.fijo) borrador.titulo = tituloFijo(borrador, ev.target.value); else { const p = prePorId(borrador.plantilla); borrador.titulo = `${p ? p.nombre : ''} ${ev.target.value}`.trim(); } }
   // Ausencia: si "Desde" pasa a "Hasta", Hasta lo acompaña
   if (k === 'rDia' && capaActual) { const h = capaActual.querySelector('[data-campo="rHasta"]'); if (h) { h.min = ev.target.value; if (!borrador.rHasta || borrador.rHasta < ev.target.value) { borrador.rHasta = ev.target.value; h.value = ev.target.value; } } }
   const ag = ev.target.dataset && ev.target.dataset.ag;
@@ -4675,27 +4922,18 @@ const ACC = {
   },
   'cc-abrir-respuesta': () => { const c = capaActual && capaActual.querySelector('.cc-respuesta'); if (c) { c.hidden = false; c.style.display = ''; const t = c.querySelector('textarea'); if (t) t.focus(); } const b = capaActual && capaActual.querySelector('.cc-botones'); if (b) b.style.display = 'none'; },
   cerrar: () => cerrarHoja(),
-  dia: d => { sonar('tap'); vibrar('tap'); vista.diaAbierto = d.id; vista.salaAbierto = null; vista.salaSel = null; pantallaDia(); },
+  dia: d => { sonar('tap'); vibrar('tap'); vista.diaAbierto = d.id; vista.salaAbierto = undefined; vista.salaSel = null; pantallaDia(); },
   'dia-volver': () => { vista.diaAbierto = null; if (vista.salaOfi) pantallaAgenda(); else pantallaInicio(); },
   // Reservar una franja libre: abre Nuevo con Reserva ya elegida, la sala, el día y una hora (o lo que quede libre)
   'sala-grupo': d => { sonar('tap'); vibrar('tap'); const abre = vista.salaAbierto !== d.id; vista.salaAbierto = abre ? d.id : null; vista.salaSel = null; redibujarFranjas(); },
   'sala-bloque': d => {
-    const [dia, h] = d.id.split('|'), m = aMin(h), s = vista.salaSel && vista.salaSel.dia === dia ? vista.salaSel : null;
-    const sx = S.sala(vista.sala), bl = sx.bloque, z = Math.min(m + bl, aMin(sx.cierra));
-    const a = s ? aMin(s.desde) : -1, b = s ? aMin(s.hasta) : -1;
-    let n;
-    if (!s) n = [m, z];
-    else if (m === b) n = [a, z];
-    else if (z === a) n = [m, b];
-    else if (m === a && b > z) n = [z, b];
-    else if (z === b && m > a) n = [a, m];
-    else if (m === a) n = null;
-    else n = [m, z];
-    vista.salaSel = n ? { dia, desde: aHora(n[0]), hasta: aHora(n[1]) } : null;
+    const [dia, h] = d.id.split('|'), s = vista.salaSel && vista.salaSel.dia === dia ? vista.salaSel : null;
+    const n = rangoBloques(S.sala(vista.sala), s, h, dia);
+    vista.salaSel = n ? { dia, desde: n[0], hasta: n[1] } : null;
     vibrar('tap'); redibujarFranjas();
   },
-  'sala-sel-reservar': () => { const s = vista.salaSel; if (!s) return; vista.salaSel = null; vista.salaAbierto = null; ACC['sala-reservar']({ id: `${s.dia}|${s.desde}|${s.hasta}`, todo: true }); },
-  'sala-dia': d => { if (d.id === vista.diaAbierto) return; sonar('tap'); vibrar('tap'); vista.diaAbierto = d.id; vista.salaAbierto = null; vista.salaSel = null; pantallaDia(); },
+  'sala-sel-reservar': () => { const s = vista.salaSel; if (!s) return; vista.salaSel = null; vista.salaAbierto = undefined; ACC['sala-reservar']({ id: `${s.dia}|${s.desde}|${s.hasta}`, todo: true }); },
+  'sala-dia': d => { if (d.id === vista.diaAbierto) return; sonar('tap'); vibrar('tap'); vista.diaAbierto = d.id; vista.salaAbierto = undefined; vista.salaSel = null; pantallaDia(); },
   'bloque-pasado': d => { sonar('pagina'); abrirBloquePasado(d.id); },
   'sala-reservar': d => {
     const [dia, x, y] = d.id.split('|');
@@ -4703,7 +4941,7 @@ const ACC = {
     abrirNuevo();
     const b = borrador;
     b.conTarea = true; b.tipo = 'aviso';
-    Object.assign(b, { reserva: true, reunion: false, forma: null, esEvento: true, accion: 'enterado', panel: 'fecha', sala: vista.sala, dia, hora: x, fin: d.todo ? y : aHora(Math.min(aMin(x) + 60, aMin(y))), sinFam: true, paraVacio: true });
+    Object.assign(b, { fijo: 'reserva', titulo: '', reserva: true, reunion: false, forma: null, esEvento: true, accion: 'enterado', panel: 'fecha', sala: vista.sala, dia, hora: x, fin: d.todo ? y : aHora(Math.min(aMin(x) + 60, aMin(y))), sinFam: true, paraVacio: true });
     vibrar('tap'); dibujarPublicar();
   },
   'cal-sala': d => { sonar('pagina'); vibrar('tap'); vista.sala = vista.salaOfi || vista.sala !== d.id ? d.id : null; vista.calEntra = false; pantallaAgenda(); },
@@ -4792,8 +5030,11 @@ const ACC = {
     dibujarPublicar();
   },
   'nueva-tarea': () => { abrirNuevo(); Object.assign(borrador, { tipo: 'tramite', soloTarea: true }); dibujarPublicar(); },
+  'fecha-listo': () => { const b = borrador; b.eligiendoFecha = false; b.panel = null; vibrar('tap'); dibujarPublicar(); },
+  'nv-turnos': () => { const b = borrador; if (b.accion === 'agendar') b.accion = 'enterado'; else ACC['nv-pide']({ v: 'agendar' }); vibrar('tap'); dibujarPublicar(); },
   'nv-panel': d => {
     const b = borrador;
+    if (['fecha', 'ausfecha', 'vence'].includes(d.v) && !b.prearmar) { b.eligiendoFecha = true; b.fechaRecien = true; if (d.v === 'fecha') b.esEvento = true; if (d.v === 'vence' && !b.vence) b.vence = isoDiaRel(2); dibujarPublicar(); return; }
     if (d.v === 'vinculo') { if (!linkPendiente()) return; b.eligiendoTarea = 'vinculo'; b.busca = ''; dibujarPublicar(); return; }
     if (d.v === 'existente') { if (!linkPendiente()) return; b.eligiendoTarea = 'tramite'; b.busca = ''; dibujarPublicar(); return; }
     if (d.v === 'tarea' && b.tareaExistente) return; // la tarea adjunta ya se ve abajo; la X la saca
@@ -4815,7 +5056,23 @@ const ACC = {
   'nv-vin': d => { const b = borrador; b.vinculo = { tipo: d.t, id: d.id }; b.eligiendoTarea = null; b.panel = null; dibujarPublicar(); },
   'nv-vin-quitar': () => { borrador.vinculo = null; dibujarPublicar(); },
   'nv-tex-quitar': () => { const b = borrador; b.tareaExistente = null; dibujarPublicar(); },
-  'nv-quitar': d => { const b = borrador; if (d.v === 'fecha') b.esEvento = false; if (d.v === 'vence') { b.vence = ''; b.venceHora = ''; } if (d.v === 'tarea') { b.tareaOn = false; b.tareaTitulo = ''; b.tareaTexto = ''; b.tareaExistente = null; } if (d.v === 'plazo') b.prePlazo = null; b.panel = null; dibujarPublicar(); },
+  'nv-quitar': d => { const b = borrador; if (d.v === 'fecha') { b.esEvento = false; if (b.sala) { b.sala = null; b.reserva = false; if (!b.reunion) sinReunionVacia(b); } } if (d.v === 'vence') { b.vence = ''; b.venceHora = ''; } if (d.v === 'tarea') { b.tareaOn = false; b.tareaTitulo = ''; b.tareaTexto = ''; b.tareaExistente = null; } if (d.v === 'plazo') b.prePlazo = null; b.panel = null; dibujarPublicar(); },
+  'nv-previa': () => { const b = borrador; if (!puedePrevia(b)) return; if (b.panel === 'tarea') soltarTareaVacia(b); b.panel = null; b.previa = true; dibujarPublicar(); },
+  'prev-enviar': () => { const b = borrador; b.previa = false; b.verResp = false; dibujarPublicar(); ACC['pub-enviar'](); },
+  'prev-resp': () => { borrador.verResp = true; dibujarPublicar(); },
+  'prev-pide': d => {
+    const b = borrador;
+    // Elegir horario necesita los días y los turnos: vuelve a la pantalla con eso abierto
+    if (d.v === 'agendar') { ACC['nv-pide']({ v: 'agendar' }); b.previa = false; b.verResp = false; b.panel = 'pide'; dibujarPublicar(); toast('Elegí los días y los horarios de los turnos'); return; }
+    b.accion = d.v; b.verResp = false; vibrar('tap'); dibujarPublicar();
+  },
+  'nv-previa-volver': () => { borrador.previa = false; dibujarPublicar(); },
+  'nv-imp': d => {
+    const b = borrador, ya = d.v === 'urgente' ? b.prioridad === 'urgente' : !!b.destacado && b.prioridad !== 'urgente';
+    b.prioridad = !ya && d.v === 'urgente' ? 'urgente' : 'info'; b.destacado = !ya && d.v === 'destacado';
+    dibujarPublicar();
+    if (!ya) toast(d.v === 'urgente' ? 'Urgente: suena aunque tengan los avisos en silencio. Usalo solo para lo que no puede esperar.' : 'Destacado: aparece arriba en el Inicio de quien lo recibe hasta que responda.', 3600);
+  },
   'nv-destacado': () => { const b = borrador; b.destacado = !b.destacado; dibujarPublicar(); if (b.destacado) toast('Destacado: aparece arriba en el Inicio de quien lo recibe hasta que responda.', 3600); },
   'nv-urgente': () => { const b = borrador; b.prioridad = b.prioridad === 'urgente' ? 'info' : 'urgente'; dibujarPublicar(); if (b.prioridad === 'urgente') toast('Urgente: suena aunque tengan los avisos en silencio. Usalo solo para lo que no puede esperar.', 3600); },
   'nv-para': () => { const b = borrador; if (b.panel === 'adj' && !linkPendiente()) return; if (b.panel === 'tarea') { soltarTareaVacia(b); b.panel = null; } b.eligiendo = true; b.busca = ''; dibujarPublicar(); },
@@ -5076,27 +5333,71 @@ const ACC = {
       const on = !(b.reserva && !forma(b));
       if (forma(b)) { if (forma(b) === 'ausencia') b.equipo = []; b.forma = null; }
       if (b.reunion) { b.reunion = false; b.accion = 'enterado'; }
-      b.reserva = on; b.esEvento = on; b.panel = on ? 'fecha' : null;
-      if (on) { if (!b.fin || b.fin <= b.hora) b.fin = finDefecto(b.hora); if (!b.famTocado && !b.equipo.length && !b.familias.length) { b.sinFam = true; b.paraVacio = true; } }
-      else sinReunionVacia(b);
+      b.reserva = on; b.sala = null; b.verSalas = on; b.panel = null; b.eligiendoFecha = on; b.fechaRecien = on; if (on) b.esEvento = true;
+      if (on) { if (!b.famTocado && !b.equipo.length && !b.familias.length) { b.sinFam = true; b.paraVacio = true; } }
+      else { b.esEvento = false; sinReunionVacia(b); }
       dibujarPublicar(); return;
     }
     if (d.v === 'reunion') {
-      if (b.reserva) b.reserva = false;
       const on = !(b.reunion && !forma(b));
       if (forma(b)) { if (forma(b) === 'ausencia') b.equipo = []; b.forma = null; }
-      b.reunion = on; b.esEvento = on; b.accion = on ? 'confirmar' : 'enterado'; b.panel = on ? 'fecha' : null;
+      b.reunion = on; b.esEvento = on; b.accion = on ? 'confirmar' : 'enterado'; b.panel = null; b.eligiendoFecha = on; b.fechaRecien = on;
       // La reunión empieza sin nadie en el Para: se elige a quién va
       if (on && !b.famTocado && !b.equipo.length && !b.familias.length) { b.sinFam = true; b.paraVacio = true; }
       if (!on) sinReunionVacia(b);
       dibujarPublicar(); return;
     }
     if (b.reunion) { b.reunion = false; b.esEvento = false; b.accion = 'enterado'; sinReunionVacia(b); }
-    if (b.reserva) { b.reserva = false; b.esEvento = false; sinReunionVacia(b); }
+    if (b.reserva) { b.reserva = false; b.sala = null; b.esEvento = false; sinReunionVacia(b); }
     if (U.rol !== 'familia' && forma(b) === d.v) { b.forma = null; b.equipo = []; } else entrarForma(b, d.v);
     b.panel = null; dibujarPublicar();
   },
-  'nv-sala': d => { borrador.sala = d.v; vibrar('tap'); dibujarPublicar(); },
+  'nv-sala': d => {
+    const b = borrador;
+    // Tocar la sala elegida la suelta. Elegir una deja el Para vacío si no lo tocaste: sin nadie, es solo la reserva
+    if (b.sala === d.v) { b.sala = null; b.reserva = b.fijo === 'reserva'; if (b.panel === 'fecha' && !b.reserva) b.panel = null; if (!b.reunion && !b.reserva) sinReunionVacia(b); vibrar('tap'); dibujarPublicar(); return; }
+    b.sala = d.v; b.reserva = true; b.lugar = ''; b.esEvento = true; b.panel = 'fecha'; b.tramo = undefined;
+    if (!b.dia || b.dia < hoyIso()) b.dia = hoyIso();
+    if (b.hora && (!b.fin || b.fin <= b.hora)) b.fin = aHora(Math.min(aMin(b.hora) + 60, 23 * 60 + 59));
+    // Sin hora todavía: se propone el primer horario libre de una hora
+    if (!b.hora || S.chocaReserva(d.v, b.dia, b.hora, b.fin) || b.hora < S.sala(d.v).abre || b.fin > S.sala(d.v).cierra) salaEnDia(b, b.dia);
+    if (!b.reunion && !b.famTocado && !b.equipo.length && !b.familias.length) { b.sinFam = true; b.paraVacio = true; }
+    vibrar('tap'); dibujarPublicar();
+  },
+  'nv-tramo': d => { const b = borrador; b.tramo = b.tramo === d.id ? null : d.id; vibrar('tap'); dibujarPublicar(); },
+  'nv-sala-dia': d => { salaEnDia(borrador, d.v); vibrar('tap'); dibujarPublicar(); },
+  'nv-ver-cal': () => { borrador.verCal = true; dibujarPublicar(); const i = capaActual && capaActual.querySelector('[data-sala-dia]'); if (i) { i.focus(); try { i.showPicker(); } catch (e) { /* sin selector */ } } },
+  'nv-bloque': d => {
+    const b = borrador, [dia, h] = d.id.split('|'), sx = S.sala(b.sala);
+    if (!sx) return;
+    const n = rangoBloques(sx, b.hora && b.fin && b.dia === dia ? { desde: b.hora, hasta: b.fin } : null, h, dia);
+    b.hora = n ? n[0] : ''; b.fin = n ? n[1] : ''; vibrar('tap'); dibujarPublicar();
+  },
+  'nv-ver-salas': () => { borrador.eligiendoSala = true; borrador.busca = ''; vibrar('tap'); dibujarPublicar(); },
+  'nv-sala-lista': d => { const b = borrador; b.eligiendoSala = false; b.busca = ''; if (b.sala === d.v) { dibujarPublicar(); return; } ACC['nv-sala']({ v: d.v }); },
+  'salas-lista-volver': () => { borrador.eligiendoSala = false; borrador.busca = ''; dibujarPublicar(); },
+  // Mi ausencia, Reunión y Reserva: se eligen al escribir el título y quedan como pastilla
+  'nv-fijo': d => {
+    const b = borrador; if (!FIJOS[d.v]) return;
+    if (b.fijo) ACC['nv-fijo-quitar']({ sin: true });
+    b.plantilla = null;
+    ACC['nv-forma']({ v: d.v });
+    b.fijo = d.v; b.titulo = d.v === 'reunion' ? 'Reunión' : '';
+    if (d.v === 'ausencia') b.panel = 'motivo';
+    vibrar('tap'); sonar('fija'); dibujarPublicar();
+  },
+  'nv-fijo-quitar': d => {
+    const b = borrador, v = b.fijo; if (!v) return;
+    b.fijo = null;
+    if (v === 'reunion' || v === 'reserva' || forma(b) === 'ausencia') ACC['nv-forma']({ v });
+    if (v === 'reunion') b.titulo = b.titulo.replace(/^Reuni[oó]n\s*/i, '');
+    if (v === 'reserva') { b.sala = null; b.verSalas = false; }
+    b.panel = null;
+    if (d && d.sin) return;
+    vibrar('tap'); dibujarPublicar();
+    const i = capaActual && capaActual.querySelector('[data-campo="titulo"]'); if (i) i.focus();
+  },
+  'nv-libre': d => { const b = borrador, [x, y] = d.v.split('|'); b.hora = x; b.fin = y; vibrar('tap'); dibujarPublicar(); },
   'nv-motivo': d => { borrador.rMotivo = d.v; dibujarPublicar(); },
   'nv-hijo': d => {
     const b = borrador;
@@ -5172,3 +5473,4 @@ P.registrar();
 await S.cargar();
 iniciarSesion();
 if (/[?&](aviso|tarea|mensaje|retiro)=/.test(location.search)) { const u = location.href; history.replaceState(null, '', location.pathname); abrirDesdeUrl(u); }
+
