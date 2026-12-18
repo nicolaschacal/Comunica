@@ -1,11 +1,11 @@
-// Service worker de Enterado: solo recibe las notificaciones push de avisos (no guarda nada offline).
+// Service worker de Urpi: solo recibe las notificaciones push de avisos (no guarda nada offline).
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', ev => ev.waitUntil(self.clients.claim()));
 
 self.addEventListener('push', ev => {
   let m = {};
   try { m = ev.data ? ev.data.json() : {}; } catch (e) { m = { cuerpo: ev.data && ev.data.text() }; }
-  const titulo = m.titulo || 'Enterado';
+  const titulo = m.titulo || 'Urpi';
   ev.waitUntil((async () => {
     await self.registration.showNotification(titulo, {
       body: m.cuerpo || '',

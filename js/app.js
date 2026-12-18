@@ -9,6 +9,7 @@ import { ajuste, cambiarAjuste, tema, cambiarTema } from './ajustes.js';
 import * as P from './push.js';
 import { pdfSimple, pdfBoletines } from './pdf.js';
 import { xlsx } from './xlsx.js';
+import { urpi, urpiHaz, URPI_PALABRA } from './urpi.js';
 
 const raiz = document.getElementById('app');
 // Secciones: cada tipo de pedido llega solo a las secciones que eligió Gestión
@@ -80,8 +81,9 @@ let toastT = null;
 function toast(txt, ms = 2600) {
   let t = document.querySelector('.aviso');
   if (!t) { t = document.createElement('div'); t.className = 'aviso'; t.setAttribute('role', 'status'); document.body.appendChild(t); }
-  t.innerHTML = `<span class="aviso-ok">${ICONO.check}</span><p>${esc(txt)}</p>`;
+  t.innerHTML = `${urpi(36, 'aviso-urpi')}<p>${esc(txt)}</p>`;
   requestAnimationFrame(() => t.classList.add('visible'));
+  urpiHaz(t, 'piar', 220);
   clearTimeout(toastT);
   toastT = setTimeout(() => t.classList.remove('visible'), ms);
 }
@@ -231,7 +233,8 @@ function celebrar() {
 }
 
 // ---------- Bienvenida: cuenta (simulada) e inducción corta ----------
-const marca = (t = 56, clase = '') => `<span class="marca ${clase}" style="--t:${t}px" aria-hidden="true">${ICONO.check}</span>`;
+// La marca ahora es Urpi, la mascota: el mismo lugar y tamaño, con sus gestos
+const marca = (t = 56, clase = '') => urpi(t, clase);
 const ficha = (tipo, t, ico = '') => `<span class="ficha ficha-${tipo}" style="--t:${t}px">${ico}</span>`;
 const LOGO_APPLE = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M16.4 12.7c0-2.4 2-3.5 2-3.6-1.1-1.6-2.8-1.8-3.4-1.8-1.4-.1-2.8.9-3.5.9s-1.8-.8-3-.8c-1.5 0-3 .9-3.8 2.3-1.6 2.8-.4 7 1.2 9.3.8 1.1 1.7 2.4 2.9 2.3 1.2 0 1.6-.7 3-.7s1.8.7 3 .7c1.3 0 2.1-1.1 2.8-2.3.9-1.3 1.3-2.6 1.3-2.6s-2.5-1-2.5-3.7zM14.2 5.6c.6-.8 1.1-1.9 1-3-1 0-2.1.7-2.8 1.5-.6.7-1.2 1.8-1 2.9 1.1.1 2.1-.6 2.8-1.4z"/></svg>';
 const LOGO_GOOGLE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21.6 12.2c0-.7-.1-1.3-.2-1.9H12v3.7h5.4a4.6 4.6 0 0 1-2 3v2.5h3.2c1.9-1.7 3-4.3 3-7.3z" fill="#4285F4"/><path d="M12 22c2.7 0 5-.9 6.6-2.5l-3.2-2.5c-.9.6-2 1-3.4 1-2.6 0-4.8-1.8-5.6-4.1H3.1v2.6A10 10 0 0 0 12 22z" fill="#34A853"/><path d="M6.4 13.9a6 6 0 0 1 0-3.8V7.5H3.1a10 10 0 0 0 0 9z" fill="#FBBC05"/><path d="M12 6c1.5 0 2.8.5 3.8 1.5l2.8-2.8A10 10 0 0 0 3.1 7.5l3.3 2.6C7.2 7.8 9.4 6 12 6z" fill="#EA4335"/></svg>';
@@ -268,6 +271,8 @@ function pantallaCuenta(u) {
       <button class="boton boton-primario" data-acc="cuenta" data-id="crear">CREAR CUENTA</button>
       <button class="boton boton-secundario" data-acc="cuenta" data-id="entrar">YA TENGO CUENTA</button>
     </div>`, { conNav: false, clase: 'inicio' });
+  const pc = raiz.querySelector('.pantalla:not(.saliendo)');
+  urpiHaz(pc, 'saltar', 500); urpiHaz(pc, 'piar', 1400);
 }
 let modoCuenta = 'crear';
 function abrirCuenta(modo) {
@@ -283,6 +288,7 @@ function abrirCuenta(modo) {
     <div class="guardar-ya"><span>${crear ? '¿Ya tenés cuenta?' : '¿Todavía no tenés cuenta?'}</span><button class="guardar-entrar" data-acc="cuenta-cambia" data-id="${crear ? 'entrar' : 'crear'}">${crear ? 'Entrar' : 'Crear una'}</button></div>
     <p class="guardar-nota">Es una demo: no se crea ninguna cuenta de verdad.</p>
   </div>`);
+  urpiHaz(raiz.querySelector('.guardar-hoja'), crear ? 'piar' : 'inclinar', 380);
 }
 
 // Inducción por perfil: se aprende haciendo, con los datos reales de la demo (como el primer nivel de HUMAIA).
@@ -338,7 +344,7 @@ function pasosInduccion(u) {
   }
   if (u.rol === 'docente') return [
     { hola: `¡Hola, ${nombre}! Acá hablás con las familias de tu grupo, sin grupos de WhatsApp.` },
-    { txt: 'Todo lo que pasa en Comunica es de uno de estos tres tipos. En Mi aula publicás avisos solo para tu grupo.', vis: `<div class="onb-centro">
+    { txt: 'Todo lo que pasa en Urpi es de uno de estos tres tipos. En Mi aula publicás avisos solo para tu grupo.', vis: `<div class="onb-centro">
         <div class="fila-fichas grande">${['aviso', 'consulta', 'tramite'].map((k, i) => `<span class="pop con-nombre" style="--del:${160 + i * 90}ms">${fichaTipo(k, 72)}<b>${TIPO[k][2]}</b></span>`).join('')}</div>
         <div class="tarjeta-gris sube" style="--del:460ms"><p>Aviso: lo que informa el colegio. Mensaje: una charla de ida y vuelta. Tarea: algo que alguien le pide a otro.</p></div></div>` },
     pasoRecordar('a2', u.grupos, 'Probá: a la salida al museo le faltan autorizaciones. Recordales con un toque.', 'Listo. Les llega solo a las que faltan, y vos lo seguís en Mi aula.'),
@@ -440,6 +446,9 @@ function pantallaInduccion(u) {
       }
     }
     tipear(hoja.querySelector('.burbuja'));
+    const gesto = pasos[i].fin ? 'alegre' : pasos[i].hola ? 'saltar' : 'piar';
+    urpiHaz(hoja, gesto, pasos[i].hola ? 250 : 200);
+    if (pasos[i].hola) urpiHaz(hoja, 'piar', 1150);
     boton();
     if (i === N - 1) { btn.classList.remove('aparece'); void btn.offsetWidth; btn.classList.add('aparece'); }
   }
@@ -453,6 +462,7 @@ function pantallaInduccion(u) {
     p.hacer(hojaActual);
     vibrar('exito');
     const globo = hojaActual.querySelector('.burbuja');
+    urpiHaz(hojaActual, 'alegre', 120);
     if (globo && p.ok) { globo.textContent = p.ok; globo.classList.remove('globo'); void globo.offsetWidth; globo.classList.add('globo'); tipear(globo); }
     boton(); btn.classList.remove('aparece'); void btn.offsetWidth; btn.classList.add('aparece');
   });
@@ -488,7 +498,7 @@ function pantallaEntrada() {
   `, { conNav: false, clase: 'entrada' });
 }
 function logotipo(clase = '') {
-  return `<span class="logotipo ${clase}" aria-label="Enterado"><span>enter</span><span class="logo-res">ado${ICONO.check}</span></span>`;
+  return `<span class="logotipo ${clase}" role="img" aria-label="Urpi">${URPI_PALABRA}</span>`;
 }
 
 // ---------- Inicio: lo que necesita de vos, tu semana y lo último ----------
@@ -537,18 +547,19 @@ function pantallaInicio() {
     <div class="desplaza">
       <header class="mundo-tarjeta inicio-tarjeta">
         <div><span class="mundo-etiqueta">${esc(hoyD.toLocaleDateString(LOC, { weekday: 'long', day: 'numeric', month: 'long' }).toUpperCase())}</span><b>${esc(saludo())}, ${esc(nombreSaludo(U))}</b><span class="mundo-sub">${esc(sub)}</span></div>
-        ${dias > 1 ? `<div class="mundo-acciones"><span class="mundo-avance" aria-label="${dias} días seguidos al día">${dias} días</span></div>` : ''}
+        <div class="mundo-acciones">${dias > 1 ? `<span class="mundo-avance" aria-label="${dias} días seguidos al día">${dias} días</span>` : ''}<button class="mundo-urpi" data-acc="urpi-toca" aria-label="Urpi">${urpi(62)}</button></div>
       </header>
       ${ticketDestacado()}
       <div class="seccion">Próximos 7 días <button class="ver-todos" data-acc="ver-mes">Ver el mes</button></div>
       ${sem.html}
       ${!pide.length && arriba.size ? '' : `<p class="seccion">Para vos${n ? ` <b>${n}</b>` : ''}</p>`}
       ${!pide.length && arriba.size ? '' : pide.length ? `<div class="lista">${pide.map(x => x.html).join('')}</div>${n > 3 ? `<div class="centro-chico"><button class="ver-todos" data-acc="ir-bandeja">Ver las ${todos.length} en la Bandeja</button></div>` : ''}`
-        : `<div class="todo-listo"><span class="sello-ok">${ICONO.check}</span><b>Estás al día</b><p>${dias > 1 ? `Van ${dias} días seguidos sin nada pendiente.` : 'No queda nada por responder ni por leer.'}</p></div>`}
+        : `<div class="todo-listo">${urpi(84, vista.celebra ? 'alegre' : '')}<b>Estás al día</b><p>${dias > 1 ? `Van ${dias} días seguidos sin nada pendiente.` : 'No queda nada por responder ni por leer.'}</p></div>`}
       <div style="height:${masInicio ? 80 : 12}px"></div>
     </div>
     ${masInicio ? `<button class="boton-publicar redondo" data-acc="nuevo-inicio" aria-label="Nuevo">${ICONO.mas}</button>` : ''}`, { clase: 'inicio', barra: true });
   iniciarCarrusel();
+  if (!vista.urpiHola) { vista.urpiHola = true; urpiHaz(raiz.querySelector('.pantalla:not(.saliendo) .mundo-urpi'), 'piar', 700); }
   vista.semEntra = true;
   vista.recien = null;
 }
@@ -1295,7 +1306,7 @@ function pantallaPendientes() {
     filas.splice(k, 0, { html: `<button class="rk-fila" data-acc="ver-lejos">${fichaTipo('aviso')}<span class="rk-txt"><b>${lejos.length} eventos más adelante</b><small>Para responder con tiempo</small></span><span class="rk-chev">${ICONO.chevron}</span></button>` });
   }
   const dias = S.rachaHoy(U.id);
-  const alDia = pendientes || buscando ? '' : `<div class="todo-listo"><span class="sello-ok">${ICONO.check}</span><b>Estás al día</b><p>${dias > 1 ? `Van ${dias} días seguidos sin nada pendiente.` : 'No queda nada por responder ni por leer.'}</p></div>`;
+  const alDia = pendientes || buscando ? '' : `<div class="todo-listo">${urpi(84, vista.celebra ? 'alegre' : '')}<b>Estás al día</b><p>${dias > 1 ? `Van ${dias} días seguidos sin nada pendiente.` : 'No queda nada por responder ni por leer.'}</p></div>`;
   vista.celebra = false;
   montar(`
     <header class="cab"><div><p class="etiqueta">TODO EN UN LUGAR</p><h1>Bandeja</h1><p class="cab-sub">${sub}</p></div></header>
@@ -4876,7 +4887,10 @@ function lugarDeLinea(el) {
   cerrarHoja(true);
   if (!['aula', 'oficina', 'legajo'].includes(tab)) irA(PESTANAS[U.rol].some(p => p.id === 'oficina') ? 'oficina' : 'aula');
 }
+const URPI_GESTOS = ['saltar', 'piar', 'alegre', 'inclinar', 'mirar'];
+let urpiK = 0;
 const ACC = {
+  'urpi-toca': (d, el) => { urpiHaz(el, URPI_GESTOS[urpiK++ % URPI_GESTOS.length]); vibrar('tap'); },
   entrar: d => {
     if (S.bienvenidaVista(d.id)) { S.entrar(d.id); iniciarSesion(); return; }
     pantallaCuenta(USUARIOS.find(u => u.id === d.id));
