@@ -133,7 +133,7 @@ function montar(html, { conNav = true, clase = '', barra = false } = {}) {
 const pushActivo = () => (P.maqueta ? ajuste('pushDemo') : ajuste('avisos') && P.permiso() === 'granted');
 const botonCampana = () => `<button class="boton-ajustes campana" data-acc="notificaciones" aria-label="Notificaciones${pushActivo() ? '' : ', sin activar'}">${ICONO.campana}${pushActivo() ? '' : '<i class="punto-rojo"></i>'}</button>`;
 function barraSuperior() {
-  return `<div class="barra-sup"><span class="barra-sup-col">${avIni(INSTITUCION.nombre, 32)}<b>${esc(INSTITUCION.nombre)}</b></span>
+  return `<div class="barra-sup"><span class="barra-sup-col">${avIni(INSTITUCION.nombre, 32).replace(/--c:[^"]*/, '--c:#0082FF')}<b>${esc(INSTITUCION.nombre)}</b></span>
     ${botonCampana()}</div>`;
 }
 
