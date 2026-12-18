@@ -867,7 +867,7 @@ html, body { background: var(--niebla); }
 /* El logotipo: la palabra urpi en el azul de la marca */
 .logotipo { color: var(--urpi); }
 .logotipo svg { height: .95em; width: auto; display: block; }
-.logotipo.grande { font-size: 52px; }
+.logotipo.grande { font-size: 62px; }
 .entrada-cab .logotipo { margin-bottom: 4px; }
 /* Toast: Urpi chiquito confirma */
 .aviso { display: flex; align-items: center; gap: 10px; }
