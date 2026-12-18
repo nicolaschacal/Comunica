@@ -256,11 +256,6 @@ function pantallaCuenta(u) {
       <span class="inicio-perfil"><span class="av-ini" style="--c:${u.color}">${esc(iniciales(u.nombre))}</span>${esc(ROL_TXT[u.rol])}</span>
     </div>
     <div class="inicio-centro">
-      <div class="inicio-fichas">
-        <span class="pop" style="--del:0ms">${ficha('T', 22)}</span>
-        <span class="pop" style="--del:60ms">${ficha('R', 22)}</span>
-        <span class="pop" style="--del:120ms">${ficha('P', 22)}</span>
-      </div>
       <div class="pop flota" style="--del:150ms">${marca(150)}</div>
       <div class="sube" style="--del:350ms">
         <h1 class="inicio-titulo">${logotipo('grande')}</h1>
