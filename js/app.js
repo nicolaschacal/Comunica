@@ -242,9 +242,9 @@ const icoChico = ico => ico.replace('<svg', '<svg width="15" height="15" style="
 const ROL_TXT = { docente: 'Docente de aula', direccion: 'Dirección', admin: 'Administración', familia: 'Familia' };
 const SUB_INICIO = {
   familia: 'Todo lo del colegio de tus hijos, en un solo lugar.',
-  docente: 'Avisos a las familias de tu grupo, con confirmación de lectura.',
-  direccion: 'Comunicación con todas las familias, con seguimiento.',
-  admin: 'Cuotas y recibos de cada familia, al día.'
+  docente: 'Avisos a la comunidad de tu grupo, con confirmación de lectura.',
+  direccion: 'Comunicación y gestión con tu comunidad, con seguimiento.',
+  admin: 'Cuotas y recibos de tu comunidad, al día.'
 };
 let bienvenidaU = null;
 function pantallaCuenta(u) {
@@ -338,7 +338,7 @@ function pasosInduccion(u) {
     ];
   }
   if (u.rol === 'docente') return [
-    { hola: `¡Hola, ${nombre}! Acá hablás con las familias de tu grupo, sin grupos de WhatsApp.` },
+    { hola: `¡Hola, ${nombre}! Acá hablás con la comunidad de tu grupo, sin grupos de WhatsApp.` },
     { txt: 'Todo lo que pasa en Urpi es de uno de estos tres tipos. En Mi aula publicás avisos solo para tu grupo.', vis: `<div class="onb-centro">
         <div class="fila-fichas grande">${['aviso', 'consulta', 'tramite'].map((k, i) => `<span class="pop con-nombre" style="--del:${160 + i * 90}ms">${fichaTipo(k, 72)}<b>${TIPO[k][2]}</b></span>`).join('')}</div>
         <div class="tarjeta-gris sube" style="--del:460ms"><p>Aviso: lo que informa el colegio. Mensaje: una charla de ida y vuelta. Tarea: algo que alguien le pide a otro.</p></div></div>` },
@@ -346,7 +346,7 @@ function pasosInduccion(u) {
     fin('Listo, a comunicar', 'Tu grupo ya te está esperando.')
   ];
   if (u.rol === 'direccion') return [
-    { hola: `¡Hola, ${nombre}! Desde acá hablás con todas las familias.` },
+    { hola: `¡Hola, ${nombre}! Desde acá hablás con toda tu comunidad.` },
     { txt: 'Elegís a quién le llega cada aviso: a todo el colegio, a un nivel o a un grupo.', vis: `<div class="onb-centro estirado">
         ${fila('R', ICONO.edificio, 'Todo el colegio', `${S.estado().familias.length} familias`, '', 140)}
         ${fila('T', ICONO.grupo, 'Un nivel', 'Inicial, Primaria o Secundaria', '', 220)}
@@ -359,7 +359,7 @@ function pasosInduccion(u) {
   const pago = S.pagosDelMes(meses[meses.length - 1].id).find(p => p.estado !== 'pagado' && p.familia !== 'f-pereira');
   const fam = S.familia(pago.familia);
   return [
-    { hola: `¡Hola, ${nombre}! Acá llevás las cuotas y los recibos de cada familia.` },
+    { hola: `¡Hola, ${nombre}! Acá llevás las cuotas y los recibos de tu comunidad.` },
     { txt: `Probá: ${fam.nombre} pagó la cuota por transferencia. Registralo.`, ok: 'Listo. El recibo ya le llegó a su Legajo, sin planillas ni correos.',
       vis: `<div class="onb-centro estirado">
         <div class="rk-fila sube" style="--del:140ms">${avFamilia(fam, null, 40)}<span class="rk-txt"><b>${esc(fam.nombre)}</b><small>Cuota de ${esc(fMesCorto(pago.mes))} · ${esc(pesos(pago.monto))}</small></span><span class="onb-accion"><button class="mini-boton" data-onb="hacer">Registrar</button></span></div>
