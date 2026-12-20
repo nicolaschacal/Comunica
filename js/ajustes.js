@@ -13,7 +13,9 @@ export function aplicarTema() {
   const osc = t === 'oscuro' || (t === 'auto' && !!oscuroSistema && oscuroSistema.matches);
   document.documentElement.dataset.tema = osc ? 'oscuro' : 'claro';
   const m = document.querySelector('meta[name="theme-color"]');
-  if (m) m.content = osc ? '#262624' : '#FFFFFF';
+  if (m) m.content = osc ? '#0D1424' : '#FFFFFF';
+  // La barra de estado (hora, batería) toma el mismo fondo que la app, en claro y en oscuro
+  document.documentElement.style.colorScheme = osc ? 'dark' : 'light';
 }
 export function cambiarTema(t) {
   estado.tema = t;

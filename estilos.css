@@ -912,3 +912,4 @@ html, body { background: var(--niebla); }
 :root:not([data-tema="oscuro"]) .mundo-tarjeta .urpi-m .u-ojo,
 :root:not([data-tema="oscuro"]) .mundo-tarjeta .urpi-m .u-pico-inf,
 :root:not([data-tema="oscuro"]) .mundo-tarjeta .urpi-m .u-pico-sup { fill: #FFFFFF; }
+:root[data-tema="oscuro"] .logotipo { color: #FFFFFF; }
