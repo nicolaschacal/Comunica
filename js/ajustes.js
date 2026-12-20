@@ -13,7 +13,9 @@ export function aplicarTema() {
   const osc = t === 'oscuro' || (t === 'auto' && !!oscuroSistema && oscuroSistema.matches);
   document.documentElement.dataset.tema = osc ? 'oscuro' : 'claro';
   const m = document.querySelector('meta[name="theme-color"]');
-  if (m) m.content = osc ? '#0D1424' : '#FFFFFF';
+  // Con una hoja abierta, la franja de la hora se oscurece igual que el velo de la hoja
+  const hoja = document.documentElement.classList.contains('hoja-abierta');
+  if (m) m.content = hoja ? (osc ? '#060910' : '#9A9BA9') : (osc ? '#0D1424' : '#FFFFFF');
   // La barra de estado (hora, batería) toma el mismo fondo que la app, en claro y en oscuro
   document.documentElement.style.colorScheme = osc ? 'dark' : 'light';
 }

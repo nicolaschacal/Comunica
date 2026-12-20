@@ -858,7 +858,9 @@ button.pend-caja { border: 0; font: inherit; text-align: left; color: inherit; }
   --niebla: #F2F6FF; --vacia: #E8EEFA; --linea: #E1E8F4; --asa: #D6DEEE; }
 html, body { background: var(--niebla); }
 /* En el teléfono, el fondo detrás de la app es el mismo de la app: así la franja de la hora y la de abajo no quedan grisáceas */
-@media (max-width: 440px) { html, body { background: var(--papel); } }
+@media (max-width: 440px) { html, body { background: var(--papel); }
+  html.hoja-abierta, html.hoja-abierta body { background: #9A9BA9; }
+  :root[data-tema="oscuro"].hoja-abierta, :root[data-tema="oscuro"].hoja-abierta body { background: #060910; } }
 /* La ficha del saludo: la noche de Urpi, con él asomado a la derecha */
 .mundo-tarjeta { background: var(--noche); }
 :root[data-tema="oscuro"] .mundo-tarjeta { background: var(--noche-2); }

@@ -5,7 +5,7 @@ import { INSTITUCION, NIVELES, GRUPOS, USUARIOS, grupoPorId, nivelPorId, textoAl
 import * as S from './estado.js';
 import { iniciarSonido, sonar } from './sonido.js';
 import { vibrar } from './haptica.js';
-import { ajuste, cambiarAjuste, tema, cambiarTema } from './ajustes.js';
+import { ajuste, cambiarAjuste, tema, cambiarTema, aplicarTema } from './ajustes.js';
 import * as P from './push.js';
 import { pdfSimple, pdfBoletines } from './pdf.js';
 import { xlsx } from './xlsx.js';
@@ -89,6 +89,11 @@ function toast(txt, ms = 2600) {
 }
 
 // ---------- Hojas (modales que suben) ----------
+// La franja de la hora (fuera de la página en iOS) se oscurece junto con el velo de la hoja
+function franjaHora(oscura) {
+  document.documentElement.classList.toggle('hoja-abierta', oscura && innerWidth <= 440);
+  aplicarTema();
+}
 let capaActual = null;
 function abrirHoja(html, { alCerrar } = {}) {
   cerrarHoja(true);
@@ -98,7 +103,7 @@ function abrirHoja(html, { alCerrar } = {}) {
   capa.addEventListener('click', ev => { if (ev.target === capa) cerrarHoja(); });
   raiz.appendChild(capa);
   capa._alCerrar = alCerrar;
-  requestAnimationFrame(() => { capa.classList.add('visible'); capa.querySelector('.modal').focus({ preventScroll: true }); });
+  requestAnimationFrame(() => { capa.classList.add('visible'); capa.querySelector('.modal').focus({ preventScroll: true }); franjaHora(true); });
   sonar('hojaAbre');
   capaActual = capa;
   return capa.querySelector('.modal');
@@ -109,6 +114,7 @@ function cerrarHoja(inmediato = false) {
   capaActual = null;
   if (capa._alCerrar) capa._alCerrar();
   if (datosPendientes) setTimeout(datosNuevos, 0); // llegó algo nuevo mientras estaba abierta
+  franjaHora(false);
   if (inmediato) { capa.remove(); return; }
   sonar('hojaCierra');
   capa.classList.remove('visible');
