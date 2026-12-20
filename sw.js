@@ -10,8 +10,8 @@ self.addEventListener('push', ev => {
     await self.registration.showNotification(titulo, {
       body: m.cuerpo || '',
       tag: m.tag || undefined,
-      icon: '/iconos/icono-192.png',
-      badge: '/iconos/insignia-96.png',
+      icon: '/iconos/icono-192.png?v=3',
+      badge: '/iconos/insignia-96.png?v=3',
       data: { url: m.url || '/' },
       silent: !!m.silencio
     });
