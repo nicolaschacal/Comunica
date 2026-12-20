@@ -15,7 +15,10 @@ export function aplicarTema() {
   const m = document.querySelector('meta[name="theme-color"]');
   // Con una hoja abierta, la franja de la hora se oscurece igual que el velo de la hoja
   const hoja = document.documentElement.classList.contains('hoja-abierta');
-  if (m) m.content = hoja ? (osc ? '#060910' : '#9A9BA9') : (osc ? '#0D1424' : '#FFFFFF');
+  // Mientras se ve el splash, la barra del sistema va en el azul de Urpi
+  const sp = document.getElementById('splash');
+  const splash = !!sp && !sp.classList.contains('fuera');
+  if (m) m.content = splash ? '#0082FF' : hoja ? (osc ? '#060910' : '#9A9BA9') : (osc ? '#0D1424' : '#FFFFFF');
   // La barra de estado (hora, batería) toma el mismo fondo que la app, en claro y en oscuro
   document.documentElement.style.colorScheme = osc ? 'dark' : 'light';
 }
@@ -25,6 +28,7 @@ export function cambiarTema(t) {
   aplicarTema();
 }
 if (oscuroSistema && oscuroSistema.addEventListener) oscuroSistema.addEventListener('change', () => { if (tema() === 'auto') aplicarTema(); });
+window.urpiTema = aplicarTema; // el splash la llama al irse
 aplicarTema();
 
 export function cambiarAjuste(clave, valor) {

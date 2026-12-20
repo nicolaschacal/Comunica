@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#FFFFFF">
+  <meta name="theme-color" content="#0082FF">
   <meta name="robots" content="noindex">
   <title>Urpi · demo</title>
   <link rel="icon" href="/iconos/icono.svg?v=3" type="image/svg+xml">
@@ -44,7 +44,7 @@
   <script>
   // El splash se va solo después de un momento (un poco más si la página tarda en cargar)
   (function () {
-    var ir = function () { var s = document.getElementById('splash'); if (!s) return; s.classList.add('fuera'); setTimeout(function () { s.remove(); }, 500); };
+    var ir = function () { var s = document.getElementById('splash'); if (!s) return; s.classList.add('fuera'); if (window.urpiTema) window.urpiTema(); setTimeout(function () { s.remove(); }, 500); };
     var listo = false, tiempo = false;
     setTimeout(function () { tiempo = true; if (listo) ir(); }, 1700);
     window.addEventListener('load', function () { listo = true; if (tiempo) ir(); });
