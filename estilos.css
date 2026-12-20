@@ -904,3 +904,11 @@ html, body { background: var(--niebla); }
 @keyframes u-piar-sup { 0%, 100% { transform: translateY(0); } 20%, 35% { transform: translateY(-12%); } 50% { transform: translateY(0); } 65%, 78% { transform: translateY(-10%); } }
 @keyframes u-mirar { 0%, 100% { transform: translateX(0); } 20%, 40% { transform: translateX(-24%); } 60%, 80% { transform: translateX(24%); } }
 @media (prefers-reduced-motion: reduce) { .urpi-m * { animation: none !important; } }
+/* Urpi de un solo color: azul sobre claro, blanco sobre azul u oscuro */
+.urpi-m { color: #0082FF; }
+/* Tarjeta de bienvenida: azul en modo claro, blanco en modo oscuro */
+:root[data-tema="oscuro"] .urpi-m { color: #FFFFFF; }
+/* Tarjeta de bienvenida en modo claro: cabeza azul, ojos y pico blancos */
+:root:not([data-tema="oscuro"]) .mundo-tarjeta .urpi-m .u-ojo,
+:root:not([data-tema="oscuro"]) .mundo-tarjeta .urpi-m .u-pico-inf,
+:root:not([data-tema="oscuro"]) .mundo-tarjeta .urpi-m .u-pico-sup { fill: #FFFFFF; }
