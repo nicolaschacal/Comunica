@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#FFFFFF">
+  <title>Términos de uso · Urpi</title>
+  <link rel="icon" href="/iconos/icono.svg?v=3" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="estilos.css">
+  <script>
+    // Misma pantalla (clara u oscura) que eligió la persona en Ajustes de Urpi
+    try { var a = JSON.parse(localStorage.getItem('enterado.ajustes') || '{}'), t = a.tema || 'claro';
+      var o = t === 'oscuro' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+      document.documentElement.dataset.tema = o ? 'oscuro' : 'claro'; } catch (e) {}
+  </script>
+  <style>
+    /* Páginas legales: texto para leer y seleccionar, con los colores y la letra de la app */
+    html, body { height: auto; background: var(--papel); }
+    body { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
+    .legal { max-width: 680px; margin: 0 auto; padding: calc(var(--seguro-arr) + 24px) 22px calc(var(--seguro-aba) + 48px); font-weight: 600; line-height: 1.55; }
+    .legal h1 { margin: 6px 0 4px; font-size: 28px; font-weight: 900; }
+    .legal h2 { margin: 26px 0 6px; font-size: 18px; font-weight: 900; }
+    .legal p, .legal li { color: var(--texto-2); font-size: 15px; }
+    .legal ul { padding-left: 20px; }
+    .legal .fecha { margin: 0 0 18px; font-size: 13px; font-weight: 800; color: var(--gris-3); }
+    .legal a { color: var(--T-txt); font-weight: 800; }
+  </style>
+</head>
+<body>
+<main class="legal">
+  <a class="ver-todos" href="/">← Volver a Urpi</a>
+  <h1>Términos de uso</h1>
+  <p class="fecha">Última actualización: 21 de diciembre de 2026</p>
+  <p>Desarrollador: Nicolas Chaccal, desarrollador individual, Montevideo, Uruguay. Contacto: <a href="mailto:support@chaccal.com">support@chaccal.com</a>.</p>
+
+  <h2>1. Qué es Urpi</h2>
+  <p>Urpi es una herramienta para que una institución se comunique con su equipo y con las familias mediante avisos, mensajes y tareas. La institución administra el acceso: arma los grupos y los roles e invita a cada persona.</p>
+
+  <h2>2. Versión de prueba</h2>
+  <p>Urpi está en etapa de prueba. En la demo pública los datos son inventados, los perfiles entran sin contraseña, lo que se hace lo ven todos y los datos pueden reiniciarse en cualquier momento. No cargues datos reales en la demo.</p>
+
+  <h2>3. Tu cuenta</h2>
+  <p>Entrás con la invitación de tu institución. Sos responsable de lo que publicás y de cuidar el acceso a tu cuenta. La institución puede cambiar tu rol o quitarte el acceso.</p>
+
+  <h2>4. Uso aceptable</h2>
+  <ul>
+    <li>Usá Urpi solo para asuntos de la institución.</li>
+    <li>No publiques contenido ilegal, ofensivo, discriminatorio ni engañoso.</li>
+    <li>No compartas fuera de Urpi datos de otras personas, en especial de menores, y no cargues datos sensibles que no sean imprescindibles.</li>
+    <li>No intentes ver lo que tu rol no permite ni interferir con el funcionamiento de la app.</li>
+  </ul>
+
+  <h2>5. Contenido</h2>
+  <p>Lo que se publica en Urpi pertenece a quien lo publica o a la institución. Urpi solo lo guarda y lo muestra para prestar el servicio. La app, su diseño y su marca pertenecen a su desarrollador.</p>
+
+  <h2>6. Privacidad</h2>
+  <p>El uso de los datos personales se explica en la <a href="/privacidad">Política de privacidad</a>.</p>
+
+  <h2>7. Servicios de terceros</h2>
+  <p>Urpi usa servicios de terceros, como Vercel, Neon, Google Fonts y los servicios de notificaciones de cada navegador o teléfono, que tienen sus propios términos.</p>
+
+  <h2>8. Disponibilidad</h2>
+  <p>Urpi se ofrece tal cual y según disponibilidad. Puede cambiar, interrumpirse o dejar de ofrecerse, y una notificación puede demorar o no llegar. Para una urgencia, la institución debe usar también sus otros canales.</p>
+
+  <h2>9. Responsabilidad</h2>
+  <p>En la medida en que la ley lo permite, el desarrollador no responde por daños indirectos ni por el contenido que publican las personas usuarias.</p>
+
+  <h2>10. Acuerdo con la institución</h2>
+  <p>Si la institución firmó un contrato para usar Urpi, ese contrato prevalece sobre estos términos en lo que regule.</p>
+
+  <h2>11. Ley aplicable</h2>
+  <p>Estos términos se rigen por las leyes de Uruguay. Las controversias se someten a los tribunales de Montevideo, sin perjuicio de los derechos que la ley reconoce a quienes usan la app como consumidores.</p>
+
+  <h2>12. Cambios</h2>
+  <p>Estos términos pueden actualizarse. La fecha de arriba indica la última versión.</p>
+</main>
+</body>
+</html>

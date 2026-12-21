@@ -2493,6 +2493,8 @@ function abrirAjustes() {
     ${fila('ajuste-sonidos', ICONO.campana, 'Sonidos', ajuste('sonidos'))}
     ${fila('ajuste-vibracion', ICONO.mano, 'Vibración', ajuste('vibracion'))}
     <div class="campo"><span>Pantalla</span><div class="seg">${[['claro', 'Clara'], ['oscuro', 'Oscura'], ['auto', 'Automática']].map(([k, t]) => `<button class="${tema() === k ? 'sel' : ''}" data-acc="ajuste-tema" data-id="${k}">${t}</button>`).join('')}</div></div>
+    <div class="ajustes-filas"><a class="ajuste-fila" href="/privacidad" target="_blank" rel="noopener"><span class="ajuste-ico">${ICONO.documento}</span><b>Política de privacidad</b><span class="ajuste-chev">${ICONO.chevron}</span></a>
+      <a class="ajuste-fila" href="/terminos" target="_blank" rel="noopener"><span class="ajuste-ico">${ICONO.documento}</span><b>Términos de uso</b><span class="ajuste-chev">${ICONO.chevron}</span></a></div>
     <button class="boton boton-fantasma" data-acc="cerrar">Listo</button></div>`;
   const abierta = capaActual && capaActual.querySelector('.ajustes-hoja');
   if (abierta) capaActual.querySelector('.modal').innerHTML = '<div class="hoja-asa"></div>' + html;

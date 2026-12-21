@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#FFFFFF">
+  <title>Política de privacidad · Urpi</title>
+  <link rel="icon" href="/iconos/icono.svg?v=3" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="estilos.css">
+  <script>
+    // Misma pantalla (clara u oscura) que eligió la persona en Ajustes de Urpi
+    try { var a = JSON.parse(localStorage.getItem('enterado.ajustes') || '{}'), t = a.tema || 'claro';
+      var o = t === 'oscuro' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+      document.documentElement.dataset.tema = o ? 'oscuro' : 'claro'; } catch (e) {}
+  </script>
+  <style>
+    /* Páginas legales: texto para leer y seleccionar, con los colores y la letra de la app */
+    html, body { height: auto; background: var(--papel); }
+    body { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
+    .legal { max-width: 680px; margin: 0 auto; padding: calc(var(--seguro-arr) + 24px) 22px calc(var(--seguro-aba) + 48px); font-weight: 600; line-height: 1.55; }
+    .legal h1 { margin: 6px 0 4px; font-size: 28px; font-weight: 900; }
+    .legal h2 { margin: 26px 0 6px; font-size: 18px; font-weight: 900; }
+    .legal p, .legal li { color: var(--texto-2); font-size: 15px; }
+    .legal ul { padding-left: 20px; }
+    .legal .fecha { margin: 0 0 18px; font-size: 13px; font-weight: 800; color: var(--gris-3); }
+    .legal a { color: var(--T-txt); font-weight: 800; }
+  </style>
+</head>
+<body>
+<main class="legal">
+  <a class="ver-todos" href="/">← Volver a Urpi</a>
+  <h1>Política de privacidad</h1>
+  <p class="fecha">Última actualización: 21 de diciembre de 2026</p>
+
+  <p>Urpi es una app para que una institución (un colegio, una empresa u otra organización) se comunique con su equipo y, cuando corresponde, con las familias. Esta política explica qué datos se usan, para qué y qué derechos tenés, según la Ley 18.331 de Protección de Datos Personales de Uruguay y su Decreto 414/009.</p>
+
+  <h2>1. Quién es quién</h2>
+  <ul>
+    <li><b>Responsable de los datos:</b> la institución que usa Urpi y te invitó. Ella decide qué datos se cargan, quién los ve y para qué se usan.</li>
+    <li><b>Encargado del tratamiento:</b> Nicolas Chaccal, desarrollador individual, Montevideo, Uruguay. Desarrolla y opera Urpi y trata los datos solo por cuenta de la institución y según sus instrucciones.</li>
+    <li><b>Contacto:</b> <a href="mailto:support@chaccal.com">support@chaccal.com</a>. Para cualquier pedido sobre tus datos también podés dirigirte directamente a la institución.</li>
+  </ul>
+
+  <h2>2. Qué datos se usan</h2>
+  <ul>
+    <li><b>De quienes usan la app:</b> nombre, rol o cargo, grupos o áreas, correo y teléfono de contacto y, en las familias, el vínculo con cada alumno.</li>
+    <li><b>De los alumnos:</b> nombre, nivel y grupo, y lo que la institución registra en su legajo, como boletines, autorizaciones, constancias, retiros (quién retira, día y hora) y ausencias.</li>
+    <li><b>Lo que se comunica:</b> avisos, mensajes, tareas, respuestas, confirmaciones de lectura con fecha y hora, reservas y archivos adjuntos (imágenes, PDF o enlaces).</li>
+    <li><b>Cuotas y recibos:</b> mes, monto, estado y recibos, solo si la institución usa esta función. Urpi no cobra ni guarda datos de tarjetas.</li>
+    <li><b>Datos técnicos:</b> si activás las notificaciones, los datos técnicos de tu navegador para enviarlas y tu zona horaria. Tus ajustes y una copia de los datos para abrir rápido se guardan en tu propio dispositivo.</li>
+  </ul>
+  <p>Urpi no usa tu ubicación, tus contactos, la cámara ni el micrófono, y no tiene publicidad ni herramientas de análisis de terceros.</p>
+
+  <h2>3. Para qué se usan</h2>
+  <p>Solo para la comunicación dentro de la institución: mostrar avisos, mensajes y tareas, saber quién leyó o respondió, enviar notificaciones y llevar el legajo, el calendario y los reportes internos. Los datos no se venden, no se usan para publicidad y no se usan para tomar decisiones automáticas sobre las personas.</p>
+
+  <h2>4. Consentimiento y datos sensibles</h2>
+  <p>La institución recaba los datos y, cuando la ley lo exige, el consentimiento de cada persona. Los datos de los alumnos los carga la institución y los derechos sobre ellos los ejercen sus padres, madres o tutores.</p>
+  <p>Urpi no pide datos sensibles, como datos de salud, origen racial o étnico, religión u opiniones políticas. No los cargues salvo que sea imprescindible: la ley exige para ellos el consentimiento expreso y por escrito de su titular. Por ejemplo, en el motivo de una ausencia alcanza con decir lo justo.</p>
+
+  <h2>5. Quién ve cada cosa</h2>
+  <p>Cada persona ve lo que le corresponde según el rol y los grupos que define la institución. Una familia ve lo que se le envía y lo de sus hijos, una docente lo de sus grupos y el resto del personal lo que se le asigna.</p>
+
+  <h2>6. Dónde se guardan</h2>
+  <ul>
+    <li><b>Vercel Inc.:</b> aloja la app, sus funciones (región de São Paulo, Brasil) y los archivos adjuntos, que se guardan como privados.</li>
+    <li><b>Neon:</b> aloja la base de datos en la región de São Paulo, Brasil.</li>
+    <li><b>Servicios de notificaciones</b> de tu navegador o teléfono (por ejemplo Apple, Google o Mozilla): reciben cada notificación cifrada para entregarla.</li>
+    <li><b>Google Fonts:</b> entrega la tipografía de la app y recibe la dirección IP de tu dispositivo.</li>
+  </ul>
+  <p>Esto implica una transferencia internacional de datos. Brasil no figura en la lista de países con nivel adecuado de protección de la Unidad Reguladora y de Control de Datos Personales (URCDP), por lo que la transferencia se hace con las garantías que prevé el artículo 23 de la Ley 18.331, acordadas entre la institución y el encargado.</p>
+
+  <h2>7. Seguridad</h2>
+  <p>Toda la comunicación viaja cifrada (HTTPS), los archivos no son públicos y cada persona accede solo a lo que su rol le permite. El encargado no usa los datos para otro fin ni los comparte con terceros fuera de los proveedores indicados.</p>
+
+  <h2>8. Cuánto tiempo se guardan</h2>
+  <p>Mientras la institución use Urpi. Cuando deja de usarlo, los datos se le devuelven y se borran. Solo pueden conservarse, hasta dos años y con medidas de seguridad, si la institución lo autoriza expresamente, como prevé el artículo 30 de la Ley 18.331.</p>
+
+  <h2>9. Tus derechos</h2>
+  <p>Podés pedir acceder a tus datos, corregirlos, actualizarlos, completarlos o borrarlos. Es gratis y la respuesta llega en un plazo de cinco días hábiles. Hacé el pedido a la institución o a <a href="mailto:support@chaccal.com">support@chaccal.com</a>, que lo pasa a la institución. Si no quedás conforme, podés presentar una denuncia ante la URCDP.</p>
+
+  <h2>10. Menores de edad</h2>
+  <p>Las cuentas de Urpi son para personas adultas: el personal y las familias. Los alumnos no usan la app. Sus datos los carga y los cuida la institución, solo para fines educativos.</p>
+
+  <h2>11. Versión de prueba</h2>
+  <p>Urpi está en etapa de prueba. En la demo pública los datos son inventados y cualquiera puede verlos, así que no cargues datos reales en ella.</p>
+
+  <h2>12. Cambios</h2>
+  <p>Si esta política cambia, se actualiza la fecha de arriba y, si el cambio es importante, se avisa en la app. Ver también los <a href="/terminos">Términos de uso</a>.</p>
+</main>
+</body>
+</html>
